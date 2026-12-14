@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Mine the Asteroids — 3D-Bergbau im Asteroidenfeld</title>
+    <meta
+      name="description"
+      content="Brich Asteroiden ab, fülle den Frachtraum und halte dein Schild. Ein 3D-Bergbauspiel im Browser."
+    />
+    <meta name="theme-color" content="#0a0b0d" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a0b0d'/%3E%3Cpath d='M6 21 L16 6 L26 21 Z' fill='none' stroke='%23d9a05b' stroke-width='2'/%3E%3Cpath d='M10 21 h12' stroke='%23d9a05b' stroke-width='2'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./css/tokens.css" />
+    <link rel="stylesheet" href="./css/app.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+          "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="viewport" aria-label="Spielfeld"></canvas>
+    <div class="scrim" aria-hidden="true"></div>
+    <div id="damage-flash" class="damage-flash" aria-hidden="true"></div>
+
+    <div id="hud" class="hud" hidden>
+      <div class="hud-left">
+        <div class="meter" data-meter="shield">
+          <div class="meter-head">
+            <span class="meter-label">Schild</span>
+            <span class="meter-value" data-bind="shield-value">100</span>
+          </div>
+          <div class="meter-track"><i data-bind="shield-fill"></i></div>
+        </div>
+        <div class="meter" data-meter="hull">
+          <div class="meter-head">
+            <span class="meter-label">Hülle</span>
+            <span class="meter-value" data-bind="hull-value">100</span>
+          </div>
+          <div class="meter-track"><i data-bind="hull-fill"></i></div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="readout">
+          <span>Geld</span>
+          <strong data-bind="hud-money">0</strong>
+        </div>
+        <div class="readout">
+          <span>Erz</span>
+          <strong data-bind="hud-ore">0 / 30</strong>
+        </div>
+        <div class="readout">
+          <span>Welle</span>
+          <strong data-bind="hud-wave">1</strong>
+        </div>
+      </div>
+
+      <div class="hud-boost">
+        <span class="meter-label">Boost</span>
+        <div class="meter-track"><i data-bind="boost-fill"></i></div>
+        <span class="key-hint">Shift</span>
+      </div>
+
+      <p class="hud-hint">WASD Schub · Maus zielen · Klick/Leer feuern · Shift Boost · Esc Pause · F Vollbild</p>
+
+      <button class="icon-button hud-pause" data-action="pause" aria-label="Pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 5v14M15 5v14" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="crosshair" class="crosshair" hidden aria-hidden="true"></div>
+    <div id="banner" class="banner" hidden>
+      <strong data-bind="banner-title"></strong>
+      <span data-bind="banner-sub"></span>
+    </div>
+    <p id="toast" class="toast" role="status" hidden></p>
+
+    <main id="screens" class="screens">
+      <section id="screen-menu" class="screen screen--menu" data-screen="menu">
+        <div class="menu-grid">
+          <div class="menu-lead">
+            <p class="kicker">Sektor 44 · Bergbauschiff „Halden“</p>
+            <h1 class="title">Mine the<br /><span>Asteroids</span></h1>
+            <p class="lede">
+              Ein Schiff, ein Schild, ein Frachtraum. Brich das Feld ab, sammle Erz und bring den Run
+              nach Hause, bevor die Hülle nachgibt.
+            </p>
+            <dl class="menu-stats">
+              <div>
+                <dt>Guthaben</dt>
+                <dd data-bind="menu-money">0</dd>
+              </div>
+              <div>
+                <dt>Bestwert</dt>
+                <dd data-bind="menu-best">0</dd>
+              </div>
+              <div>
+                <dt>Pilot</dt>
+                <dd data-bind="menu-pilot">Gast</dd>
+              </div>
+            </dl>
+          </div>
+
+          <nav class="menu-actions" aria-label="Hauptmenü">
+            <button class="btn btn--primary btn--wide" data-action="play">Spielen</button>
+            <button class="btn btn--row" data-action="leaderboard">
+              <span>Bestenliste</span>
+              <span class="btn-meta" data-bind="menu-rank">Top 50</span>
+            </button>
+            <button class="btn btn--row" data-action="settings">
+              <span>Einstellungen</span>
+            </button>
+            <button class="btn btn--row" data-action="hangar">
+              <span>Hangar</span>
+              <span class="btn-meta" data-bind="menu-upgrades">0 / 32</span>
+            </button>
+            <p class="menu-note" data-bind="menu-note">Anonymes Konto wird beim Start verbunden.</p>
+          </nav>
+        </div>
+        <footer class="menu-foot">
+          <span>Version 1.0</span>
+          <span>three.js · WebGL2</span>
+        </footer>
+      </section>
+
+      <section id="screen-leaderboard" class="screen screen--panel" data-screen="leaderboard" hidden>
+        <header class="panel-head">
+          <h2>Bestenliste</h2>
+          <p>Die 50 besten Runs nach verdientem Geld.</p>
+        </header>
+        <div class="panel-body">
+          <p class="note" data-bind="leaderboard-note" hidden></p>
+          <div class="board-wrap">
+            <table class="board">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">Pilot</th>
+                  <th scope="col">Geld</th>
+                  <th scope="col">Welle</th>
+                  <th scope="col">Erz</th>
+                  <th scope="col">Dauer</th>
+                </tr>
+              </thead>
+              <tbody data-bind="leaderboard-body">
+                <tr>
+                  <td colspan="6" class="board-empty">Bestenliste wird geladen.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <footer class="panel-foot">
+          <button class="btn" data-action="menu">Zurück</button>
+          <button class="btn btn--ghost" data-action="leaderboard-refresh">Neu laden</button>
+        </footer>
+      </section>
+
+      <section id="screen-settings" class="screen screen--panel" data-screen="settings" hidden>
+        <header class="panel-head">
+          <h2>Einstellungen</h2>
+          <p>Ton, Bild und Steuerung. Alles wird lokal gespeichert.</p>
+        </header>
+        <div class="panel-body settings">
+          <fieldset class="field-group">
+            <legend>Ton</legend>
+            <label class="switch-row">
+              <span>Sound</span>
+              <input type="checkbox" data-setting="sound" />
+            </label>
+            <label class="switch-row">
+              <span>Musik</span>
+              <input type="checkbox" data-setting="music" />
+            </label>
+          </fieldset>
+
+          <fieldset class="field-group">
+            <legend>Bild</legend>
+            <label class="select-row">
+              <span>Qualität</span>
+              <select data-setting="quality">
+                <option value="niedrig">Niedrig</option>
+                <option value="mittel">Mittel</option>
+                <option value="hoch">Hoch</option>
+              </select>
+            </label>
+            <label class="switch-row">
+              <span>Bewegung reduzieren</span>
+              <input type="checkbox" data-setting="reducedMotion" />
+            </label>
+          </fieldset>
+
+          <fieldset class="field-group">
+            <legend>Steuerung</legend>
+            <label class="select-row">
+              <span>Eingabe</span>
+              <select data-setting="control">
+                <option value="auto">Automatisch</option>
+                <option value="maus">Tastatur und Maus</option>
+                <option value="touch">Touch</option>
+              </select>
+            </label>
+            <label class="range-row">
+              <span>Maus-Empfindlichkeit</span>
+              <input type="range" min="0.4" max="2" step="0.1" data-setting="sensitivity" />
+              <output data-bind="sensitivity-value">1.0</output>
+            </label>
+          </fieldset>
+
+          <fieldset class="field-group">
+            <legend>Pilot</legend>
+            <div class="name-row">
+              <label class="text-row">
+                <span>Anzeigename</span>
+                <input
+                  type="text"
+                  data-setting="name"
+                  maxlength="24"
+                  placeholder="2 bis 24 Zeichen"
+                  autocomplete="nickname"
+                  spellcheck="false"
+                />
+              </label>
+              <button class="btn btn--primary" data-action="save-name">Name speichern</button>
+            </div>
+            <p class="field-note" data-bind="name-note">Der Name erscheint in der Bestenliste.</p>
+          </fieldset>
+        </div>
+        <footer class="panel-foot">
+          <button class="btn" data-action="menu">Zurück</button>
+          <span class="foot-note" data-bind="sync-note">Bereit.</span>
+        </footer>
+      </section>
+
+      <section id="screen-hangar" class="screen screen--wide" data-screen="hangar" hidden>
+        <header class="panel-head panel-head--split">
+          <div>
+            <h2>Hangar</h2>
+            <p>Vier Systeme, je acht Stufen. Preise steigen mit jeder Stufe.</p>
+          </div>
+          <div class="hangar-money">
+            <span>Guthaben</span>
+            <strong data-bind="hangar-money">0</strong>
+          </div>
+        </header>
+        <div class="panel-body">
+          <ul class="upgrades" data-bind="upgrade-list"></ul>
+        </div>
+        <footer class="panel-foot">
+          <button class="btn" data-action="menu">Hauptmenü</button>
+          <button class="btn btn--primary" data-action="play">Neuer Run</button>
+        </footer>
+      </section>
+
+      <section id="screen-results" class="screen screen--panel" data-screen="results" hidden>
+        <header class="panel-head">
+          <h2>Run beendet</h2>
+          <p data-bind="result-reason">Die Hülle hat nachgegeben.</p>
+        </header>
+        <div class="panel-body">
+          <dl class="result-grid">
+            <div>
+              <dt>Geld verdient</dt>
+              <dd data-bind="result-money">0</dd>
+            </div>
+            <div>
+              <dt>Welle</dt>
+              <dd data-bind="result-wave">1</dd>
+            </div>
+            <div>
+              <dt>Erz</dt>
+              <dd data-bind="result-ore">0</dd>
+            </div>
+            <div>
+              <dt>Dauer</dt>
+              <dd data-bind="result-duration">0:00</dd>
+            </div>
+          </dl>
+          <p class="result-total">
+            <span>Neues Guthaben</span>
+            <strong data-bind="result-total">0</strong>
+          </p>
+          <p class="note" data-bind="result-sync" hidden></p>
+        </div>
+        <footer class="panel-foot">
+          <button class="btn" data-action="menu">Hauptmenü</button>
+          <button class="btn" data-action="hangar">Zum Hangar</button>
+          <button class="btn btn--primary" data-action="play">Neuer Run</button>
+        </footer>
+      </section>
+    </main>
+
+    <div id="overlay-pause" class="overlay" hidden>
+      <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <h2 id="pause-title">Pause</h2>
+        <p class="overlay-copy">Der Run läuft weiter, sobald du zurück bist.</p>
+        <dl class="overlay-stats">
+          <div>
+            <dt>Welle</dt>
+            <dd data-bind="pause-wave">1</dd>
+          </div>
+          <div>
+            <dt>Erz</dt>
+            <dd data-bind="pause-ore">0</dd>
+          </div>
+          <div>
+            <dt>Geld im Frachtraum</dt>
+            <dd data-bind="pause-money">0</dd>
+          </div>
+        </dl>
+        <div class="overlay-actions">
+          <button class="btn btn--primary" data-action="resume">Weiter</button>
+          <button class="btn" data-action="end-run">Run beenden</button>
+          <button class="btn btn--ghost" data-action="quit-run">Hauptmenü</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="boot-error" class="overlay" hidden>
+      <div class="overlay-panel" role="alertdialog" aria-labelledby="boot-title">
+        <h2 id="boot-title">Start nicht möglich</h2>
+        <p class="overlay-copy" data-bind="boot-message">
+          Dieser Browser unterstützt WebGL2 nicht. Versuche es mit einem aktuellen Chrome, Firefox oder Safari.
+        </p>
+      </div>
+    </div>
+
+    <div id="touch-controls" class="touch-controls" hidden>
+      <div class="touch-sticks">
+        <div class="stick" data-stick="move" role="group" aria-label="Schub">
+          <span class="stick-knob"></span>
+          <span class="stick-label">Schub</span>
+        </div>
+        <div class="stick" data-stick="aim" role="group" aria-label="Zielen">
+          <span class="stick-knob"></span>
+          <span class="stick-label">Zielen</span>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button class="touch-btn touch-btn--fire" data-touch="fire">Feuern</button>
+        <button class="touch-btn" data-touch="boost">Boost</button>
+        <button class="touch-btn touch-btn--small" data-touch="pause" aria-label="Pause">Pause</button>
+      </div>
+    </div>
+
+    <script type="module" src="./js/main.js"></script>
+  </body>
+</html>
