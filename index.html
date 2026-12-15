@@ -330,7 +330,7 @@
       <section class="screen screen--panel" data-screen="results" hidden>
         <header class="panel-head">
           <div class="panel-head-row">
-            <p class="kicker" data-bind="result-kicker">Lauf beendet</p>
+            <p class="kicker">Lauf beendet</p>
             <span class="sheet-meta">Abschlussbericht</span>
           </div>
           <h2 data-bind="result-headline">Erfolg</h2>
@@ -384,13 +384,13 @@
     </div>
 
     <div id="touch-controls" class="touch-controls" hidden>
-      <div class="stick" data-stick="move" role="group" aria-label="Laufen">
+      <div class="touch-zone touch-zone--move" data-zone="move" aria-hidden="true"></div>
+      <div class="touch-zone touch-zone--look" data-zone="look" aria-hidden="true"></div>
+      <div class="stick" data-stick="move" hidden aria-hidden="true">
         <span class="stick-knob"></span>
-        <span class="stick-label">Laufen</span>
       </div>
-      <div class="stick stick--look" data-stick="look" role="group" aria-label="Umsehen">
+      <div class="stick stick--look" data-stick="look" hidden aria-hidden="true">
         <span class="stick-knob"></span>
-        <span class="stick-label">Umsehen</span>
       </div>
       <div class="touch-actions">
         <button class="touch-btn touch-btn--big" data-touch="mine">Schlag</button>
