@@ -18,7 +18,7 @@ test('Ein neuer Spielstand hat Stufe 0 und kein Geld', () => {
   const save = defaultSave();
   assert.equal(save.schemaVersion, 2);
   assert.equal(save.money, 0);
-  assert.deepEqual(save.upgrades, { tool: 0, gun: 0 });
+  assert.deepEqual(save.upgrades, { tool: 0, gun: 0, air: 0, speed: 0 });
   assert.deepEqual(save.museum, []);
 });
 
@@ -26,13 +26,15 @@ test('Speichern und Laden ergibt denselben Stand', () => {
   const save = defaultSave();
   save.money = 4200;
   save.name = 'Tessa Kern';
-  save.upgrades = { tool: 3, gun: 2 };
+  save.upgrades = { tool: 3, gun: 2, air: 1, speed: 2 };
   save.museum = [MUSEUM[0]];
   const loaded = loadSave(serializeSave(save));
   assert.equal(loaded.money, 4200);
   assert.equal(loaded.name, 'Tessa Kern');
   assert.equal(loaded.upgrades.tool, 3);
   assert.equal(loaded.upgrades.gun, 2);
+  assert.equal(loaded.upgrades.air, 1);
+  assert.equal(loaded.upgrades.speed, 2);
   assert.deepEqual(loaded.museum, [MUSEUM[0]]);
 });
 
@@ -40,6 +42,8 @@ test('Stufen werden auf den gültigen Bereich begrenzt', () => {
   const save = normalizeSave({ upgrades: { tool: 99, gun: -4 } });
   assert.equal(save.upgrades.tool, 4);
   assert.equal(save.upgrades.gun, 0);
+  assert.equal(save.upgrades.air, 0);
+  assert.equal(save.upgrades.speed, 0);
 });
 
 test('Ein alter Stand ohne neue Felder wird lesbar', () => {
@@ -51,7 +55,7 @@ test('Ein alter Stand ohne neue Felder wird lesbar', () => {
   });
   assert.equal(save.money, 300);
   assert.equal(save.name, 'Alt');
-  assert.deepEqual(save.upgrades, { tool: 0, gun: 0 });
+  assert.deepEqual(save.upgrades, { tool: 0, gun: 0, air: 0, speed: 0 });
 });
 
 test('Kaputtes JSON ergibt einen neuen Stand', () => {
@@ -102,12 +106,12 @@ test('Ein laufender Lauf übersteht Speichern und Laden', () => {
     playTime: 310,
     sold: 900,
     cargo: { iron: 4, crystal: 2, rare: 0 },
-    holes: [
-      { x: 1.234, y: 48.987, z: -3.555, r: 2.2 },
-      { x: 10, y: 45, z: 4, r: 99 },
-      { kaputt: true },
-    ],
   };
+  save.world.holes = [
+    { x: 1.234, y: 48.987, z: -3.555, r: 2.2 },
+    { x: 10, y: 45, z: 4, r: 99 },
+    { kaputt: true },
+  ];
   const loaded = loadSave(serializeSave(save));
   assert.equal(loaded.run.day, 7);
   assert.equal(loaded.run.removed, 1200);
@@ -115,9 +119,9 @@ test('Ein laufender Lauf übersteht Speichern und Laden', () => {
   assert.equal(loaded.run.playTime, 310);
   assert.equal(loaded.run.sold, 900);
   assert.deepEqual(loaded.run.cargo, { iron: 4, crystal: 2, rare: 0 });
-  assert.equal(loaded.run.holes.length, 2);
-  assert.deepEqual(loaded.run.holes[0], { x: 1.23, y: 48.99, z: -3.55, r: 2.2 });
-  assert.equal(loaded.run.holes[1].r, 8);
+  assert.equal(loaded.world.holes.length, 2);
+  assert.deepEqual(loaded.world.holes[0], { x: 1.23, y: 48.99, z: -3.55, r: 2.2 });
+  assert.equal(loaded.world.holes[1].r, 8);
 });
 
 test('Ohne Lauf im Speicher bleibt das Feld leer', () => {
@@ -127,7 +131,7 @@ test('Ohne Lauf im Speicher bleibt das Feld leer', () => {
   assert.equal(run.day, 90);
   assert.equal(run.air, 0);
   assert.equal(run.playTime, 0);
-  assert.deepEqual(run.holes, []);
+  assert.deepEqual(run.world?.holes ?? [], []);
 });
 
 test('Namen werden geprüft und gesäubert', () => {
