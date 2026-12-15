@@ -103,6 +103,24 @@ export const GUNS = [
   { id: 'mk4', name: 'Schwere Kanone', price: 26000, radius: 6.2, rate: 220, shots: 0.8 },
 ];
 
+// Air tank tiers. `seconds` is the air at the start of each day.
+export const AIR_TANKS = [
+  { id: 'std', name: 'Standardtank', price: 0, seconds: 40, blurb: 'Vierzig Sekunden. Mehr sieht die Ausschreibung nicht vor.' },
+  { id: 'twin', name: 'Doppelflasche', price: 350, seconds: 54, blurb: 'Zwei Flaschen, ein Anschluss. Fünfzehn Sekunden mehr pro Tag.' },
+  { id: 'pressure', name: 'Druckflasche', price: 1200, seconds: 70, blurb: 'Mehr Druck, mehr Zeit. Der Anzug wird schwerer.' },
+  { id: 'cascade', name: 'Hochdruckkaskade', price: 4200, seconds: 90, blurb: 'Drei Stufen auf einmal. Fast anderthalbmal so lange draußen.' },
+  { id: 'cryo', name: 'Kryo-Tank', price: 13000, seconds: 115, blurb: 'Flüssiger Sauerstoff. Die Erde fragt nicht, woher.' },
+];
+
+// Legs and jets. `speed` is walking speed, `jetSpeed` is the jetpack cap.
+export const THRUSTERS = [
+  { id: 'std', name: 'Seriendüsen', price: 0, speed: 5.4, jetSpeed: 8.2, blurb: 'Was der Anzug eben hergibt.' },
+  { id: 'light', name: 'Leichtgewicht', price: 280, speed: 6.1, jetSpeed: 9.2, blurb: 'Dünnere Sohlen, mehr Schritt. Etwas schneller unterwegs.' },
+  { id: 'servo', name: 'Servohilfe', price: 1100, speed: 6.9, jetSpeed: 10.5, blurb: 'Die Beine arbeiten mit. Laufen wird fast bequem.' },
+  { id: 'twinjet', name: 'Doppelschub', price: 3800, speed: 7.8, jetSpeed: 12.0, blurb: 'Zwei Düsen statt einer. Höher, weiter, schneller.' },
+  { id: 'ion', name: 'Ionenantrieb', price: 12000, speed: 8.8, jetSpeed: 13.8, blurb: 'Kaum Treibstoff, kaum Lärm. Der Fels merkt es trotzdem.' },
+];
+
 export const ORE = {
   iron: { name: 'Eisen', price: 7, tint: 0x9a9184 },
   crystal: { name: 'Kristall', price: 16, tint: 0xa9c6cc },
@@ -135,4 +153,15 @@ export const TUNING = {
   rockets: 12,
   boltLife: 2.4,
   pickupTime: 8,
+};
+
+// Escort ship that circles the asteroid and fires on it.
+export const SHIP = {
+  orbitRadius: 84,
+  orbitTilt: 0.34,
+  orbitSpeed: 0.085,
+  shotInterval: 3.4,
+  crater: 1.3,
+  tracers: 6,
+  boltSpeed: 70,
 };
