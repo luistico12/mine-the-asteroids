@@ -1,14 +1,21 @@
-import { cargoValue } from './core/inventory.js';
-import { UPGRADE_KEYS, UPGRADES, canBuy, formatEffect, maxLevel, upgradeCost } from './core/upgrades.js';
+import { CONTRACT, GUNS, MUSEUM, ORE, TOOLS } from './config.js';
+import { gunTier, maxGunLevel, maxToolLevel, nextGun, nextTool, toolTier } from './core/economy.js';
+import { airPercent, airWarning, daysLeft } from './core/day.js';
 import { isValidName, sanitizeName } from './core/save.js';
 
 const moneyFormat = new Intl.NumberFormat('de-DE');
-const SHIELD_LOW = 25;
 
 function formatDuration(seconds) {
   const total = Math.max(0, Math.round(seconds));
   const minutes = Math.floor(total / 60);
   return `${minutes}:${String(total % 60).padStart(2, '0')}`;
+}
+
+function formatDate(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' }).format(date);
 }
 
 export class UI {
@@ -20,21 +27,14 @@ export class UI {
     this.net = net;
 
     this.screens = new Map();
-    document.querySelectorAll('[data-screen]').forEach((element) => {
+    document.querySelectorAll('#screens [data-screen]').forEach((element) => {
       this.screens.set(element.dataset.screen, element);
     });
-    this.el = {
-      hud: document.getElementById('hud'),
-      crosshair: document.getElementById('crosshair'),
-      banner: document.getElementById('banner'),
-      toast: document.getElementById('toast'),
-      pause: document.getElementById('overlay-pause'),
-      damage: document.getElementById('damage-flash'),
-      touch: document.getElementById('touch-controls'),
-      upgradeList: document.querySelector('[data-bind="upgrade-list"]'),
-      boardBody: document.querySelector('[data-bind="leaderboard-body"]'),
-      boardNote: document.querySelector('[data-bind="leaderboard-note"]'),
+    this.overlays = {
+      pause: document.querySelector('.overlay[data-screen="pause"]'),
+      boot: document.querySelector('.overlay[data-screen="boot"]'),
     };
+
     this.binds = new Map();
     document.querySelectorAll('[data-bind]').forEach((element) => {
       const key = element.dataset.bind;
@@ -42,18 +42,31 @@ export class UI {
       this.binds.get(key).push(element);
     });
 
+    this.el = {
+      hud: document.getElementById('hud'),
+      crosshair: document.querySelector('.crosshair'),
+      prompt: document.querySelector('[data-bind="prompt"]'),
+      radio: document.querySelector('[data-bind="radio"]'),
+      airTrack: document.querySelector('[data-bind="air-meter"]'),
+      toast: document.getElementById('toast'),
+      banner: document.getElementById('banner'),
+      touch: document.getElementById('touch-controls'),
+      counter: document.querySelector('.hud-counter'),
+    };
+
     this.hudTimer = 0;
     this.bannerTimer = null;
     this.toastTimer = null;
-    this.lastHud = {};
+    this.radioTimer = null;
     this.currentScreen = 'menu';
     this.mobile = this.detectTouch();
     this.leaderboardLoaded = false;
+    this.lander = null;
 
     this.bindActions();
     this.bindSettings();
     this.bindTouch();
-    this.bindPointerChrome();
+    this.bindChrome();
     this.syncSettings();
     this.showMenu();
   }
@@ -72,20 +85,23 @@ export class UI {
     }
   }
 
+  money(value) {
+    return moneyFormat.format(Math.round(value || 0));
+  }
+
   detectTouch() {
     if (this.save.settings.control === 'touch') return true;
     if (this.save.settings.control === 'maus') return false;
-    return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 780;
-  }
-
-  money(value) {
-    return moneyFormat.format(Math.round(value || 0));
+    return window.matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
   }
 
   // ---------- screens ----------
 
   hideScreens() {
     for (const screen of this.screens.values()) screen.hidden = true;
+    this.overlays.pause.hidden = true;
+    this.el.hud.hidden = true;
+    this.el.touch.hidden = true;
   }
 
   showScreen(name) {
@@ -93,15 +109,10 @@ export class UI {
     const screen = this.screens.get(name);
     if (screen) screen.hidden = false;
     this.currentScreen = name;
-    this.el.hud.hidden = true;
-    this.el.touch.hidden = true;
-    this.el.pause.hidden = true;
-    this.el.crosshair.hidden = true;
-    document.body.classList.remove('in-run');
     this.refreshMenuStats();
     if (name === 'settings') this.syncSettings();
-    if (name === 'hangar') this.renderUpgrades();
     if (name === 'leaderboard' && !this.leaderboardLoaded) this.loadLeaderboard();
+    if (name === 'lander') this.renderShop();
   }
 
   showMenu() {
@@ -112,73 +123,256 @@ export class UI {
   enterRun() {
     this.hideScreens();
     this.el.hud.hidden = false;
-    this.el.pause.hidden = true;
     document.body.classList.add('in-run');
-    this.lastHud = {};
-    this.el.crosshair.hidden = this.mobile;
     this.el.touch.hidden = !this.mobile;
-    this.renderTouchLabels();
-    this.updateHud(this.game.snapshot());
+    this.el.crosshair.hidden = this.mobile;
+    this.renderTouchMode();
+    this.updateHud(this.game.hudData());
   }
 
   resumeRun() {
     this.hideScreens();
     this.el.hud.hidden = false;
+    document.body.classList.add('in-run');
     this.el.touch.hidden = !this.mobile;
     this.el.crosshair.hidden = this.mobile;
-    document.body.classList.add('in-run');
   }
 
-  showPause(snapshot) {
-    this.el.pause.hidden = false;
+  showPause(data) {
+    this.el.hud.hidden = true;
     this.el.touch.hidden = true;
     this.el.crosshair.hidden = true;
-    this.set('pause-wave', String(snapshot.wave));
-    this.set('pause-ore', String(snapshot.ore));
-    this.set('pause-money', this.money(cargoValue(this.game.cargo)));
+    this.overlays.pause.hidden = false;
+    this.set('pause-day', String(data.day));
+    this.set('pause-air', `${Math.round(data.air)} s`);
+    this.set('pause-rest', `${this.money(data.remaining)} m³`);
+  }
+
+  showLander(data) {
+    this.hideScreens();
+    document.body.classList.remove('in-run');
+    this.lander = data;
+    const screen = this.screens.get('lander');
+    if (screen) screen.hidden = false;
+    this.currentScreen = 'lander';
+
+    this.set('lander-kicker', `Lander · Tag ${data.day} von ${CONTRACT.days}`);
+    const titles = {
+      air: 'Luft alle. Rein mit dir.',
+      lander: 'Tag geschafft.',
+      lost: 'Der Anzug hat dich verloren.',
+      manual: 'Tag abgebrochen.',
+    };
+    this.set('lander-title', titles[data.reason] || 'Tag geschafft.');
+    this.set('lander-reason', data.success
+      ? 'Der Fels ist unter der Zielmenge. Der Auftrag ist erfüllt.'
+      : 'Erz ist verkauft. Der Rest wartet draußen.');
+    this.set('lander-iron', `${data.sold.iron} · ${this.money(data.sold.iron * ORE.iron.price)}`);
+    this.set('lander-crystal', `${data.sold.crystal} · ${this.money(data.sold.crystal * ORE.crystal.price)}`);
+    this.set('lander-rare', `${data.sold.rare} · ${this.money(data.sold.rare * ORE.rare.price)}`);
+    this.set('lander-earn', this.money(data.earn));
+    this.set('lander-money', this.money(this.save.money));
+
+    const left = daysLeft(data.day);
+    this.set('next-label', data.success ? 'Lauf abschließen' : left <= 1 ? 'Lauf abschließen' : 'Nächster Tag');
+    this.set('next-meta', data.success ? 'Auftrag erfüllt' : `Tag ${data.day + 1} · ${left - 1} übrig`);
+
+    this.renderShop();
+    this.renderMuseum();
+    this.renderSyncNote();
+    if (data.earn > 0) this.audio.cash();
   }
 
   showResults(result) {
     this.hideScreens();
-    this.el.hud.hidden = true;
-    this.el.touch.hidden = true;
-    this.el.crosshair.hidden = true;
-    this.el.pause.hidden = true;
     document.body.classList.remove('in-run');
-
-    const reasons = {
-      hull: 'Die Hülle hat nachgegeben. Das Feld behält den Rest.',
-      manual: 'Run auf Befehl beendet. Der Frachtraum ist geborgen.',
-      quit: 'Run abgebrochen. Geborgen wurde trotzdem.',
-    };
-    this.set('result-reason', reasons[result.reason] || reasons.hull);
-    this.set('result-money', this.money(result.earned));
-    this.set('result-wave', String(result.wave));
-    this.set('result-ore', String(result.ore));
-    this.set('result-duration', formatDuration(result.duration));
-    this.set('result-total', this.money(result.total));
-
-    const results = this.screens.get('results');
-    if (results) results.hidden = false;
+    const screen = this.screens.get('results');
+    if (screen) screen.hidden = false;
     this.currentScreen = 'results';
+
+    this.set('result-kicker', result.success ? 'Auftrag erfüllt' : 'Frist gerissen');
+    this.set('result-headline', result.success ? 'Der Fels ist klein.' : 'Die Erde wartet weiter.');
+    this.set('result-reason', result.success
+      ? `In ${result.days} Tagen ${this.money(result.volume)} m³ aus dem Brocken geholt.`
+      : `Nach ${result.days} Tagen sind ${this.money(result.remaining)} m³ übrig geblieben.`);
+    this.set('result-days', String(result.days));
+    this.set('result-volume', `${this.money(result.volume)} m³`);
+    this.set('result-money', this.money(result.money));
+    this.set('result-remaining', `${this.money(result.remaining)} m³`);
+    this.set('result-total', this.money(this.save.money));
     this.refreshMenuStats();
     this.renderSyncNote();
+  }
+
+  // ---------- shop ----------
+
+  renderShop() {
+    this.set('lander-money', this.money(this.save.money));
+    const toolList = document.querySelector('[data-bind="tool-list"]');
+    const gunList = document.querySelector('[data-bind="gun-list"]');
+    if (toolList) toolList.innerHTML = this.upgradeRows('tool');
+    if (gunList) gunList.innerHTML = this.upgradeRows('gun');
+  }
+
+  upgradeRows(kind) {
+    const isTool = kind === 'tool';
+    const list = isTool ? TOOLS : GUNS;
+    const level = isTool ? this.save.upgrades.tool : this.save.upgrades.gun;
+    const max = isTool ? maxToolLevel() : maxGunLevel();
+    const next = isTool ? nextTool(level) : nextGun(level);
+    const affordable = next ? this.save.money >= next.price : false;
+
+    const rows = list.map((entry, index) => {
+      const owned = index <= level;
+      const current = index === level;
+      const pips = Array.from({ length: list.length }, (_, i) =>
+        `<span class="pip${i <= level ? ' pip--on' : ''}"></span>`,
+      ).join('');
+      const effect = isTool
+        ? `${entry.rate} m³/s · Krater ${entry.radius.toFixed(1)} m`
+        : entry.shots
+          ? `${entry.shots.toFixed(1)} Schuss/s · Krater ${entry.radius.toFixed(1)} m`
+          : 'Kein Geschütz montiert';
+      return `<li class="upgrade${owned ? ' is-owned' : ''}${current ? ' is-current' : ''}">
+        <div class="upgrade-info">
+          <div class="upgrade-head">
+            <h3>${entry.name}</h3>
+            <span class="upgrade-level">${current ? 'Im Einsatz' : owned ? 'Gekauft' : `Stufe ${index + 1}`}</span>
+          </div>
+          <p class="upgrade-value">${effect}</p>
+          <p class="upgrade-blurb">${entry.blurb ?? ''}</p>
+          <div class="pips" aria-hidden="true">${pips}</div>
+        </div>
+      </li>`;
+    });
+
+    const buyRow = next
+      ? `<li class="upgrade buy-row">
+          <div class="upgrade-info">
+            <div class="upgrade-head">
+              <h3>${next.name}</h3>
+              <span class="upgrade-level">Stufe ${level + 1} / ${max}</span>
+            </div>
+            <p class="upgrade-value">${isTool ? `${next.rate} m³/s` : `${next.shots} Schuss/s`}</p>
+            <p class="upgrade-blurb">${next.blurb ?? ''}</p>
+          </div>
+          <div class="upgrade-buy">
+            <span class="price">${this.money(next.price)}</span>
+            <button class="btn btn--small" data-buy="${kind}" ${affordable ? '' : 'disabled'}>Kaufen</button>
+          </div>
+        </li>`
+      : `<li class="upgrade buy-row"><div class="upgrade-info"><p class="upgrade-value">Alles ausgebaut.</p></div></li>`;
+
+    return rows.slice(Math.max(0, level - 1)).join('') + buyRow;
+  }
+
+  renderMuseum() {
+    const list = document.querySelector('[data-bind="museum-list"]');
+    if (!list) return;
+    this.set('museum-count', `${this.save.museum.length} / ${MUSEUM.length}`);
+    list.innerHTML = this.save.museum
+      .map((item) => `<li class="exhibit"><span class="exhibit-mark"></span>${item}</li>`)
+      .join('');
+    if (!this.save.museum.length) {
+      list.innerHTML = '<li class="exhibit exhibit--empty">Noch nichts gefunden. Seltenmetall freilegen hilft.</li>';
+    }
+  }
+
+  buy(kind) {
+    const result = kind === 'tool' ? this.game.buyTool() : this.game.buyGun();
+    if (result !== 'ok') {
+      this.toast(result === 'max' ? 'Mehr geht nicht.' : 'Guthaben reicht nicht.');
+      return;
+    }
+    this.renderShop();
+    this.renderMuseum();
+    this.refreshMenuStats();
+  }
+
+  // ---------- hud ----------
+
+  updateHud(data) {
+    const now = performance.now();
+    if (now - this.hudTimer < 90) return;
+    this.hudTimer = now;
+
+    this.set('volume', this.money(data.remaining));
+    this.set('percent', String(Math.round(data.percent)));
+    this.set('day', String(data.day));
+    this.set('money', this.money(data.money));
+    this.set('tool', data.tool);
+    this.set('gun', data.gun);
+    this.set('ore', `${data.ore.iron} / ${data.ore.crystal} / ${data.ore.rare}`);
+    this.set('air-value', String(Math.max(0, Math.round(data.air))));
+
+    const fill = document.querySelector('[data-bind="progress-fill"]');
+    if (fill) fill.style.width = `${Math.min(100, data.percent)}%`;
+
+    const airFill = document.querySelector('[data-bind="air-fill"]');
+    if (airFill) airFill.style.width = `${airPercent(data.air)}%`;
+    if (this.el.airTrack) {
+      const level = airWarning(data.air);
+      this.el.airTrack.classList.toggle('is-warn', level === 'warn');
+      this.el.airTrack.classList.toggle('is-danger', level === 'danger');
+    }
+
+    this.el.prompt.hidden = !data.nearLander;
+  }
+
+  bumpVolume() {
+    if (!this.el.counter) return;
+    this.el.counter.classList.remove('is-hit');
+    void this.el.counter.offsetWidth;
+    this.el.counter.classList.add('is-hit');
+  }
+
+  radio(text) {
+    const element = this.el.radio;
+    element.hidden = false;
+    element.textContent = text;
+    clearTimeout(this.radioTimer);
+    this.radioTimer = setTimeout(() => {
+      element.hidden = true;
+    }, 9000);
+  }
+
+  toast(text) {
+    const toast = this.el.toast;
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      toast.hidden = true;
+    }, 3000);
+  }
+
+  banner(title, sub = '') {
+    const banner = this.el.banner;
+    banner.hidden = false;
+    banner.querySelector('[data-bind="banner-title"]').textContent = title;
+    banner.querySelector('[data-bind="banner-sub"]').textContent = sub;
+    banner.classList.remove('is-visible');
+    void banner.offsetWidth;
+    banner.classList.add('is-visible');
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => {
+      banner.hidden = true;
+    }, 2400);
   }
 
   // ---------- actions ----------
 
   bindActions() {
     document.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-action], [data-upgrade]');
+      const button = event.target.closest('[data-action], [data-buy]');
       if (!button) return;
       this.audio.ensure();
       this.audio.ui();
-      if (button.dataset.upgrade) {
-        this.buyUpgrade(button.dataset.upgrade);
+      if (button.dataset.buy) {
+        this.buy(button.dataset.buy);
         return;
       }
-      const action = button.dataset.action;
-      switch (action) {
+      switch (button.dataset.action) {
         case 'play':
           this.game.startRun();
           break;
@@ -196,21 +390,17 @@ export class UI {
         case 'settings':
           this.showScreen('settings');
           break;
-        case 'hangar':
-          if (this.game.state !== 'playing') this.game.showMenuBackdrop();
-          this.showScreen('hangar');
-          break;
         case 'pause':
           this.game.pause();
           break;
         case 'resume':
           this.game.resume();
           break;
-        case 'end-run':
-          this.game.endRun('manual');
+        case 'next-day':
+          this.game.nextDay();
           break;
-        case 'quit-run':
-          this.game.quitToMenu();
+        case 'finish-run':
+          this.game.finishRun(false, 'quit');
           break;
         case 'save-name':
           this.saveName();
@@ -219,23 +409,6 @@ export class UI {
           break;
       }
     });
-  }
-
-  buyUpgrade(key) {
-    if (!UPGRADES[key]) return;
-    const level = this.save.upgrades[key];
-    const cost = upgradeCost(key, level);
-    if (cost === null) return;
-    if (this.save.money < cost) {
-      this.toast('Guthaben reicht nicht. Ein Run bringt mehr Erz.');
-      return;
-    }
-    this.save.money -= cost;
-    this.save.upgrades[key] = level + 1;
-    this.persist();
-    this.renderUpgrades();
-    this.refreshMenuStats();
-    this.audio.ore();
   }
 
   async saveName() {
@@ -250,12 +423,8 @@ export class UI {
     this.persist();
     this.set('name-note', 'Wird gespeichert …');
     const result = await this.net.saveName(name);
-    if (result.ok) {
-      this.set('name-note', `Gespeichert als ${name}.`);
-      this.refreshMenuStats();
-    } else {
-      this.set('name-note', `Lokal gespeichert als ${name}. Die Verbindung fehlt gerade.`);
-    }
+    this.set('name-note', result.ok ? `Gespeichert als ${name}.` : `Lokal gespeichert als ${name}. Keine Verbindung.`);
+    this.refreshMenuStats();
     this.renderSyncNote();
   }
 
@@ -277,12 +446,13 @@ export class UI {
         else if (input.type === 'range') this.save.settings[key] = Number(input.value);
         else this.save.settings[key] = input.value;
 
-        if (key === 'quality' || key === 'reducedMotion' || key === 'sound' || key === 'music') {
+        if (['quality', 'reducedMotion', 'sound', 'music'].includes(key)) {
           this.game.applySettings(this.save.settings);
         }
         if (key === 'control') {
           this.mobile = this.detectTouch();
           document.body.classList.toggle('touch-mode', this.mobile);
+          this.el.touch.hidden = !(this.mobile && this.game.state === 'playing');
         }
         if (key === 'sensitivity') this.set('sensitivity-value', Number(input.value).toFixed(1));
         this.persist();
@@ -308,8 +478,7 @@ export class UI {
 
   renderSyncNote() {
     const pending = this.save.pendingRuns.length;
-    let text = 'Verbunden.';
-    if (this.net.status !== 'online') text = 'Offline. Das Spiel läuft weiter.';
+    let text = this.net.status === 'online' ? 'Verbunden.' : 'Offline. Das Spiel läuft weiter.';
     if (pending > 0) {
       text = this.net.status === 'online'
         ? `${pending} Runs werden übertragen.`
@@ -317,16 +486,15 @@ export class UI {
     }
     this.set('sync-note', text);
 
-    const resultNote = document.querySelector('[data-bind="result-sync"]');
-    if (resultNote) {
+    const note = document.querySelector('[data-bind="result-sync"]');
+    if (note) {
       if (pending > 0) {
-        resultNote.hidden = false;
-        resultNote.textContent =
-          this.net.status === 'online'
-            ? 'Der Run wird gerade übertragen.'
-            : `Noch ${pending} Runs lokal gespeichert. Sie gehen raus, sobald die Verbindung steht.`;
+        note.hidden = false;
+        note.textContent = this.net.status === 'online'
+          ? 'Der Lauf wird gerade übertragen.'
+          : `Noch ${pending} Runs lokal gespeichert.`;
       } else {
-        resultNote.hidden = true;
+        note.hidden = true;
       }
     }
   }
@@ -338,68 +506,58 @@ export class UI {
   }
 
   async flushRuns() {
-    const result = await this.net.flushQueue();
+    await this.net.flushQueue();
     this.persist();
     this.renderSyncNote();
-    if (result.sent > 0 && this.currentScreen === 'leaderboard') this.loadLeaderboard(false);
   }
 
-  // ---------- menu ----------
-
   refreshMenuStats() {
-    const spent = UPGRADE_KEYS.reduce((sum, key) => sum + this.save.upgrades[key], 0);
     this.set('menu-money', this.money(this.save.money));
-    this.set('menu-best', this.money(this.save.best.money));
+    this.set('menu-best', this.money(this.save.best.volume));
     this.set('menu-pilot', this.save.name || 'Gast');
-    this.set('menu-upgrades', `${spent} / 32`);
     this.set('menu-rank', this.net.status === 'online' ? 'Top 50' : 'Offline');
-
-    const note = this.save.name
-      ? `Pilot ${this.save.name}. Läuft lokal und auf dem Server.`
-      : 'Noch kein Name gesetzt. In den Einstellungen eintragen.';
-    this.set('menu-note', note);
+    this.set(
+      'menu-note',
+      this.save.name
+        ? `Miner ${this.save.name}. Werkzeug: ${toolTier(this.save.upgrades.tool).name}.`
+        : 'Noch kein Name gesetzt. In den Einstellungen eintragen.',
+    );
   }
 
   // ---------- leaderboard ----------
 
   async loadLeaderboard(showSpinner = false) {
-    const body = this.el.boardBody;
+    const body = document.querySelector('[data-bind="leaderboard-body"]');
+    const note = document.querySelector('[data-bind="leaderboard-note"]');
     if (showSpinner) {
       body.innerHTML = '<tr><td colspan="6" class="board-empty">Bestenliste wird geladen.</td></tr>';
     }
-    const note = this.el.boardNote;
     const result = await this.net.leaderboard();
     this.leaderboardLoaded = true;
 
     if (!result.ok) {
       body.innerHTML =
-        '<tr><td colspan="6" class="board-empty">Gerade keine Verbindung. Das Spiel läuft trotzdem, Runs werden lokal gespeichert.</td></tr>';
+        '<tr><td colspan="6" class="board-empty">Keine Verbindung. Das Spiel läuft trotzdem, Runs werden lokal gespeichert.</td></tr>';
       const pending = this.save.pendingRuns.length;
       note.hidden = false;
-      note.textContent = pending
-        ? `${pending} Runs warten auf Übertragung.`
-        : 'Die Bestenliste braucht eine Verbindung.';
+      note.textContent = pending ? `${pending} Runs warten auf Übertragung.` : 'Die Bestenliste braucht eine Verbindung.';
       this.refreshMenuStats();
       return;
     }
 
     if (!result.entries.length) {
-      body.innerHTML =
-        '<tr><td colspan="6" class="board-empty">Noch keine Runs. Der erste Eintrag gehört dir.</td></tr>';
+      body.innerHTML = '<tr><td colspan="6" class="board-empty">Noch kein Loch. Der erste Eintrag gehört dir.</td></tr>';
       note.hidden = true;
     } else {
       body.innerHTML = result.entries
-        .map((entry, index) => {
-          const rank = String(index + 1).padStart(2, '0');
-          return `<tr class="${entry.mine ? 'is-mine' : ''}">
-            <td class="board-rank">${rank}</td>
-            <td class="board-name">${escapeHtml(entry.name)}</td>
-            <td class="board-money">${this.money(entry.money)}</td>
-            <td>${entry.wave}</td>
-            <td>${entry.ore}</td>
-            <td>${formatDuration(entry.duration)}</td>
-          </tr>`;
-        })
+        .map((entry, index) => `<tr class="${entry.mine ? 'is-mine' : ''}">
+          <td class="board-rank">${String(index + 1).padStart(2, '0')}</td>
+          <td class="board-name">${escapeHtml(entry.name)}</td>
+          <td class="board-money">${this.money(entry.volume)}</td>
+          <td>${entry.days}</td>
+          <td>${this.money(entry.money)}</td>
+          <td>${formatDate(entry.createdAt)}</td>
+        </tr>`)
         .join('');
       note.hidden = true;
     }
@@ -407,183 +565,74 @@ export class UI {
     this.renderSyncNote();
   }
 
-  // ---------- hangar ----------
+  // ---------- chrome and touch ----------
 
-  renderUpgrades() {
-    this.set('hangar-money', this.money(this.save.money));
-    if (!this.el.upgradeList) return;
-    this.el.upgradeList.innerHTML = UPGRADE_KEYS.map((key) => {
-      const def = UPGRADES[key];
-      const level = this.save.upgrades[key];
-      const cost = upgradeCost(key, level);
-      const maxed = cost === null;
-      const affordable = canBuy(key, level, this.save.money);
-      const pips = Array.from({ length: maxLevel(key) }, (_, index) =>
-        `<span class="pip${index < level ? ' pip--on' : ''}"></span>`,
-      ).join('');
-      const disabled = maxed || !affordable ? 'disabled' : '';
-      return `<li class="upgrade">
-        <div class="upgrade-info">
-          <div class="upgrade-head">
-            <h3>${def.name}</h3>
-            <span class="upgrade-level">Stufe ${level} / ${maxLevel(key)}</span>
-          </div>
-          <p class="upgrade-value">${formatEffect(key, level)}</p>
-          <div class="pips" aria-hidden="true">${pips}</div>
-        </div>
-        <div class="upgrade-buy">
-          <span class="price">${maxed ? 'Maximal' : this.money(cost)}</span>
-          <button class="btn btn--small" data-upgrade="${key}" ${disabled}>
-            ${maxed ? 'Ausgebaut' : 'Kaufen'}
-          </button>
-        </div>
-      </li>`;
-    }).join('');
-  }
-
-  // ---------- hud ----------
-
-  updateHud(snapshot) {
-    const now = performance.now();
-    if (now - this.hudTimer < 90) return;
-    this.hudTimer = now;
-
-    const shield = Math.round(snapshot.shield);
-    const hull = Math.round(snapshot.hull);
-    this.set('shield-value', String(shield));
-    this.set('hull-value', String(hull));
-    this.set('hud-money', this.money(snapshot.money));
-    this.set('hud-ore', `${snapshot.ore} / ${snapshot.capacity}`);
-    this.set('hud-wave', String(snapshot.wave));
-
-    const shieldFill = document.querySelector('[data-bind="shield-fill"]');
-    const hullFill = document.querySelector('[data-bind="hull-fill"]');
-    const boostFill = document.querySelector('[data-bind="boost-fill"]');
-    if (shieldFill) {
-      shieldFill.style.width = `${Math.max(0, Math.min(100, (snapshot.shield / snapshot.shieldMax) * 100))}%`;
-      shieldFill.classList.toggle('is-low', snapshot.shield <= SHIELD_LOW);
-    }
-    if (hullFill) {
-      hullFill.style.width = `${Math.max(0, Math.min(100, snapshot.hull))}%`;
-      hullFill.classList.toggle('is-low', snapshot.hull <= 35);
-    }
-    if (boostFill) {
-      boostFill.style.width = `${Math.max(0, Math.min(100, snapshot.boost * 100))}%`;
-    }
-  }
-
-  banner(title, sub = '') {
-    const banner = this.el.banner;
-    banner.hidden = false;
-    banner.querySelector('[data-bind="banner-title"]').textContent = title;
-    banner.querySelector('[data-bind="banner-sub"]').textContent = sub;
-    banner.classList.remove('is-visible');
-    void banner.offsetWidth;
-    banner.classList.add('is-visible');
-    clearTimeout(this.bannerTimer);
-    this.bannerTimer = setTimeout(() => {
-      banner.hidden = true;
-      banner.classList.remove('is-visible');
-    }, 2200);
-  }
-
-  toast(text) {
-    const toast = this.el.toast;
-    toast.textContent = text;
-    toast.hidden = false;
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => {
-      toast.hidden = true;
-    }, 2800);
-  }
-
-  flashDamage(strong) {
-    const flash = this.el.damage;
-    flash.style.setProperty('--flash', strong ? '0.55' : '0.3');
-    flash.classList.remove('is-on');
-    void flash.offsetWidth;
-    flash.classList.add('is-on');
-  }
-
-  // ---------- pointer chrome ----------
-
-  bindPointerChrome() {
+  bindChrome() {
     window.addEventListener('resize', () => {
       if (this.save.settings.control !== 'auto') return;
       const next = this.detectTouch();
       if (next === this.mobile) return;
       this.mobile = next;
-      document.body.classList.toggle('touch-mode', next);
+      this.renderTouchMode();
       if (this.game.state === 'playing') {
         this.el.touch.hidden = !next;
         this.el.crosshair.hidden = next;
       }
     });
 
-    window.addEventListener('pointermove', (event) => {
-      if (event.pointerType === 'touch') return;
-      if (this.el.crosshair.hidden) return;
-      this.el.crosshair.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
-    });
-
     window.addEventListener('keydown', (event) => {
-      if (event.code === 'Escape' && this.currentScreen === 'leaderboard') {
+      if (event.code === 'Escape' && ['leaderboard', 'settings'].includes(this.currentScreen)) {
         this.showMenu();
       }
     });
   }
 
-  // ---------- touch ----------
-
-  renderTouchLabels() {
+  renderTouchMode() {
     document.body.classList.toggle('touch-mode', this.mobile);
   }
 
   bindTouch() {
     const moveStick = document.querySelector('[data-stick="move"]');
-    const aimStick = document.querySelector('[data-stick="aim"]');
+    const lookStick = document.querySelector('[data-stick="look"]');
     if (moveStick) {
       this.setupStick(moveStick, (x, y) => {
-        this.game.touch.moveX = x;
-        this.game.touch.moveY = -y;
+        this.game.touch.x = x;
+        this.game.touch.y = -y;
       }, () => {
-        this.game.touch.moveX = 0;
-        this.game.touch.moveY = 0;
+        this.game.touch.x = 0;
+        this.game.touch.y = 0;
       });
     }
-    if (aimStick) {
-      this.setupStick(aimStick, (x, y) => {
-        this.game.touch.aimX = x;
-        this.game.touch.aimY = -y;
-        this.game.touch.aimActive = true;
+    if (lookStick) {
+      this.setupStick(lookStick, (x, y) => {
+        this.game.touch.lookX = x;
+        this.game.touch.lookY = y;
       }, () => {
-        this.game.touch.aimX = 0;
-        this.game.touch.aimY = 0;
-        this.game.touch.aimActive = false;
+        this.game.touch.lookX = 0;
+        this.game.touch.lookY = 0;
       });
     }
 
     const bindHold = (selector, on, off) => {
       const element = document.querySelector(selector);
       if (!element) return;
-      const start = (event) => {
+      element.addEventListener('pointerdown', (event) => {
         event.preventDefault();
         this.audio.ensure();
         on();
-      };
-      const stop = (event) => {
+      });
+      element.addEventListener('pointerup', (event) => {
         event.preventDefault();
         off();
-      };
-      element.addEventListener('pointerdown', start);
-      element.addEventListener('pointerup', stop);
-      element.addEventListener('pointercancel', stop);
-      element.addEventListener('pointerleave', stop);
+      });
+      element.addEventListener('pointercancel', off);
+      element.addEventListener('pointerleave', off);
     };
 
-    bindHold('[data-touch="fire"]', () => { this.game.input.fire = true; }, () => { this.game.input.fire = false; });
-    bindHold('[data-touch="boost"]', () => { this.game.touch.boost = true; }, () => { this.game.touch.boost = false; });
-    bindHold('[data-touch="pause"]', () => { this.game.pause(); }, () => {});
+    bindHold('[data-touch="mine"]', () => { this.game.touch.mine = true; }, () => { this.game.touch.mine = false; });
+    bindHold('[data-touch="jet"]', () => { this.game.touch.jet = true; }, () => { this.game.touch.jet = false; });
+    bindHold('[data-touch="enter"]', () => this.game.tryEnterLander(), () => {});
+    bindHold('[data-touch="pause"]', () => this.game.pause(), () => {});
   }
 
   setupStick(element, onMove, onEnd) {
@@ -634,3 +683,5 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
+
+export { formatDuration };
