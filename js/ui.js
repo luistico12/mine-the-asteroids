@@ -198,389 +198,13 @@ export class UI {
     this.set('result-total', this.money(this.save.money));
     this.refreshMenuStats();
     this.renderSyncNote();
+
+    if (result.success) this.audio.success();
+    else this.audio.fail();
   }
 
-  renderShop() {
-    this.set('lander-money', this.money(this.save.money));
-    const toolList = document.querySelector('[data-bind="tool-list"]');
-    const gunList = document.querySelector('[data-bind="gun-list"]');
-    const airList = document.querySelector('[data-bind="air-list"]');
-    const speedList = document.querySelector('[data-bind="speed-list"]');
-    if (toolList) toolList.innerHTML = this.upgradeRows('tool');
-    if (gunList) gunList.innerHTML = this.upgradeRows('gun');
-    if (airList) airList.innerHTML = this.upgradeRows('air');
-    if (speedList) speedList.innerHTML = this.upgradeRows('speed');
-  }
-
-  upgradeRows(kind) {
-    const configs = {
-      tool: { list: TOOLS, level: this.save.upgrades.tool, max: maxToolLevel, next: nextTool, tier: toolTier },
-      gun: { list: GUNS, level: this.save.upgrades.gun, max: maxGunLevel, next: nextGun, tier: gunTier },
-      air: { list: AIR_TANKS, level: this.save.upgrades.air, max: maxAirLevel, next: nextAir, tier: airTier },
-      speed: { list: THRUSTERS, level: this.save.upgrades.speed, max: maxSpeedLevel, next: nextSpeed, tier: speedTier },
-    };
-    const cfg = configs[kind];
-    const list = cfg.list;
-    const level = cfg.level;
-    const max = cfg.max();
-    const next = cfg.next(level);
-    const affordable = next ? this.save.money >= next.price : false;
-
-    const effectFor = (entry) => {
-      if (kind === 'tool') return `${entry.rate} m³/s · Krater ${entry.radius.toFixed(1)} m`;
-      if (kind === 'gun') return entry.shots ? `${entry.shots.toFixed(1)} Schuss/s · Krater ${entry.radius.toFixed(1)} m` : 'Kein Geschütz montiert';
-      if (kind === 'air') return `${entry.seconds} s Luft pro Tag`;
-      if (kind === 'speed') return `${entry.speed.toFixed(1)} m/s · Jet ${entry.jetSpeed.toFixed(1)}`;
-      return '';
-    };
-
-    const rows = list.map((entry, index) => {
-      const owned = index <= level;
-      const current = index === level;
-      const pips = Array.from({ length: list.length }, (_, i) =>
-        `<span class="pip${i <= level ? ' pip--on' : ''}"></span>`,
-      ).join('');
-      return `<li class="upgrade${owned ? ' is-owned' : ''}${current ? ' is-current' : ''}">
-        <div class="upgrade-info">
-          <div class="upgrade-head">
-            <h3>${entry.name}</h3>
-            <span class="upgrade-level">${current ? 'Im Einsatz' : owned ? 'Gekauft' : `Stufe ${index + 1}`}</span>
-          </div>
-          <p class="upgrade-value">${effectFor(entry)}</p>
-          <p class="upgrade-blurb">${entry.blurb ?? ''}</p>
-          <div class="pips" aria-hidden="true">${pips}</div>
-        </div>
-      </li>`;
-    });
-
-    const buyRow = next
-      ? `<li class="upgrade buy-row">
-          <div class="upgrade-info">
-            <div class="upgrade-head">
-              <h3>${next.name}</h3>
-              <span class="upgrade-level">Stufe ${level + 1} / ${max}</span>
-            </div>
-            <p class="upgrade-value">${effectFor(next)}</p>
-            <p class="upgrade-blurb">${next.blurb ?? ''}</p>
-          </div>
-          <div class="upgrade-buy">
-            <span class="price">${this.money(next.price)}</span>
-            <button class="btn btn--small" data-buy="${kind}" ${affordable ? '' : 'disabled'}>Kaufen</button>
-          </div>
-        </li>`
-      : `<li class="upgrade buy-row"><div class="upgrade-info"><p class="upgrade-value">Alles ausgebaut.</p></div></li>`;
-
-    return rows.slice(Math.max(0, level - 1)).join('') + buyRow;
-  }
-
-  renderMuseum() {
-    const list = document.querySelector('[data-bind="museum-list"]');
-    if (!list) return;
-    this.set('museum-count', `${this.save.museum.length} / ${MUSEUM.length}`);
-    list.innerHTML = this.save.museum
-      .map((item) => `<li class="exhibit"><span class="exhibit-mark"></span>${item}</li>`)
-      .join('');
-    if (!this.save.museum.length) {
-      list.innerHTML = '<li class="exhibit exhibit--empty">Noch nichts gefunden. Seltenmetall freilegen hilft.</li>';
-    }
-  }
-
-  buy(kind) {
-    const result =
-      kind === 'tool'
-        ? this.game.buyTool()
-        : kind === 'gun'
-          ? this.game.buyGun()
-          : kind === 'air'
-            ? this.game.buyAir()
-            : this.game.buySpeed();
-    if (result !== 'ok') {
-      this.toast(result === 'max' ? 'Mehr geht nicht.' : 'Guthaben reicht nicht.');
-      return;
-    }
-    this.renderShop();
-    this.renderMuseum();
-    this.refreshMenuStats();
-  }
-
-  updateHud(data) {
-    const now = performance.now();
-    if (now - this.hudTimer < 90) return;
-    this.hudTimer = now;
-
-    this.set('volume', this.money(data.remaining));
-    this.set('percent', String(Math.round(data.percent)));
-    this.set('day', String(data.day));
-    this.set('money', this.money(data.money));
-    this.set('tool', data.tool);
-    this.set('gun', data.gun);
-    this.set('ore', `${data.ore.iron} / ${data.ore.crystal} / ${data.ore.rare}`);
-    this.set('air-value', String(Math.max(0, Math.round(data.air))));
-    this.set('clock', formatDuration(data.playTime));
-
-    const fill = document.querySelector('[data-bind="progress-fill"]');
-    if (fill) fill.style.width = `${Math.min(100, data.percent)}%`;
-
-    const airFill = document.querySelector('[data-bind="air-fill"]');
-    if (airFill) airFill.style.width = `${airPercent(data.air, data.airMax)}%`;
-    if (this.el.airTrack) {
-      const level = airWarning(data.air, data.airMax);
-      this.el.airTrack.classList.toggle('is-warn', level === 'warn');
-      this.el.airTrack.classList.toggle('is-danger', level === 'danger');
-    }
-
-    this.el.prompt.hidden = !data.nearLander;
-  }
-
-  bumpVolume() {
-    if (!this.el.counter) return;
-    this.el.counter.classList.remove('is-hit');
-    void this.el.counter.offsetWidth;
-    this.el.counter.classList.add('is-hit');
-  }
-
-  radio(text) {
-    const element = this.el.radio;
-    element.hidden = false;
-    element.textContent = text;
-    clearTimeout(this.radioTimer);
-    this.radioTimer = setTimeout(() => {
-      element.hidden = true;
-    }, 9000);
-  }
-
-  toast(text) {
-    const toast = this.el.toast;
-    toast.textContent = text;
-    toast.hidden = false;
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => {
-      toast.hidden = true;
-    }, 3000);
-  }
-
-  banner(title, sub = '') {
-    const banner = this.el.banner;
-    banner.hidden = false;
-    banner.querySelector('[data-bind="banner-title"]').textContent = title;
-    banner.querySelector('[data-bind="banner-sub"]').textContent = sub;
-    banner.classList.remove('is-visible');
-    void banner.offsetWidth;
-    banner.classList.add('is-visible');
-    clearTimeout(this.bannerTimer);
-    this.bannerTimer = setTimeout(() => {
-      banner.hidden = true;
-    }, 2400);
-  }
-
-  bindActions() {
-    document.addEventListener('click', (event) => {
-      const button = event.target.closest('[data-action], [data-buy]');
-      if (!button) return;
-      this.audio.ensure();
-      this.audio.ui();
-      if (button.dataset.buy) {
-        this.buy(button.dataset.buy);
-        return;
-      }
-      switch (button.dataset.action) {
-        case 'play':
-          this.game.startRun();
-          break;
-        case 'continue-run':
-          this.game.resumeRun();
-          break;
-        case 'menu':
-          this.game.quitToMenu();
-          break;
-        case 'leaderboard':
-          this.showScreen('leaderboard');
-          this.loadLeaderboard(true);
-          break;
-        case 'leaderboard-refresh':
-          this.leaderboardLoaded = false;
-          this.loadLeaderboard(true);
-          break;
-        case 'settings':
-          this.showScreen('settings');
-          break;
-        case 'pause':
-          this.game.pause();
-          break;
-        case 'resume':
-          this.game.resume();
-          break;
-        case 'next-day':
-          this.game.nextDay();
-          break;
-        case 'save-name':
-          this.saveName();
-          break;
-        default:
-          break;
-      }
-    });
-  }
-
-  async saveName() {
-    const input = document.querySelector('[data-setting="name"]');
-    const name = sanitizeName(input.value);
-    if (!isValidName(name)) {
-      this.set('name-note', 'Der Name braucht 2 bis 24 Zeichen.');
-      input.focus();
-      return;
-    }
-    this.save.name = name;
-    this.persist();
-    this.set('name-note', 'Wird gespeichert …');
-    const result = await this.net.saveName(name);
-    this.set('name-note', result.ok ? `Gespeichert als ${name}.` : `Lokal gespeichert als ${name}. Keine Verbindung.`);
-    this.refreshMenuStats();
-    this.renderSyncNote();
-  }
-
-  bindSettings() {
-    document.querySelectorAll('[data-setting]').forEach((input) => {
-      const key = input.dataset.setting;
-      if (key === 'name') {
-        input.addEventListener('change', () => {
-          this.save.name = sanitizeName(input.value);
-          this.persist();
-        });
-        return;
-      }
-      const eventName = input.type === 'range' || input.type === 'text' ? 'input' : 'change';
-      input.addEventListener(eventName, () => {
-        if (input.type === 'checkbox') this.save.settings[key] = input.checked;
-        else if (input.type === 'range') this.save.settings[key] = Number(input.value);
-        else this.save.settings[key] = input.value;
-
-        if (['quality', 'reducedMotion', 'sound', 'music'].includes(key)) {
-          this.game.applySettings(this.save.settings);
-        }
-        if (key === 'control') {
-          this.mobile = this.detectTouch();
-          document.body.classList.toggle('touch-mode', this.mobile);
-          this.el.touch.hidden = !(this.mobile && this.game.state === 'playing');
-        }
-        if (key === 'sensitivity') this.set('sensitivity-value', Number(input.value).toFixed(1));
-        this.persist();
-      });
-    });
-  }
-
-  syncSettings() {
-    document.querySelectorAll('[data-setting]').forEach((input) => {
-      const key = input.dataset.setting;
-      if (key === 'name') {
-        input.value = this.save.name;
-        return;
-      }
-      if (!(key in this.save.settings)) return;
-      if (input.type === 'checkbox') input.checked = Boolean(this.save.settings[key]);
-      else input.value = this.save.settings[key];
-    });
-    this.set('sensitivity-value', Number(this.save.settings.sensitivity).toFixed(1));
-    this.set('name-note', this.save.name ? `Aktiver Name: ${this.save.name}` : 'Noch kein Name gesetzt.');
-    this.renderSyncNote();
-  }
-
-  renderSyncNote() {
-    const pending = this.save.pendingRuns.length;
-    let text = this.net.status === 'online' ? 'Verbunden.' : 'Offline. Das Spiel läuft weiter.';
-    if (pending > 0) {
-      text = this.net.status === 'online'
-        ? `${pending} Runs werden übertragen.`
-        : `${pending} Runs lokal gespeichert. Sie gehen raus, sobald die Verbindung steht.`;
-    }
-    this.set('sync-note', text);
-
-    const note = document.querySelector('[data-bind="result-sync"]');
-    if (note) {
-      if (pending > 0) {
-        note.hidden = false;
-        note.textContent = this.net.status === 'online'
-          ? 'Der Lauf wird gerade übertragen.'
-          : `Noch ${pending} Runs lokal gespeichert.`;
-      } else {
-        note.hidden = true;
-      }
-    }
-  }
-
-  onNetChange() {
-    this.refreshMenuStats();
-    this.renderSyncNote();
-    if (this.currentScreen === 'leaderboard') this.loadLeaderboard(false);
-  }
-
-  async flushRuns() {
-    await this.net.flushQueue();
-    this.persist();
-    this.renderSyncNote();
-  }
-
-  refreshMenuStats() {
-    this.set('menu-money', this.money(this.save.money));
-    this.set('menu-best', this.money(this.save.best.volume));
-    this.set('menu-pilot', this.save.name || 'Gast');
-    this.set('menu-rank', this.net.status === 'online' ? 'Top 50' : 'Offline');
-    this.set(
-      'menu-note',
-      this.save.name
-        ? `Miner ${this.save.name}. Werkzeug: ${toolTier(this.save.upgrades.tool).name}.`
-        : 'Noch kein Name gesetzt. In den Einstellungen eintragen.',
-    );
-
-    const run = this.save.run;
-    const resumeRow = document.getElementById('resume-row');
-    if (resumeRow) resumeRow.hidden = !run;
-    this.set('play-label', run ? 'Neuen Lauf starten' : 'Landen und graben');
-    if (run) {
-      this.set('resume-meta', `Tag ${run.day} · ${this.money(run.removed)} m³`);
-      this.set('menu-save', `Lauf gespeichert: Tag ${run.day} von ${CONTRACT.days} · ${this.money(run.removed)} m³ abgebaut`);
-    }
-    const saveNote = document.querySelector('[data-bind="menu-save"]');
-    if (saveNote) saveNote.hidden = !run;
-  }
-
-  async loadLeaderboard(showSpinner = false) {
-    const body = document.querySelector('[data-bind="leaderboard-body"]');
-    const note = document.querySelector('[data-bind="leaderboard-note"]');
-    if (showSpinner) {
-      body.innerHTML = '<tr><td colspan="6" class="board-empty">Bestenliste wird geladen.</td></tr>';
-    }
-    const result = await this.net.leaderboard();
-    this.leaderboardLoaded = true;
-
-    if (!result.ok) {
-      body.innerHTML =
-        '<tr><td colspan="6" class="board-empty">Keine Verbindung. Das Spiel läuft trotzdem, Runs werden lokal gespeichert.</td></tr>';
-      const pending = this.save.pendingRuns.length;
-      note.hidden = false;
-      note.textContent = pending ? `${pending} Runs warten auf Übertragung.` : 'Die Bestenliste braucht eine Verbindung.';
-      this.refreshMenuStats();
-      return;
-    }
-
-    if (!result.entries.length) {
-      body.innerHTML = '<tr><td colspan="6" class="board-empty">Noch kein Loch. Der erste Eintrag gehört dir.</td></tr>';
-      note.hidden = true;
-    } else {
-      body.innerHTML = result.entries
-        .map((entry, index) => `<tr class="${entry.mine ? 'is-mine' : ''}">
-          <td class="board-rank">${String(index + 1).padStart(2, '0')}</td>
-          <td class="board-name">${escapeHtml(entry.name)}</td>
-          <td class="board-money">${this.money(entry.volume)}</td>
-          <td>${entry.days}</td>
-          <td>${this.money(entry.money)}</td>
-          <td>${formatDate(entry.createdAt)}</td>
-        </tr>`)
-        .join('');
-      note.hidden = true;
-    }
-    this.refreshMenuStats();
-    this.renderSyncNote();
+  renderTouchMode() {
+    document.body.classList.toggle('touch-mode', this.mobile);
   }
 
   bindChrome() {
@@ -603,15 +227,13 @@ export class UI {
     });
   }
 
-  renderTouchMode() {
-    document.body.classList.toggle('touch-mode', this.mobile);
-  }
-
   bindTouch() {
+    const moveZone = document.querySelector('[data-zone="move"]');
+    const lookZone = document.querySelector('[data-zone="look"]');
     const moveStick = document.querySelector('[data-stick="move"]');
     const lookStick = document.querySelector('[data-stick="look"]');
-    if (moveStick) {
-      this.setupStick(moveStick, (x, y) => {
+    if (moveZone && moveStick) {
+      this.setupFloatingStick(moveZone, moveStick, (x, y) => {
         this.game.touch.x = x;
         this.game.touch.y = -y;
       }, () => {
@@ -619,8 +241,8 @@ export class UI {
         this.game.touch.y = 0;
       });
     }
-    if (lookStick) {
-      this.setupStick(lookStick, (x, y) => {
+    if (lookZone && lookStick) {
+      this.setupFloatingStick(lookZone, lookStick, (x, y) => {
         this.game.touch.lookX = x;
         this.game.touch.lookY = y;
       }, () => {
@@ -651,44 +273,321 @@ export class UI {
     bindHold('[data-touch="pause"]', () => this.game.pause(), () => {});
   }
 
-  setupStick(element, onMove, onEnd) {
-    const knob = element.querySelector('.stick-knob');
+  setupFloatingStick(zone, stick, onMove, onEnd) {
+    const knob = stick.querySelector('.stick-knob');
     let pointerId = null;
+    let origin = null;
 
-    const send = (event) => {
-      const rect = element.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const radius = rect.width * 0.36;
-      let dx = event.clientX - cx;
-      let dy = event.clientY - cy;
-      const length = Math.hypot(dx, dy);
-      if (length > radius) {
-        dx = (dx / length) * radius;
-        dy = (dy / length) * radius;
-      }
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
-      onMove(dx / radius, dy / radius);
-    };
+    const radius = () => stick.offsetWidth * 0.36 || 32;
 
-    element.addEventListener('pointerdown', (event) => {
-      pointerId = event.pointerId;
-      element.setPointerCapture(pointerId);
-      this.audio.ensure();
-      send(event);
-    });
-    element.addEventListener('pointermove', (event) => {
-      if (event.pointerId !== pointerId) return;
-      send(event);
-    });
-    const end = (event) => {
-      if (event.pointerId !== pointerId) return;
-      pointerId = null;
+    const reset = () => {
+      stick.hidden = true;
       knob.style.transform = 'translate(0, 0)';
+      pointerId = null;
+      origin = null;
       onEnd();
     };
-    element.addEventListener('pointerup', end);
-    element.addEventListener('pointercancel', end);
+
+    zone.addEventListener('pointerdown', (event) => {
+      if (pointerId !== null) return;
+      pointerId = event.pointerId;
+      try { zone.setPointerCapture(pointerId); } catch (e) {}
+      this.audio.ensure();
+      origin = { x: event.clientX, y: event.clientY };
+      const size = stick.offsetWidth || 100;
+      stick.style.left = origin.x + 'px';
+      stick.style.top = origin.y + 'px';
+      stick.hidden = false;
+      knob.style.transform = 'translate(0, 0)';
+      onMove(0, 0);
+    });
+
+    zone.addEventListener('pointermove', (event) => {
+      if (event.pointerId !== pointerId || !origin) return;
+      const r = radius();
+      let dx = event.clientX - origin.x;
+      let dy = event.clientY - origin.y;
+      const length = Math.hypot(dx, dy);
+      if (length > r) {
+        dx = (dx / length) * r;
+        dy = (dy / length) * r;
+      }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      onMove(dx / r, dy / r);
+    });
+
+    const end = (event) => {
+      if (event.pointerId !== pointerId) return;
+      reset();
+    };
+    zone.addEventListener('pointerup', end);
+    zone.addEventListener('pointercancel', end);
+    zone.addEventListener('pointerleave', (event) => {
+      if (event.pointerId === pointerId) reset();
+    });
+  }
+
+  bindActions() {
+    document.addEventListener('click', (event) => {
+      const target = event.target.closest('[data-action]');
+      if (!target) return;
+      const action = target.dataset.action;
+      if (action === 'play') this.startRun();
+      else if (action === 'continue-run') this.resumeSavedRun();
+      else if (action === 'leaderboard') this.showScreen('leaderboard');
+      else if (action === 'settings') this.showScreen('settings');
+      else if (action === 'menu') this.showMenu();
+      else if (action === 'pause') this.game.pause();
+      else if (action === 'resume') this.game.resume();
+      else if (action === 'leaderboard-refresh') this.loadLeaderboard();
+      else if (action === 'save-name') this.saveName();
+      else if (action === 'next-day') this.nextDay();
+    });
+  }
+
+  bindSettings() {
+    document.querySelectorAll('[data-setting]').forEach((element) => {
+      const key = element.dataset.setting;
+      element.addEventListener('change', () => {
+        if (element.type === 'checkbox') this.save.settings[key] = element.checked;
+        else this.save.settings[key] = element.value;
+        this.persist();
+        if (key === 'control') {
+          this.mobile = this.detectTouch();
+          this.renderTouchMode();
+          if (this.game.state === 'playing') {
+            this.el.touch.hidden = !this.mobile;
+            this.el.crosshair.hidden = this.mobile;
+          }
+        }
+        if (key === 'quality') this.game.applyQuality(this.save.settings.quality);
+      });
+    });
+  }
+
+  syncSettings() {
+    for (const element of document.querySelectorAll('[data-setting]')) {
+      const key = element.dataset.setting;
+      const value = this.save.settings[key];
+      if (element.type === 'checkbox') element.checked = Boolean(value);
+      else element.value = value;
+    }
+    const sensitivityOutput = document.querySelector('[data-bind="sensitivity-value"]');
+    if (sensitivityOutput) sensitivityOutput.textContent = Number(this.save.settings.sensitivity || 1).toFixed(1);
+  }
+
+  refreshMenuStats() {
+    this.set('menu-best', this.money(this.save.bestVolume || 0));
+    this.set('menu-money', this.money(this.save.money || 0));
+    this.set('menu-pilot', this.save.profile?.name || 'Gast');
+    const resumeRow = document.getElementById('resume-row');
+    if (resumeRow) {
+      const hasSave = Boolean(this.save.run);
+      resumeRow.hidden = !hasSave;
+      if (hasSave) {
+        this.set('resume-meta', `Tag ${this.save.run.day}`);
+      }
+    }
+    const playLabel = document.querySelector('[data-bind="play-label"]');
+    if (playLabel) playLabel.textContent = this.save.run ? 'Neuer Lauf' : 'Landen und graben';
+    const saveNote = document.querySelector('[data-bind="menu-save"]');
+    if (saveNote) {
+      if (this.save.run) {
+        saveNote.hidden = false;
+        saveNote.textContent = `Gespeichert: Tag ${this.save.run.day}, ${this.money(this.save.run.volumeMined)} m³`;
+      } else {
+        saveNote.hidden = true;
+      }
+    }
+  }
+
+  renderSyncNote() {
+    const note = document.querySelector('[data-bind="sync-note"]');
+    if (!note) return;
+    note.textContent = this.net?.online ? 'Verbunden.' : 'Offline. Läuft lokal.';
+  }
+
+  async loadLeaderboard() {
+    this.leaderboardLoaded = true;
+    const body = document.querySelector('[data-bind="leaderboard-body"]');
+    const note = document.querySelector('[data-bind="leaderboard-note"]');
+    if (!body) return;
+    body.innerHTML = '<tr><td colspan="6" class="board-empty">Bestenliste wird geladen.</td></tr>';
+    try {
+      const rows = await this.net.fetchLeaderboard();
+      if (!rows || !rows.length) {
+        body.innerHTML = '<tr><td colspan="6" class="board-empty">Noch keine Läufe. Sei der Erste.</td></tr>';
+        return;
+      }
+      body.innerHTML = rows
+        .map((row, index) => {
+          const isMine = row.user_id && row.user_id === this.net.userId;
+          return `<tr class="${isMine ? 'is-mine' : ''}">
+            <td class="board-rank">${index + 1}</td>
+            <td class="board-name">${escapeHtml(row.display_name || 'Anonym')}</td>
+            <td>${this.money(row.ore_mined)}</td>
+            <td>${row.wave}</td>
+            <td>${this.money(row.money)}</td>
+            <td>${formatDate(row.created_at)}</td>
+          </tr>`;
+        })
+        .join('');
+    } catch (error) {
+      if (note) {
+        note.hidden = false;
+        note.textContent = 'Bestenliste offline. Zeige lokalen Puffer.';
+      }
+      const cached = this.net.readCachedLeaderboard();
+      if (cached && cached.length) {
+        body.innerHTML = cached
+          .map((row, index) => `<tr><td class="board-rank">${index + 1}</td><td class="board-name">${escapeHtml(row.display_name || 'Anonym')}</td><td>${this.money(row.ore_mined)}</td><td>${row.wave}</td><td>${this.money(row.money)}</td><td>${formatDate(row.created_at)}</td></tr>`)
+          .join('');
+      } else {
+        body.innerHTML = '<tr><td colspan="6" class="board-empty">Bestenliste nicht erreichbar.</td></tr>';
+      }
+    }
+  }
+
+  renderShop() {
+    const data = this.lander;
+    if (!data) return;
+    this.set('lander-money', this.money(this.save.money));
+
+    const renderList = (selector, items) => {
+      const list = document.querySelector(selector);
+      if (!list) return;
+      list.innerHTML = items
+        .map((item) => {
+          const current = item.current;
+          const owned = item.owned;
+          const canBuy = item.canBuy;
+          const cls = current ? 'upgrade is-current' : owned ? 'upgrade is-owned' : 'upgrade is-ownable';
+          return `<li class="${cls}">
+            <div class="upgrade-info">
+              <div class="upgrade-head">
+                <h3>${escapeHtml(item.name)}</h3>
+                <span class="upgrade-level">${escapeHtml(item.levelLabel)}</span>
+              </div>
+              <p class="upgrade-value">${escapeHtml(item.value)}</p>
+              <p class="upgrade-blurb">${escapeHtml(item.blurb)}</p>
+              <div class="pips">${item.pips.map((on) => `<span class="pip ${on ? 'pip--on' : ''}"></span>`).join('')}</div>
+            </div>
+            ${canBuy ? `<div class="buy-row"><div class="upgrade-info"><div class="upgrade-head"><h3>${escapeHtml(item.name)}</h3><span class="upgrade-level">Nächste Stufe</span></div><p class="upgrade-value">${escapeHtml(item.nextValue)}</p><p class="upgrade-blurb">${escapeHtml(item.nextBlurb)}</p></div><div class="upgrade-buy"><span class="price">${this.money(item.price)}</span><button class="btn" data-action="buy-${item.key}" data-buy="${item.key}">${item.buyLabel}</button></div></div>` : ''}
+          </li>`;
+        })
+        .join('');
+    };
+
+    renderList('[data-bind="tool-list"]', data.tools);
+    renderList('[data-bind="gun-list"]', data.guns);
+    renderList('[data-bind="air-list"]', data.air);
+    renderList('[data-bind="speed-list"]', data.speed);
+
+    const museumList = document.querySelector('[data-bind="museum-list"]');
+    const museumCount = document.querySelector('[data-bind="museum-count"]');
+    if (museumCount) museumCount.textContent = `${data.museumFound} / ${MUSEUM.items.length}`;
+    if (museumList) {
+      museumList.innerHTML = MUSEUM.items
+        .map((item) => {
+          const found = data.museumFoundIds.includes(item.id);
+          return `<li class="exhibit ${found ? '' : 'exhibit--empty'}">
+            <span class="exhibit-mark" style="opacity:${found ? 1 : 0.25}"></span>
+            <span>${escapeHtml(found ? item.name : '???')}</span>
+          </li>`;
+        })
+        .join('');
+    }
+
+    document.querySelectorAll('[data-buy]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const key = button.dataset.buy;
+        this.game.buy(key);
+        this.renderShop();
+      });
+    });
+  }
+
+  updateHud(data) {
+    this.set('day', String(data.day));
+    this.set('volume', this.money(data.volume));
+    this.set('progress-fill', null);
+    const fill = document.querySelector('[data-bind="progress-fill"]');
+    if (fill) fill.style.width = `${data.percent}%`;
+    this.set('percent', String(Math.round(data.percent)));
+    this.set('money', this.money(data.money));
+    this.set('air-value', String(Math.round(data.air)));
+    const airFill = document.querySelector('[data-bind="air-fill"]');
+    if (airFill) airFill.style.width = `${data.airPercent}%`;
+    this.set('tool', data.tool);
+    this.set('gun', data.gun);
+    this.set('ore', `${data.ore.iron} / ${data.ore.crystal} / ${data.ore.rare}`);
+    this.set('clock', formatDuration(data.time));
+    const airMeter = document.querySelector('[data-bind="air-meter"]');
+    if (airMeter) {
+      airMeter.classList.toggle('is-warn', data.airPercent < 35);
+      airMeter.classList.toggle('is-danger', data.airPercent < 15);
+    }
+    const counter = document.querySelector('.hud-counter');
+    if (counter) counter.classList.toggle('is-hit', data.hit);
+
+    const prompt = this.el.prompt;
+    if (prompt) {
+      prompt.hidden = !data.prompt;
+      if (data.prompt) prompt.textContent = data.prompt;
+    }
+    const radio = this.el.radio;
+    if (radio) {
+      radio.hidden = !data.radio;
+      if (data.radio) radio.textContent = data.radio;
+    }
+  }
+
+  startRun() {
+    this.game.startNewRun();
+    this.enterRun();
+  }
+
+  resumeSavedRun() {
+    if (!this.save.run) return;
+    this.game.resumeRun(this.save.run);
+    this.enterRun();
+  }
+
+  nextDay() {
+    if (this.game.state === 'results') {
+      this.showMenu();
+      return;
+    }
+    this.game.nextDay();
+    this.enterRun();
+  }
+
+  saveName() {
+    const input = document.querySelector('[data-setting="name"]');
+    if (!input) return;
+    const clean = sanitizeName(input.value);
+    if (!isValidName(clean)) {
+      const note = document.querySelector('[data-bind="name-note"]');
+      if (note) note.textContent = 'Name zu kurz oder ungültig.';
+      return;
+    }
+    this.save.profile.name = clean;
+    this.persist();
+    this.refreshMenuStats();
+    const note = document.querySelector('[data-bind="name-note"]');
+    if (note) note.textContent = 'Name gespeichert.';
+  }
+
+  toast(message) {
+    const el = this.el.toast;
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 2400);
   }
 }
 
@@ -699,5 +598,3 @@ function escapeHtml(text) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
-
-export { formatDuration };
