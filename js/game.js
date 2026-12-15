@@ -1,19 +1,39 @@
 import * as THREE from 'three';
 
-import { TUNING } from './config.js';
-import { ASTEROID_SIZES, applyDamage, breakDown, createAsteroid, spawnSize } from './core/asteroids.js';
-import { damageShip, regenShield, segmentSphereHit } from './core/collision.js';
-import { addOre, cargoUnits, cargoValue, emptyCargo } from './core/inventory.js';
-import { mulberry32 } from './core/rng.js';
-import { queueRun } from './core/save.js';
-import { cargoCapacityFor, damageFor, shieldCapacityFor, thrustFor } from './core/upgrades.js';
-import { nextWave, waveConfig } from './core/waves.js';
+import {
+  CONTRACT,
+  MUSEUM,
+  MUSEUM_CHANCE,
+  PLAYER,
+  TUNING,
+  WORLD,
+} from './config.js';
+import { generateAsteroid } from './core/asteroid.js';
+import { addExhibit, queueRun } from './core/save.js';
+import { campaignStatus, dayOver, drainAir, nextDay, startDay } from './core/day.js';
+import { buyGun as buyGunLevel, buyTool as buyToolLevel, gunTier, saleValue, toolTier } from './core/economy.js';
+import { buildChunkMesh } from './core/voxel.js';
 import { Effects } from './render/effects.js';
-import { createAsteroidMesh, createLaserMesh, createOreMesh, createShip } from './render/models.js';
+import {
+  createBolt,
+  createBoulderGeometry,
+  createLander,
+  createOreGeometry,
+  createTool,
+} from './render/models.js';
 
-const UP = new THREE.Vector3(0, 1, 0);
-const FORWARD = new THREE.Vector3(0, 0, -1);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+const radialUp = (position, target) => target.copy(position).normalize();
+
+const RADIO = [
+  'Erde: „Status?“ Du: „Es läuft.“ Erde: „Wie viel?“ Du: „Es läuft.“',
+  'Erde: „Wir haben da eine Frage.“ Du: „Nein.“',
+  'Erde: „Der Countdown läuft.“ Du: „Ich weiß.“',
+  'Erde: „Können wir helfen?“ Du: „Ihr könntet still sein.“',
+  'Erde: „Die Ausschreibung war für eine Firma.“ Du: „Und?“',
+  'Erde: „Das Gestein sieht von hier klein aus.“ Du: „Von hier auch.“',
+  'Erde: „Bleib in der Halle.“ Du: „Es gibt keine Halle.“',
+];
 
 export class Game {
   constructor({ space, save, persist, audio, net }) {
@@ -26,223 +46,397 @@ export class Game {
     this.net = net;
     this.ui = null;
 
-    this.rng = mulberry32(1);
-    this.effects = new Effects(this.scene, { reducedMotion: save.settings.reducedMotion });
-
-    this.ship = {
-      pos: new THREE.Vector3(0, 0, 0),
-      vel: new THREE.Vector3(),
-      dir: new THREE.Vector3(0, 0, -1),
-      quat: new THREE.Quaternion(),
-    };
-    this.shipModel = createShip();
-    this.shipModel.position.copy(this.ship.pos);
-    this.scene.add(this.shipModel);
-
-    this.cameraTarget = new THREE.Vector3(0, 4.6, 15);
-    this.lookTarget = new THREE.Vector3(0, 0, -10);
-    this.shake = 0;
     this.state = 'menu';
     this.clock = new THREE.Clock();
     this.time = 0;
+    this.shake = 0;
+    this.bob = 0;
+    this.radioTimer = 14;
 
-    this.asteroids = [];
-    this.lasers = [];
-    this.oreChunks = [];
+    this.field = null;
+    this.radius = WORLD.radius;
+    this.chunks = new Map();
+    this.dirty = new Set();
+    this.buildQueue = [];
+    this.queued = new Set();
+    this.volumeStart = 0;
+    this.remaining = 0;
+    this.removed = 0;
 
+    this.cargo = { iron: 0, crystal: 0, rare: 0 };
+    this.sold = 0;
+    this.day = 1;
+    this.air = 0;
+    this.playTime = 0;
+
+    this.player = {
+      pos: new THREE.Vector3(0, 60, 0),
+      vel: new THREE.Vector3(),
+      grounded: false,
+      up: new THREE.Vector3(0, 1, 0),
+    };
+    this.forward = new THREE.Vector3(0, 0, -1);
+    this.pitch = 0;
     this.keys = new Set();
-    this.pointer = { x: 0, y: 0, has: false };
-    this.touch = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aimActive: false, fire: false, boost: false };
-    this.input = { fire: false, boost: false };
+    this.input = { mine: false, jet: false };
+    this.touch = { x: 0, y: 0, lookX: 0, lookY: 0, mine: false, jet: false };
+    this.pointerLocked = false;
+    this.mineTimer = 0;
+    this.toolSwing = 0;
+    this.nearLander = false;
+    this.deadlineWarned = false;
 
-    this.cargo = emptyCargo();
-    this.capacity = cargoCapacityFor(save.upgrades.cargo);
-    this.wave = 1;
-    this.waveKills = 0;
-    this.kills = 0;
-    this.elapsed = 0;
-    this.spawnTimer = 0;
-    this.fireTimer = 0;
-    this.boost = TUNING.boostCapacity;
-    this.boosting = false;
-    this.shield = shieldCapacityFor(save.upgrades.shield);
-    this.shieldMax = this.shield;
-    this.hull = 100;
-    this.sinceHit = 99;
-    this.pendingEnd = null;
+    this.effects = new Effects(this.scene, { reducedMotion: save.settings.reducedMotion });
+    this.terrainMaterial = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.96,
+      metalness: 0.03,
+      flatShading: true,
+    });
 
-    this.seedDecor();
+    this.camera.add(this.createToolMount());
+    this.scene.add(this.camera);
+
+    this.debris = [];
+    this.debrisMesh = new THREE.InstancedMesh(
+      createBoulderGeometry(11, 1),
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }),
+      TUNING.debris,
+    );
+    this.debrisMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.debrisMesh.frustumCulled = false;
+    this.debrisMesh.castShadow = true;
+    this.debrisMesh.receiveShadow = true;
+    this.scene.add(this.debrisMesh);
+    this.dummy = new THREE.Object3D();
+
+    this.oreMesh = new THREE.InstancedMesh(
+      createOreGeometry(),
+      new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.35,
+        metalness: 0.4,
+        emissive: 0x2a1d0c,
+        emissiveIntensity: 0.4,
+      }),
+      TUNING.debris + 20,
+    );
+    this.oreMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.oreMesh.frustumCulled = false;
+    this.oreMesh.count = 0;
+    this.scene.add(this.oreMesh);
+    this.pickups = [];
+
+    this.bolts = [];
+    for (let i = 0; i < TUNING.rockets; i += 1) {
+      const mesh = createBolt();
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.bolts.push({ mesh, active: false, t: 0, duration: 0.4, from: new THREE.Vector3(), to: new THREE.Vector3() });
+    }
+    this.gunTimer = 0;
+    this.gunSide = 0;
+
+    this.lander = createLander();
+    this.lander.visible = false;
+    this.scene.add(this.lander);
+
     this.bindEvents();
+    this.showMenuBackdrop();
   }
 
   attachUI(ui) {
     this.ui = ui;
     this.applySettings(this.save.settings);
+    this.setToolModel();
   }
 
-  // ---------- setup ----------
+  createToolMount() {
+    this.toolMount = new THREE.Group();
+    this.toolMount.position.set(0.3, -0.3, -0.5);
+    this.toolMount.scale.setScalar(0.4);
+    this.tool = createTool(this.save.upgrades.tool);
+    this.tool.rotation.set(-0.12, -0.32, 0.22);
+    this.toolMount.add(this.tool);
+    return this.toolMount;
+  }
+
+  setToolModel() {
+    if (this.tool) this.toolMount.remove(this.tool);
+    this.tool = createTool(this.save.upgrades.tool);
+    this.tool.rotation.set(-0.12, -0.32, 0.22);
+    this.toolMount.add(this.tool);
+  }
+
+  // ---------- setup and input ----------
 
   bindEvents() {
     window.addEventListener('resize', () => this.space.resize());
 
     window.addEventListener('keydown', (event) => {
-      if (event.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) return;
-      const code = event.code;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
-        if (this.state === 'playing') event.preventDefault();
-      }
-      if (code === 'Escape') {
-        if (this.state === 'playing') this.pause();
-        else if (this.state === 'paused') this.resume();
+      if (event.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName)) {
         return;
       }
-      if (code === 'KeyF') {
-        this.toggleFullscreen();
-        return;
+      this.keys.add(event.code);
+      if (event.code === 'Escape' && this.state === 'playing') this.pause();
+      if (event.code === 'KeyE' && this.state === 'playing') this.tryEnterLander();
+      if (event.code === 'Space' && this.state === 'playing') {
+        event.preventDefault();
+        this.jump();
       }
-      this.keys.add(code);
-      if (code === 'Space' && this.state === 'playing') this.input.fire = true;
-      if (code === 'ShiftLeft' || code === 'ShiftRight') this.input.boost = true;
     });
-
-    window.addEventListener('keyup', (event) => {
-      this.keys.delete(event.code);
-      if (event.code === 'Space') this.input.fire = false;
-      if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') this.input.boost = false;
-    });
-
+    window.addEventListener('keyup', (event) => this.keys.delete(event.code));
     window.addEventListener('blur', () => {
       this.keys.clear();
-      this.input.fire = false;
-      this.input.boost = false;
+      this.input.mine = false;
+      this.input.jet = false;
       if (this.state === 'playing') this.pause();
     });
 
     const canvas = this.space.renderer.domElement;
-    canvas.addEventListener('pointermove', (event) => {
-      if (event.pointerType === 'touch') return;
-      this.pointer.x = event.clientX;
-      this.pointer.y = event.clientY;
-      this.pointer.has = true;
-    });
-    canvas.addEventListener('pointerdown', (event) => {
+    canvas.addEventListener('mousedown', (event) => {
+      if (event.button !== 0) return;
       this.audio.ensure();
-      if (event.pointerType === 'touch') return;
-      if (this.state === 'playing') {
-        this.input.fire = true;
-        this.pointer.x = event.clientX;
-        this.pointer.y = event.clientY;
-        this.pointer.has = true;
-      }
+      if (this.state === 'playing') this.input.mine = true;
+      if (!this.pointerLocked && this.save.settings.control !== 'touch') this.lockPointer();
     });
-    window.addEventListener('pointerup', (event) => {
-      if (event.pointerType === 'touch') return;
-      this.input.fire = false;
+    window.addEventListener('mouseup', () => {
+      this.input.mine = false;
     });
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === canvas;
+    });
+    window.addEventListener('mousemove', (event) => {
+      if (!this.pointerLocked) return;
+      const sens = 0.0022 * (this.save.settings.sensitivity ?? 1);
+      this.look(event.movementX * sens, event.movementY * sens);
+    });
+    window.addEventListener('contextmenu', (event) => event.preventDefault());
   }
 
-  seedDecor() {
-    const rng = mulberry32(2026);
-    for (let i = 0; i < 7; i += 1) {
-      const angle = (i / 7) * Math.PI * 2 + rng() * 0.6;
-      const radius = 40 + rng() * 30;
-      const position = new THREE.Vector3(
-        Math.cos(angle) * radius,
-        (rng() - 0.5) * 22,
-        Math.sin(angle) * radius - 18,
-      );
-      const size = ['L', 'M', 'S'][i % 3];
-      const asteroid = createAsteroid(size, rng, position);
-      asteroid.mesh = createAsteroidMesh(size, asteroid.seed, asteroid.rich);
-      asteroid.mesh.position.copy(position);
-      asteroid.mesh.rotation.set(rng() * 6, rng() * 6, rng() * 6);
-      asteroid.velocity = new THREE.Vector3(0, 0, 0);
-      asteroid.axis = new THREE.Vector3(rng() - 0.5, rng() - 0.5, rng() - 0.5).normalize();
-      this.scene.add(asteroid.mesh);
-      this.asteroids.push(asteroid);
-    }
+  lockPointer() {
+    const canvas = this.space.renderer.domElement;
+    canvas.requestPointerLock?.();
   }
 
   applySettings(settings) {
-    this.effects.setReducedMotion(Boolean(settings.reducedMotion));
+    this.effects.setReducedMotion(settings.reducedMotion);
+    this.effects.setQuality(this.space.view.particles);
     this.space.setQuality(settings.quality);
-    this.sensitivity = settings.sensitivity ?? 1;
+    this.effects.setQuality(this.space.view.particles);
     this.audio.setSound(settings.sound);
     this.audio.setMusic(settings.music);
-    if (settings.music && this.state === 'playing') this.audio.startMusic();
   }
 
-  toggleFullscreen() {
-    try {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen?.().catch(() => {});
-      } else {
-        document.exitFullscreen?.().catch(() => {});
+  look(dx, dy) {
+    const up = radialUp(this.player.pos, new THREE.Vector3());
+    this.forward.applyAxisAngle(up, -dx);
+    this.forward.addScaledVector(up, -this.forward.dot(up));
+    if (this.forward.lengthSq() < 1e-6) this.forward.set(0, 0, -1);
+    this.forward.normalize();
+    this.pitch = clamp(this.pitch - dy, -1.45, 1.4);
+  }
+
+  // ---------- world ----------
+
+  buildWorld() {
+    const asteroid = generateAsteroid({ grid: WORLD.grid, radius: WORLD.radius, seed: WORLD.seed + this.day });
+    this.field = asteroid.field;
+    this.radius = WORLD.radius;
+    this.volumeStart = asteroid.volume;
+    this.remaining = asteroid.volume;
+    this.removed = 0;
+    this.pickups.length = 0;
+    this.oreMesh.count = 0;
+    this.clearDebris();
+    this.clearChunks();
+    this.lander.position.set(asteroid.landing.x, asteroid.landing.y, asteroid.landing.z);
+    this.lander.visible = true;
+    if (this.menuRock) this.menuRock.visible = false;
+    this.spawn = asteroid.spawn;
+    this.effects.clear();
+  }
+
+  clearChunks() {
+    for (const chunk of this.chunks.values()) {
+      if (!chunk.mesh) continue;
+      this.scene.remove(chunk.mesh);
+      chunk.mesh.geometry.dispose();
+    }
+    this.chunks.clear();
+    this.dirty.clear();
+    this.buildQueue.length = 0;
+    this.queued.clear();
+  }
+
+  clearDebris() {
+    for (const item of this.debris) item.active = false;
+    for (let i = 0; i < TUNING.debris; i += 1) {
+      this.dummy.position.set(0, 0, 0);
+      this.dummy.scale.setScalar(0);
+      this.dummy.updateMatrix();
+      this.debrisMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.debrisMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  chunkKey(x, y, z) {
+    return `${x},${y},${z}`;
+  }
+
+  chunkCenter(x, y, z) {
+    const size = WORLD.chunk;
+    const half = this.field ? this.field.half : WORLD.grid / 2;
+    return new THREE.Vector3(
+      x * size - half + size / 2,
+      y * size - half + size / 2,
+      z * size - half + size / 2,
+    );
+  }
+
+  refreshChunks(budget = 2) {
+    if (!this.field) return;
+    const size = WORLD.chunk;
+    const perAxis = this.field.chunksPerAxis;
+    const range = this.space.view.distance;
+    const player = this.player.pos;
+    const needed = new Set();
+    const px = Math.floor((player.x + this.field.half) / size);
+    const py = Math.floor((player.y + this.field.half) / size);
+    const pz = Math.floor((player.z + this.field.half) / size);
+    const reach = Math.ceil(range / size) + 1;
+
+    for (let z = Math.max(0, pz - reach); z <= Math.min(perAxis - 1, pz + reach); z += 1) {
+      for (let y = Math.max(0, py - reach); y <= Math.min(perAxis - 1, py + reach); y += 1) {
+        for (let x = Math.max(0, px - reach); x <= Math.min(perAxis - 1, px + reach); x += 1) {
+          const center = this.chunkCenter(x, y, z);
+          if (Math.abs(center.length() - this.radius) > 20) continue;
+          if (center.distanceTo(player) > range) continue;
+          const key = this.chunkKey(x, y, z);
+          needed.add(key);
+          if (!this.chunks.has(key) && !this.queued.has(key)) {
+            this.queued.add(key);
+            this.buildQueue.push({ key, x, y, z });
+          }
+        }
       }
-    } catch {
-      /* the browser may refuse fullscreen without a gesture */
+    }
+
+    for (const [key, chunk] of this.chunks) {
+      if (needed.has(key)) continue;
+      if (chunk.mesh) {
+        this.scene.remove(chunk.mesh);
+        chunk.mesh.geometry.dispose();
+      }
+      this.chunks.delete(key);
+    }
+
+    this.buildQueue.sort((a, b) => this.chunkCenter(a.x, a.y, a.z).distanceTo(player) - this.chunkCenter(b.x, b.y, b.z).distanceTo(player));
+    let built = 0;
+    while (this.buildQueue.length && built < budget) {
+      const next = this.buildQueue.shift();
+      this.queued.delete(next.key);
+      if (this.chunks.has(next.key)) continue;
+      this.buildChunk(next.key, next.x, next.y, next.z);
+      built += 1;
+    }
+
+    let rebuilt = 0;
+    for (const key of this.dirty) {
+      if (rebuilt >= 3) break;
+      const [x, y, z] = key.split(',').map(Number);
+      this.rebuildChunk(key, x, y, z);
+      this.dirty.delete(key);
+      rebuilt += 1;
     }
   }
 
-  // ---------- screen state ----------
-
-  showMenuBackdrop() {
-    this.state = 'menu';
-    this.clearRunObjects();
-    this.shipModel.visible = true;
-    this.shipModel.position.set(0, 0, 0);
-    this.shipModel.rotation.set(0, 0, 0);
-    this.effects.clear();
-    this.seedDecor();
-    this.audio.stopMusic();
+  buildChunk(key, x, y, z) {
+    const data = buildChunkMesh(this.field, x, y, z);
+    if (!data) {
+      this.chunks.set(key, { mesh: null });
+      return;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
+    geometry.computeBoundingSphere();
+    const mesh = new THREE.Mesh(geometry, this.terrainMaterial);
+    mesh.castShadow = this.space.view.shadows;
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
+    this.chunks.set(key, { mesh });
   }
+
+  rebuildChunk(key, x, y, z) {
+    const existing = this.chunks.get(key);
+    if (existing?.mesh) {
+      this.scene.remove(existing.mesh);
+      existing.mesh.geometry.dispose();
+    }
+    this.chunks.delete(key);
+    this.buildChunk(key, x, y, z);
+  }
+
+  markDirty(center, radius) {
+    if (!this.field) return;
+    const size = WORLD.chunk;
+    const half = this.field.half;
+    const minX = Math.max(0, Math.floor((center.x - radius + half) / size));
+    const maxX = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.x + radius + half) / size));
+    const minY = Math.max(0, Math.floor((center.y - radius + half) / size));
+    const maxY = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.y + radius + half) / size));
+    const minZ = Math.max(0, Math.floor((center.z - radius + half) / size));
+    const maxZ = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.z + radius + half) / size));
+    for (let z = minZ; z <= maxZ; z += 1) {
+      for (let y = minY; y <= maxY; y += 1) {
+        for (let x = minX; x <= maxX; x += 1) {
+          const key = this.chunkKey(x, y, z);
+          if (this.chunks.has(key)) this.dirty.add(key);
+        }
+      }
+    }
+  }
+
+  // ---------- run ----------
 
   startRun() {
     this.audio.ensure();
-    this.clearRunObjects();
-    this.rng = mulberry32((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0);
-
+    this.buildWorld();
+    this.day = 1;
+    this.cargo = { iron: 0, crystal: 0, rare: 0 };
+    this.sold = 0;
+    this.playTime = 0;
+    this.deadlineWarned = false;
+    this.respawn();
     this.state = 'playing';
-    this.ship.pos.set(0, 0, 0);
-    this.ship.vel.set(0, 0, 0);
-    this.ship.dir.set(0, 0, -1);
-    this.ship.quat.identity();
-    this.shipModel.visible = true;
-    this.shipModel.position.set(0, 0, 0);
-    this.shipModel.quaternion.identity();
-
-    this.capacity = cargoCapacityFor(this.save.upgrades.cargo);
-    this.shieldMax = shieldCapacityFor(this.save.upgrades.shield);
-    this.shield = this.shieldMax;
-    this.hull = 100;
-    this.sinceHit = 99;
-    this.cargo = emptyCargo();
-    this.wave = 1;
-    this.waveKills = 0;
-    this.kills = 0;
-    this.elapsed = 0;
-    this.spawnTimer = 0.4;
-    this.fireTimer = 0;
-    this.boost = TUNING.boostCapacity;
-    this.boosting = false;
-    this.shake = 0;
-    this.pendingEnd = null;
-    this.input.fire = false;
-    this.pointer.has = false;
-    this.cameraTarget.set(0, TUNING.cameraUp, TUNING.cameraBack);
-    this.effects.clear();
-
-    for (let i = 0; i < 4; i += 1) this.spawnFromShell();
-    this.audio.startMusic();
     this.ui?.enterRun();
+    this.ui?.banner('Tag 1', 'Luft rein. Fels raus.');
+    this.audio.startMusic();
+    this.refreshChunks(24);
+  }
+
+  respawn() {
+    this.player.pos.set(this.spawn.x, this.spawn.y + 0.4, this.spawn.z);
+    this.player.vel.set(0, 0, 0);
+    this.player.up.set(0, 1, 0);
+    this.player.grounded = true;
+    this.forward.set(0, 0, 1);
+    this.pitch = 0;
+    this.air = startDay(this.day).air;
+    this.gunTimer = 0;
+    this.mineTimer = 0;
   }
 
   pause() {
     if (this.state !== 'playing') return;
     this.state = 'paused';
-    this.input.fire = false;
+    this.input.mine = false;
+    this.input.jet = false;
+    document.exitPointerLock?.();
     this.audio.stopMusic();
-    this.ui?.showPause(this.snapshot());
+    this.ui?.showPause(this.hudData());
   }
 
   resume() {
@@ -252,54 +446,115 @@ export class Game {
     this.ui?.resumeRun();
   }
 
-  endRun(reason = 'hull') {
-    if (this.state !== 'playing' && this.state !== 'paused') return;
-    const earned = cargoValue(this.cargo);
-    const ore = cargoUnits(this.cargo);
-    const duration = Math.round(this.elapsed);
+  quitToMenu() {
+    this.state = 'menu';
+    document.exitPointerLock?.();
+    this.audio.stopMusic();
+    this.clearChunks();
+    this.clearDebris();
+    this.effects.clear();
+    this.lander.visible = false;
+    this.showMenuBackdrop();
+    if (this.menuRock) this.menuRock.visible = true;
+    this.ui?.showMenu();
+  }
 
-    this.save.money += earned;
+  endDay(reason) {
+    if (this.state !== 'playing') return;
+    this.state = 'lander';
+    this.input.mine = false;
+    this.input.jet = false;
+    this.audio.stopMusic();
+    document.exitPointerLock?.();
+    const sale = saleValue(this.cargo);
+    const earn = sale.money;
+    this.save.money += earn;
+    this.sold += earn;
+    this.save.best.volume = Math.max(this.save.best.volume, this.removed);
+    this.persist();
+    const sold = this.cargo;
+    this.cargo = { iron: 0, crystal: 0, rare: 0 };
+    this.ui?.showLander({
+      reason,
+      day: this.day,
+      sold,
+      earn,
+      air: this.air,
+      remaining: this.remaining,
+      removed: this.removed,
+      success: this.remaining <= 0,
+    });
+  }
+
+  nextDay() {
+    const status = campaignStatus({ removed: this.removed, day: this.day });
+    if (status.over) {
+      this.finishRun(status.success, status.reason);
+      return;
+    }
+    this.day += 1;
+    this.respawn();
+    this.state = 'playing';
+    this.ui?.enterRun();
+    this.ui?.banner(`Tag ${this.day}`, `${Math.round(this.air)} Sekunden Luft.`);
+    this.audio.startMusic();
+    this.refreshChunks(4);
+  }
+
+  finishRun(success, reason) {
+    this.state = 'over';
+    this.input.mine = false;
+    this.audio.stopMusic();
+    document.exitPointerLock?.();
+    const days = this.day;
     this.save.runsPlayed += 1;
-    this.save.best.money = Math.max(this.save.best.money, earned);
-    this.save.best.wave = Math.max(this.save.best.wave, this.wave);
-
-    const run = { money: earned, wave: this.wave, ore_mined: ore, duration_seconds: duration };
+    this.save.best.days = Math.max(this.save.best.days, days);
+    this.save.best.money = Math.max(this.save.best.money, this.sold);
+    const run = {
+      money: this.sold,
+      volume: this.removed,
+      days,
+      duration_seconds: Math.round(this.playTime),
+    };
     queueRun(this.save, run);
     this.persist();
-
-    this.state = 'over';
-    this.input.fire = false;
-    this.audio.stopMusic();
-    this.shipModel.visible = false;
-    this.effects.burst(this.ship.pos, { count: 40, color: 0xd9a05b, speed: 26, life: 1.1 });
     this.ui?.showResults({
+      success,
       reason,
-      earned,
-      wave: this.wave,
-      ore,
-      duration,
-      total: this.save.money,
-      pending: this.save.pendingRuns.length,
+      days,
+      volume: this.removed,
+      money: this.sold,
+      remaining: this.remaining,
+      duration: this.playTime,
     });
     this.ui?.flushRuns();
   }
 
-  quitToMenu() {
-    this.state = 'menu';
-    this.shipModel.visible = true;
-    this.audio.stopMusic();
-    this.showMenuBackdrop();
-    this.ui?.showMenu();
+  tryEnterLander() {
+    if (this.state !== 'playing' || !this.nearLander) return;
+    this.audio.cash();
+    this.endDay('lander');
   }
 
-  clearRunObjects() {
-    for (const asteroid of this.asteroids) this.scene.remove(asteroid.mesh);
-    for (const laser of this.lasers) this.scene.remove(laser.mesh);
-    for (const chunk of this.oreChunks) this.scene.remove(chunk.mesh);
-    this.asteroids = [];
-    this.lasers = [];
-    this.oreChunks = [];
-    this.effects.clear();
+  buyTool() {
+    const result = buyToolLevel({ money: this.save.money, level: this.save.upgrades.tool });
+    if (!result.ok) return result.reason;
+    this.save.money = result.money;
+    this.save.upgrades.tool = result.level;
+    this.persist();
+    this.setToolModel();
+    this.audio.cash();
+    return 'ok';
+  }
+
+  buyGun() {
+    const result = buyGunLevel({ money: this.save.money, level: this.save.upgrades.gun });
+    if (!result.ok) return result.reason;
+    this.save.money = result.money;
+    this.save.upgrades.gun = result.level;
+    this.persist();
+    this.audio.cash();
+    return 'ok';
   }
 
   // ---------- loop ----------
@@ -310,443 +565,602 @@ export class Game {
       const dt = Math.min(this.clock.getDelta(), 0.05);
       this.time += dt;
       if (this.state === 'playing') this.updatePlaying(dt);
-      else if (this.state === 'paused') this.updatePaused(dt);
-      else this.updateBackground(dt);
-      this.effects.update(dt);
+      else if (this.state === 'menu') this.updateMenu(dt);
+      this.effects.update(dt, this.camera);
       this.space.render();
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
   }
 
-  updatePaused(dt) {
-    this.shake = Math.max(0, this.shake - dt * 2);
+  showMenuBackdrop() {
+    if (this.menuRock) {
+      this.menuRock.visible = true;
+      return;
+    }
+    const geometry = new THREE.IcosahedronGeometry(WORLD.radius, 3);
+    const position = geometry.attributes.position;
+    const colors = new Float32Array(position.count * 3);
+    const vector = new THREE.Vector3();
+    for (let i = 0; i < position.count; i += 1) {
+      vector.fromBufferAttribute(position, i);
+      const n =
+        Math.sin(vector.x * 0.11) * 2.1 +
+        Math.cos(vector.z * 0.09) * 1.6 +
+        Math.sin(vector.y * 0.16) * 1.2;
+      vector.setLength(WORLD.radius + n);
+      position.setXYZ(i, vector.x, vector.y, vector.z);
+      const shade = 0.055 + ((n + 5) / 10) * 0.035;
+      colors[i * 3] = shade;
+      colors[i * 3 + 1] = shade * 0.99;
+      colors[i * 3 + 2] = shade * 0.95;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.computeVertexNormals();
+    this.menuRock = new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }),
+    );
+    this.menuRock.position.y = -2;
+    this.scene.add(this.menuRock);
   }
 
-  updateBackground(dt) {
-    for (const asteroid of this.asteroids) {
-      asteroid.mesh.position.addScaledVector(asteroid.velocity, dt);
-      asteroid.mesh.rotation.x += asteroid.spin * dt * 0.25;
-      asteroid.mesh.rotation.y += asteroid.spin * dt * 0.18;
-    }
-    if (this.state === 'menu') {
-      this.shipModel.rotation.y += dt * 0.12;
-      const radius = 13.5;
-      const angle = this.time * 0.07;
-      this.camera.position.set(Math.sin(angle) * radius, 4.4 + Math.sin(this.time * 0.4) * 0.6, Math.cos(angle) * radius);
-      this.camera.lookAt(0, 0.4, 0);
-      this.shipModel.position.set(0, Math.sin(this.time * 0.7) * 0.25, 0);
-    }
-    this.space.lamp.position.set(0, 4, 8);
-  }
-
-  snapshot() {
-    return {
-      shield: this.shield,
-      shieldMax: this.shieldMax,
-      hull: this.hull,
-      money: this.save.money + cargoValue(this.cargo),
-      ore: cargoUnits(this.cargo),
-      capacity: this.capacity,
-      wave: this.wave,
-      boost: this.boost / TUNING.boostCapacity,
-    };
+  updateMenu(dt) {
+    if (!this.menuRock) return;
+    const angle = this.time * 0.05;
+    this.space.camera.position.set(Math.sin(angle) * 96, 34 + Math.sin(this.time * 0.3) * 3, Math.cos(angle) * 96);
+    this.space.camera.lookAt(0, 0, 0);
+    this.menuRock.rotation.y += dt * 0.01;
+    const sun = this.space.sun;
+    sun.target.position.set(0, 0, 0);
+    sun.position.set(70, 90, 40);
   }
 
   updatePlaying(dt) {
-    this.elapsed += dt;
-    this.updateAim(dt);
-    this.updateShip(dt);
+    this.playTime += dt;
+    this.updatePlayer(dt);
     this.updateCamera(dt);
-    this.updateWeapons(dt);
-    this.updateAsteroids(dt);
-    this.updateOre(dt);
-    this.updateWaves(dt);
-    this.updateShield(dt);
-    this.updateFlames();
-    this.space.lamp.position.copy(this.ship.pos).add(new THREE.Vector3(0, 4, 8));
-    this.ui?.updateHud(this.snapshot());
+    this.updateMining(dt);
+    this.updateCannons(dt);
+    this.updateBolts(dt);
+    this.updateDebris(dt);
+    this.updatePickups(dt);
+    this.updateAir(dt);
+    this.updateRadio(dt);
+    this.refreshChunks(2);
 
-    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.8);
+    this.nearLander = this.player.pos.distanceTo(this.lander.position) < 5.2;
+    this.ui?.updateHud(this.hudData());
+    if (this.state !== 'playing') return;
+
+    const status = campaignStatus({ removed: this.removed, day: this.day });
+    if (status.over && this.state === 'playing') this.finishRun(status.success, status.reason);
+
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 2.4);
   }
 
-  updateAim(dt) {
-    let ndcX = 0;
-    let ndcY = 0;
-    const sensitivity = this.sensitivity ?? 1;
+  updatePlayer(dt) {
+    const player = this.player;
+    player.up.copy(radialUp(player.pos, new THREE.Vector3()));
+    const up = player.up;
+    const right = new THREE.Vector3().crossVectors(this.forward, up).normalize();
 
-    if (this.touch.aimActive) {
-      ndcX = this.touch.aimX * 0.9;
-      ndcY = this.touch.aimY * 0.9;
-    } else if (this.pointer.has) {
-      ndcX = ((this.pointer.x / window.innerWidth) * 2 - 1) * sensitivity;
-      ndcY = (-(this.pointer.y / window.innerHeight) * 2 + 1) * sensitivity;
+    let moveZ = 0;
+    let moveX = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
+    moveZ += this.touch.y;
+    moveX += this.touch.x;
+    moveZ = clamp(moveZ, -1, 1);
+    moveX = clamp(moveX, -1, 1);
+
+    this.look(this.touch.lookX * dt * 2.2, this.touch.lookY * dt * 1.6);
+
+    const wish = new THREE.Vector3()
+      .addScaledVector(this.forward, moveZ)
+      .addScaledVector(right, moveX);
+    if (wish.lengthSq() > 1) wish.normalize();
+
+    const targetSpeed = PLAYER.speed;
+    const blend = 1 - Math.exp(-PLAYER.airControl * dt);
+    const wishVel = wish.multiplyScalar(targetSpeed);
+    player.vel.x += (wishVel.x - player.vel.x) * blend;
+    player.vel.z += (wishVel.z - player.vel.z) * blend;
+    player.vel.y += (wishVel.y - player.vel.y) * blend;
+
+    player.vel.addScaledVector(up, -PLAYER.gravity * dt);
+
+    const jet = this.input.jet || this.touch.jet;
+    if (jet) {
+      player.vel.addScaledVector(up, PLAYER.jetSpeed * dt * 4.2);
+      const speedUp = player.vel.dot(up);
+      if (speedUp > PLAYER.jetSpeed) player.vel.addScaledVector(up, PLAYER.jetSpeed - speedUp);
     }
 
-    this.camera.updateMatrixWorld();
-    const target = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(this.camera);
-    const ray = target.sub(this.camera.position).normalize();
-    const aimPoint = this.camera.position.clone().addScaledVector(ray, 60);
-    this.ship.dir.copy(aimPoint.sub(this.ship.pos));
-    if (this.ship.dir.lengthSq() < 0.001) this.ship.dir.set(0, 0, -1);
-    this.ship.dir.normalize();
-
-    const desired = new THREE.Quaternion().setFromUnitVectors(FORWARD, this.ship.dir);
-    const turn = 1 - Math.exp(-10 * dt);
-    this.ship.quat.slerp(desired, turn);
-    this.shipModel.quaternion.copy(this.ship.quat);
+    this.movePlayer(dt);
+    this.confineToRock(up);
+    this.standOnDebris(up);
   }
 
-  updateShip(dt) {
-    const forwardInput = clamp(
-      (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
-        (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0) +
-        this.touch.moveY,
-      -1,
-      1,
-    );
-    const strafeInput = clamp(
-      (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
-        (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0) +
-        this.touch.moveX,
-      -1,
-      1,
-    );
+  movePlayer(dt) {
+    const player = this.player;
+    const up = radialUp(player.pos, new THREE.Vector3());
+    player.up.copy(up);
+    const tangent = this.forward.clone().addScaledVector(up, -this.forward.dot(up)).normalize();
+    const start = player.pos.clone();
+    const wish = player.vel.clone().multiplyScalar(dt);
+    player.pos.add(wish);
+    this.resolveBody();
 
-    const wantsBoost = this.input.boost || this.touch.boost;
-    this.boosting = wantsBoost && this.boost > 0.02 && forwardInput >= 0;
-
-    if (this.boosting) {
-      this.boost = Math.max(0, this.boost - dt);
-    } else {
-      this.boost = Math.min(TUNING.boostCapacity, this.boost + TUNING.boostRecharge * dt);
+    const progress = player.pos.clone().sub(start).dot(tangent);
+    const wanted = wish.dot(tangent);
+    if (player.grounded && wanted > 0.001 && progress < wanted * 0.5) {
+      const save = player.pos.clone();
+      player.pos.addScaledVector(up, PLAYER.stepHeight);
+      if (this.resolveBody() === 0) {
+        player.vel.addScaledVector(up, 1.6);
+      } else {
+        player.pos.copy(save);
+        player.vel.addScaledVector(tangent, -wanted / Math.max(dt, 0.001) * 0.9);
+        this.resolveBody();
+      }
     }
 
-    const thrust = thrustFor(this.save.upgrades.engine) * (this.boosting ? TUNING.boostFactor : 1);
-    const forward = this.ship.dir;
-    const right = new THREE.Vector3().crossVectors(forward, UP).normalize();
+    const probe = player.pos.clone().addScaledVector(up, -0.18);
+    player.grounded = this.solidNear(probe, 0.35);
+  }
 
-    const accel = new THREE.Vector3()
-      .addScaledVector(forward, forwardInput)
-      .addScaledVector(right, strafeInput);
-    if (accel.lengthSq() > 0) accel.normalize().multiplyScalar(thrust);
-
-    this.ship.vel.addScaledVector(accel, dt);
-    this.ship.vel.multiplyScalar(Math.exp(-1.15 * dt));
-    const speed = this.ship.vel.length();
-    if (speed > TUNING.maxSpeed) this.ship.vel.multiplyScalar(TUNING.maxSpeed / speed);
-    this.ship.pos.addScaledVector(this.ship.vel, dt);
-
-    const distance = this.ship.pos.length();
-    if (distance > TUNING.shipLimit) {
-      this.ship.pos.setLength(TUNING.shipLimit);
-      const normal = this.ship.pos.clone().normalize();
-      const outward = this.ship.vel.dot(normal);
-      if (outward > 0) this.ship.vel.addScaledVector(normal, -outward);
+  solidNear(point, spread) {
+    if (!this.field) return false;
+    const x = this.field.worldToCell(point.x);
+    const y = this.field.worldToCell(point.y);
+    const z = this.field.worldToCell(point.z);
+    if (this.field.isSolid(x, y, z)) return true;
+    const offsets = [
+      [1, 0, 0],
+      [-1, 0, 0],
+      [0, 0, 1],
+      [0, 0, -1],
+      [0, 1, 0],
+      [0, -1, 0],
+    ];
+    for (const [dx, dy, dz] of offsets) {
+      if (this.field.isSolid(x + dx, y + dy, z + dz)) return true;
     }
+    return spread <= 0;
+  }
 
-    this.shipModel.position.copy(this.ship.pos);
-    const bank = -strafeInput * 0.3;
-    const roll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bank);
-    this.shipModel.quaternion.copy(this.ship.quat).multiply(roll);
-    this.fireTimer -= dt;
+  resolveBody() {
+    const player = this.player;
+    const up = radialUp(player.pos, new THREE.Vector3());
+    let hits = 0;
+    for (const height of [0.35, 0.95, 1.5]) {
+      const center = player.pos.clone().addScaledVector(up, height);
+      const push = this.collideSphere(center, PLAYER.radius);
+      if (push.lengthSq() > 0) {
+        player.pos.add(push);
+        hits += 1;
+      }
+    }
+    return hits;
+  }
+
+  collideSphere(center, radius) {
+    if (!this.field) return new THREE.Vector3();
+    const field = this.field;
+    const minX = field.worldToCell(center.x - radius);
+    const maxX = field.worldToCell(center.x + radius);
+    const minY = field.worldToCell(center.y - radius);
+    const maxY = field.worldToCell(center.y + radius);
+    const minZ = field.worldToCell(center.z - radius);
+    const maxZ = field.worldToCell(center.z + radius);
+    const push = new THREE.Vector3();
+    for (let z = minZ; z <= maxZ; z += 1) {
+      for (let y = minY; y <= maxY; y += 1) {
+        for (let x = minX; x <= maxX; x += 1) {
+          if (!field.isSolid(x, y, z)) continue;
+          const cell = {
+            x: field.cellCenter(x) - 0.5,
+            y: field.cellCenter(y) - 0.5,
+            z: field.cellCenter(z) - 0.5,
+          };
+          const closest = {
+            x: clamp(center.x, cell.x, cell.x + 1),
+            y: clamp(center.y, cell.y, cell.y + 1),
+            z: clamp(center.z, cell.z, cell.z + 1),
+          };
+          const dx = center.x - closest.x;
+          const dy = center.y - closest.y;
+          const dz = center.z - closest.z;
+          const distance = Math.hypot(dx, dy, dz);
+          if (distance >= radius) continue;
+          if (distance < 1e-5) {
+            push.y += radius;
+            continue;
+          }
+          const depth = radius - distance;
+          push.x += (dx / distance) * depth;
+          push.y += (dy / distance) * depth;
+          push.z += (dz / distance) * depth;
+        }
+      }
+    }
+    return push;
+  }
+
+  jump() {
+    if (!this.player.grounded) return;
+    this.player.vel.addScaledVector(this.player.up, PLAYER.jump);
+    this.player.grounded = false;
+    this.audio.step();
+  }
+
+  standOnDebris(up) {
+    for (const item of this.debris) {
+      if (!item.active) continue;
+      const delta = this.player.pos.clone().addScaledVector(up, 0.2).sub(item.pos);
+      const reach = item.radius + PLAYER.radius;
+      if (delta.length() > reach) continue;
+      if (delta.dot(up) > 0) {
+        this.player.pos.addScaledVector(up, reach - delta.length());
+        this.player.vel.addScaledVector(up, Math.max(0, -this.player.vel.dot(up)) * 0.9);
+        const carried = this.player.vel.dot(item.vel);
+        if (carried < 3) this.player.vel.addScaledVector(item.vel, 0.35);
+        this.player.grounded = true;
+      }
+    }
+  }
+
+  confineToRock(up) {
+    const distance = this.player.pos.length();
+    if (distance > this.radius + 34) {
+      this.endDay('lost');
+      return;
+    }
+    if (distance < 2) {
+      this.player.pos.copy(up.multiplyScalar(2));
+    }
   }
 
   updateCamera(dt) {
-    const portrait = window.innerWidth < 720;
-    const back = portrait ? TUNING.cameraBack + 7 : TUNING.cameraBack;
-    const up = portrait ? TUNING.cameraUp + 1.5 : TUNING.cameraUp;
-    const desired = this.ship.pos.clone().add(new THREE.Vector3(0, up, back));
-    const blend = 1 - Math.exp(-7 * dt);
-    this.cameraTarget.lerp(desired, blend);
+    const player = this.player;
+    const up = radialUp(player.pos, new THREE.Vector3());
+    const speed = new THREE.Vector3(player.vel.x, player.vel.y, player.vel.z).length();
+    const moving = player.grounded && speed > 0.6 && !this.effects.reducedMotion;
+    this.bob += dt * (moving ? speed * 2.1 : 0);
+    const bobOffset = moving ? Math.sin(this.bob) * 0.035 : 0;
 
-    const shakeAmount = this.effects.reducedMotion ? 0 : this.shake;
-    const offset = new THREE.Vector3(
-      (Math.random() - 0.5) * shakeAmount,
-      (Math.random() - 0.5) * shakeAmount,
-      (Math.random() - 0.5) * shakeAmount * 0.5,
+    const shake = this.effects.reducedMotion ? 0 : this.shake;
+    const shakeX = (Math.random() - 0.5) * shake * 0.06;
+    const shakeY = (Math.random() - 0.5) * shake * 0.06;
+
+    const eye = player.pos.clone().addScaledVector(up, PLAYER.eye + bobOffset);
+    this.camera.position.copy(eye).addScaledVector(up, shakeY);
+
+    const right = new THREE.Vector3().crossVectors(this.forward, up).normalize();
+    const look = this.forward
+      .clone()
+      .multiplyScalar(Math.cos(this.pitch))
+      .addScaledVector(up, Math.sin(this.pitch))
+      .addScaledVector(right, shakeX)
+      .normalize();
+    const zAxis = look.clone().negate();
+    const xAxis = new THREE.Vector3().crossVectors(up, zAxis).normalize();
+    const yAxis = new THREE.Vector3().crossVectors(zAxis, xAxis);
+    const matrix = new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis);
+    this.camera.quaternion.setFromRotationMatrix(matrix);
+
+    const swing = this.toolSwing;
+    this.tool.position.set(0, Math.sin(swing * Math.PI) * 0.06, Math.sin(swing * Math.PI) * 0.12);
+    this.tool.rotation.set(-0.12 - Math.sin(swing * Math.PI) * 0.5, -0.32, 0.22);
+    this.toolSwing = Math.max(0, this.toolSwing - dt * 3.2);
+
+    const sun = this.space.sun;
+    sun.target.position.copy(player.pos);
+    sun.position.copy(player.pos).add(new THREE.Vector3(26, 52, 18));
+    this.space.sky.position.copy(this.camera.position);
+  }
+
+  // ---------- mining ----------
+
+  raycast(maxDistance, overrideDir = null) {
+    if (!this.field) return null;
+    const origin = this.camera.position.clone();
+    const direction = overrideDir || this.camera.getWorldDirection(new THREE.Vector3());
+    const step = 0.2;
+    for (let t = 0.3; t < maxDistance; t += step) {
+      const point = origin.clone().addScaledVector(direction, t);
+      const x = this.field.worldToCell(point.x);
+      const y = this.field.worldToCell(point.y);
+      const z = this.field.worldToCell(point.z);
+      if (this.field.isSolid(x, y, z)) {
+        return { point, direction, normal: this.cellNormal(x, y, z), cell: { x, y, z } };
+      }
+    }
+    return null;
+  }
+
+  cellNormal(x, y, z) {
+    const normal = new THREE.Vector3(
+      (this.field.isSolid(x + 1, y, z) ? 0 : 1) - (this.field.isSolid(x - 1, y, z) ? 0 : 1),
+      (this.field.isSolid(x, y + 1, z) ? 0 : 1) - (this.field.isSolid(x, y - 1, z) ? 0 : 1),
+      (this.field.isSolid(x, y, z + 1) ? 0 : 1) - (this.field.isSolid(x, y, z - 1) ? 0 : 1),
     );
-    this.camera.position.copy(this.cameraTarget).add(offset);
-    this.lookTarget.copy(this.cameraTarget).add(new THREE.Vector3(0, -4.2, -20));
-    this.camera.lookAt(this.lookTarget);
-    this.camera.updateMatrixWorld();
+    if (normal.lengthSq() === 0) normal.set(0, 1, 0);
+    return normal.normalize();
   }
 
-  updateWeapons(dt) {
-    if (this.input.fire && this.fireTimer <= 0) {
-      this.fireTimer = TUNING.fireCooldown;
-      this.shoot();
-    }
-    if (this.fireTimer < 0) this.fireTimer = 0;
+  toolReach() {
+    return 6 + this.save.upgrades.tool * 0.5;
+  }
 
-    for (let i = this.lasers.length - 1; i >= 0; i -= 1) {
-      const laser = this.lasers[i];
-      laser.prev.copy(laser.pos);
-      laser.pos.addScaledVector(laser.vel, dt);
-      laser.life -= dt;
-      laser.mesh.position.copy(laser.pos);
-      laser.mesh.quaternion.copy(laser.quat);
+  updateMining(dt) {
+    this.mineTimer = Math.max(0, this.mineTimer - dt);
+    const active = this.input.mine || this.touch.mine;
+    if (!active || this.mineTimer > 0) return;
 
-      let hit = false;
-      for (const asteroid of this.asteroids) {
-        if (segmentSphereHit(laser.prev, laser.pos, asteroid.mesh.position, asteroid.radius + 0.9)) {
-          this.damageAsteroid(asteroid, laser.damage, laser.pos);
-          hit = true;
-          break;
-        }
-      }
-      if (hit || laser.life <= 0) {
-        this.scene.remove(laser.mesh);
-        this.lasers.splice(i, 1);
+    const tool = toolTier(this.save.upgrades.tool);
+    const craterVolume = (4 / 3) * Math.PI * tool.radius ** 3;
+    this.mineTimer = clamp(craterVolume / tool.rate, 0.14, 1.8);
+
+    let hit = this.raycast(this.toolReach());
+    if (!hit) {
+      // The crosshair may sit over the hole of the last swing. Try a narrow
+      // cone around it, so the tool bites the wall instead of air.
+      const base = this.camera.getWorldDirection(new THREE.Vector3());
+      const right = new THREE.Vector3().crossVectors(base, radialUp(this.camera.position, new THREE.Vector3())).normalize();
+      for (const [pitch, yaw] of [[-0.16, 0], [0, -0.16], [0, 0.16], [-0.16, -0.16], [-0.16, 0.16], [-0.3, 0]]) {
+        const dir = base.clone().applyAxisAngle(right, pitch).applyAxisAngle(this.camera.up, yaw).normalize();
+        hit = this.raycast(this.toolReach(), dir);
+        if (hit) break;
       }
     }
-  }
-
-  shoot() {
-    const mesh = createLaserMesh();
-    const dir = this.ship.dir.clone();
-    const pos = this.ship.pos.clone().addScaledVector(dir, 3.4);
-    mesh.position.copy(pos);
-    mesh.quaternion.setFromUnitVectors(FORWARD, dir);
-    this.scene.add(mesh);
-    this.lasers.push({
-      mesh,
-      pos,
-      prev: pos.clone(),
-      vel: dir.clone().multiplyScalar(TUNING.laserSpeed),
-      quat: mesh.quaternion.clone(),
-      life: TUNING.laserLife,
-      damage: damageFor(this.save.upgrades.laser),
-    });
-    this.audio.laser();
-  }
-
-  damageAsteroid(asteroid, damage, point) {
-    const result = applyDamage(asteroid, damage);
-    asteroid.hp = result.hp;
-    this.effects.burst(point, { count: 6, color: 0xffc978, speed: 11, life: 0.3 });
-    if (result.destroyed) {
-      this.breakAsteroid(asteroid);
-    } else {
-      asteroid.mesh.scale.setScalar(0.93 + 0.07 * (asteroid.hp / asteroid.maxHp));
+    if (!hit) {
+      this.toolSwing = 1;
+      return;
     }
+    const center = hit.point.clone().addScaledVector(hit.direction, tool.radius * 0.45);
+    this.mineAt(center, tool.radius, tool);
   }
 
-  breakAsteroid(asteroid) {
-    const position = asteroid.mesh.position.clone();
-    this.removeAsteroid(asteroid);
-
-    const result = breakDown(asteroid, this.rng);
-    const size = asteroid.size;
-    this.audio.impact(size);
-    this.effects.burst(position, {
-      count: size === 'L' ? 26 : size === 'M' ? 16 : 10,
-      color: 0xb4a894,
-      speed: size === 'L' ? 18 : 13,
-      life: 0.75,
-    });
-    this.shake += size === 'L' ? 0.55 : size === 'M' ? 0.32 : 0.18;
-
-    for (const childSize of result.children) {
-      const offset = new THREE.Vector3(
-        (this.rng() - 0.5) * asteroid.radius,
-        (this.rng() - 0.5) * asteroid.radius,
-        (this.rng() - 0.5) * asteroid.radius,
-      );
-      const childAsteroid = createAsteroid(childSize, this.rng, position.clone().add(offset));
-      childAsteroid.velocity = asteroid.velocity
-        ? asteroid.velocity.clone().multiplyScalar(0.6).add(offset.clone().normalize().multiplyScalar(4.5))
-        : new THREE.Vector3(0, 0, 3);
-      this.addAsteroid(childAsteroid);
+  mineAt(center, radius, tool) {
+    const result = this.field.removeSphere(center, radius);
+    if (result.removed === 0) {
+      this.effects.sparks.spawn(center, new THREE.Vector3(0, 1, 0), 0.3, new THREE.Color(0xd9a05b), 1);
+      return;
     }
+    this.remaining = Math.max(0, this.remaining - result.removed);
+    this.removed += result.removed;
+    this.cargo.iron += result.ore.iron;
+    this.cargo.crystal += result.ore.crystal;
+    this.cargo.rare += result.ore.rare;
+    this.markDirty(center, radius + 1);
 
-    for (const chunk of result.ore) {
-      this.spawnOre(position, chunk.type);
+    const normal = this.camera.getWorldDirection(new THREE.Vector3()).negate();
+    this.effects.crater(center, normal, clamp(radius / 3, 0.6, 1.8));
+    this.effects.splinters(center, clamp(result.removed / 40, 0.4, 2));
+    if (!this.effects.reducedMotion) this.shake += clamp(radius * 0.16, 0.2, 0.9);
+    this.audio.mine(tool.kind);
+
+    if (result.removed > 26) this.spawnDebris(center, normal, clamp(Math.cbrt(result.removed) * 0.18, 0.5, 1.9));
+    if (result.ore.iron + result.ore.crystal + result.ore.rare > 0) {
+      this.spawnPickup(center, result.ore);
+      this.audio.ore();
     }
-
-    this.kills += 1;
-    this.waveKills += 1;
-  }
-
-  updateAsteroids(dt) {
-    for (let i = this.asteroids.length - 1; i >= 0; i -= 1) {
-      const asteroid = this.asteroids[i];
-      asteroid.mesh.position.addScaledVector(asteroid.velocity, dt);
-      asteroid.mesh.rotation.x += asteroid.spin * dt;
-      asteroid.mesh.rotation.y += asteroid.spin * dt * 0.7;
-
-      const toShip = asteroid.mesh.position.distanceTo(this.ship.pos);
-      if (toShip < asteroid.radius * 0.82 + TUNING.shipRadius) {
-        this.ramShip(asteroid);
-        continue;
-      }
-      if (asteroid.mesh.position.length() > 240) {
-        this.removeAsteroid(asteroid);
+    if (result.ore.rare > 0 && Math.random() < MUSEUM_CHANCE * result.ore.rare) {
+      const name = MUSEUM[Math.floor(Math.random() * MUSEUM.length)];
+      if (addExhibit(this.save, name)) {
+        this.persist();
+        this.ui?.toast(`Fundstück geborgen: ${name}`);
       }
     }
+    this.ui?.bumpVolume(result.removed);
   }
 
-  ramShip(asteroid) {
-    const size = asteroid.size;
-    const damage = 8 + ASTEROID_SIZES[size].radius * 2;
-    const point = asteroid.mesh.position.clone();
-    this.removeAsteroid(asteroid);
-
-    this.effects.burst(point, { count: 18, color: 0xc2543f, speed: 16, life: 0.6 });
-    this.shake += 0.9;
-    this.sinceHit = 0;
-    const result = damageShip({ shield: this.shield, hull: this.hull }, damage);
-    this.shield = result.shield;
-    this.hull = result.hull;
-    this.audio.impact('L');
-    this.ui?.flashDamage(result.hullDamage > 0);
-
-    if (result.dead) {
-      this.endRun('hull');
-    }
-  }
-
-  spawnOre(position, type) {
-    const mesh = createOreMesh(type);
-    const offset = new THREE.Vector3(
-      (this.rng() - 0.5) * 3,
-      (this.rng() - 0.5) * 3,
-      (this.rng() - 0.5) * 3,
-    );
-    const start = position.clone().add(offset);
-    mesh.position.copy(start);
-    this.scene.add(mesh);
-    this.oreChunks.push({
-      mesh,
-      pos: start,
-      vel: new THREE.Vector3((this.rng() - 0.5) * 5, (this.rng() - 0.5) * 5, (this.rng() - 0.5) * 5),
-      type,
-      delay: TUNING.oreHomingDelay,
-      life: 12,
+  spawnPickup(center, ore) {
+    const color = ore.rare > 0 ? 0xd9a05b : ore.crystal > 0 ? 0xa9c6cc : 0x9a9184;
+    this.effects.pickup(center, color);
+    if (this.pickups.length > 40) this.pickups.shift();
+    this.pickups.push({
+      pos: center.clone(),
+      vel: new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(3),
+      life: 1.2,
+      color: new THREE.Color(color),
     });
   }
 
-  updateOre(dt) {
-    for (let i = this.oreChunks.length - 1; i >= 0; i -= 1) {
-      const chunk = this.oreChunks[i];
-      chunk.life -= dt;
-      chunk.delay -= dt;
-      const toShip = this.ship.pos.clone().sub(chunk.pos);
-      const distance = toShip.length();
-
-      if (chunk.delay <= 0) {
-        toShip.normalize();
-        chunk.vel.addScaledVector(toShip, 60 * dt);
-        const speed = chunk.vel.length();
-        if (speed > TUNING.oreSpeed) chunk.vel.multiplyScalar(TUNING.oreSpeed / speed);
-        chunk.vel.multiplyScalar(1 - 0.6 * dt);
-      }
-      chunk.pos.addScaledVector(chunk.vel, dt);
-      chunk.mesh.position.copy(chunk.pos);
-      chunk.mesh.rotation.y += dt * 3;
-      chunk.mesh.rotation.x += dt * 1.6;
-
-      if (distance < 4) {
-        const result = addOre(this.cargo, chunk.type, 1, this.capacity);
-        if (result.added > 0) {
-          this.cargo = result.cargo;
-          this.audio.ore();
-          this.effects.burst(this.ship.pos, { count: 4, color: 0xd9a05b, speed: 5, life: 0.3 });
-        } else {
-          this.ui?.toast('Frachtraum voll. Erst Run beenden oder Hangar ausbauen.');
-        }
-        this.scene.remove(chunk.mesh);
-        this.oreChunks.splice(i, 1);
-        continue;
-      }
-      if (chunk.life <= 0) {
-        this.scene.remove(chunk.mesh);
-        this.oreChunks.splice(i, 1);
-      }
-    }
-  }
-
-  updateWaves(dt) {
-    const config = waveConfig(this.wave);
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0 && this.asteroids.length < config.maxAsteroids) {
-      for (let i = 0; i < config.batch; i += 1) {
-        if (this.asteroids.length < config.maxAsteroids) this.spawnFromShell();
-      }
-      this.spawnTimer = config.interval;
-    }
-
-    const advanced = nextWave(this.wave, this.waveKills);
-    if (advanced.advanced) {
-      this.wave = advanced.wave;
-      this.waveKills = 0;
-      this.spawnTimer = 0.6;
-      this.ui?.banner(`Welle ${this.wave}`, 'Das Feld wird dichter.');
-      this.audio.alarm();
-    }
-  }
-
-  updateShield(dt) {
-    this.sinceHit += dt;
-    this.shield = regenShield({
-      shield: this.shield,
-      capacity: this.shieldMax,
-      sinceHit: this.sinceHit,
-      dt,
-      delay: TUNING.shieldRegenDelay,
-      rate: TUNING.shieldRegenRate,
-    });
-  }
-
-  updateFlames() {
-    const power = this.boosting ? 1.5 : this.ship.vel.length() / 22;
-    this.shipModel.userData.flames?.forEach((flame) => {
-      const amount = clamp(0.15 + power, 0, 2);
-      flame.scale.set(1, 1, amount);
-      flame.material.opacity = clamp(0.12 + power * 0.55, 0, 0.9);
-    });
-  }
-
-  spawnFromShell() {
-    const config = waveConfig(this.wave);
-    const radius = Math.min(86, 46 + this.wave * 3);
-    const direction = new THREE.Vector3(
-      Math.random() * 2 - 1,
-      Math.random() * 2 - 1,
-      Math.random() * 1.4 - 1.2,
-    );
-    if (direction.lengthSq() < 1e-4) direction.set(0, 0, -1);
-    direction.normalize();
-    // Most rock comes from ahead of the ship, a few from the sides.
-    if (direction.z > 0.35 && Math.random() < 0.7) direction.z *= -1;
-
-    const position = this.ship.pos.clone().add(direction.clone().multiplyScalar(radius));
-    const size = spawnSize(this.rng, this.wave);
-    const asteroid = createAsteroid(size, this.rng, position);
-    const aim = this.ship.pos.clone();
-    const inward = aim.sub(position).normalize();
-    const speed = Math.min(9, 4.5 + this.wave * 0.35) + Math.random() * config.driftMax;
-    asteroid.velocity = inward.multiplyScalar(speed).add(
-      new THREE.Vector3(
-        (Math.random() - 0.5) * 1.4,
-        (Math.random() - 0.5) * 1.4,
-        (Math.random() - 0.5) * 1.4,
+  spawnDebris(position, normal, radius) {
+    if (this.debris.length >= TUNING.debris) this.debris.shift();
+    this.debris.push({
+      pos: position.clone().addScaledVector(normal, radius * 0.8),
+      vel: normal.clone().multiplyScalar(2 + Math.random() * 3).add(
+        new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(2.5),
       ),
-    );
-    this.addAsteroid(asteroid);
+      spin: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.4),
+      rotation: new THREE.Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6),
+      radius: radius + 0.3,
+      active: true,
+    });
   }
 
-  addAsteroid(asteroid) {
-    asteroid.mesh = createAsteroidMesh(asteroid.size, asteroid.seed, asteroid.rich);
-    asteroid.mesh.position.copy(asteroid.position);
-    asteroid.mesh.rotation.set(this.rng() * 6.28, this.rng() * 6.28, this.rng() * 6.28);
-    this.scene.add(asteroid.mesh);
-    this.asteroids.push(asteroid);
+  updateDebris(dt) {
+    let needsUpdate = false;
+    for (let i = 0; i < this.debris.length; i += 1) {
+      const item = this.debris[i];
+      if (!item.active) continue;
+      needsUpdate = true;
+      item.vel.addScaledVector(item.pos.clone().normalize(), -0.35 * dt);
+      item.pos.addScaledVector(item.vel, dt);
+      item.rotation.x += item.spin.x * dt;
+      item.rotation.y += item.spin.y * dt;
+      item.rotation.z += item.spin.z * dt;
+      const inside = this.field.isSolid(
+        this.field.worldToCell(item.pos.x),
+        this.field.worldToCell(item.pos.y),
+        this.field.worldToCell(item.pos.z),
+      );
+      if (inside) {
+        item.vel.addScaledVector(item.pos.clone().normalize(), 1.6 * dt);
+        item.pos.addScaledVector(item.vel, dt * 2);
+      }
+      if (item.pos.distanceTo(this.player.pos) > 90) item.active = false;
+      this.dummy.position.copy(item.pos);
+      this.dummy.rotation.copy(item.rotation);
+      this.dummy.scale.setScalar(item.radius);
+      this.dummy.updateMatrix();
+      this.debrisMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    if (needsUpdate) this.debrisMesh.instanceMatrix.needsUpdate = true;
   }
 
-  removeAsteroid(asteroid) {
-    const index = this.asteroids.indexOf(asteroid);
-    if (index >= 0) this.asteroids.splice(index, 1);
-    this.scene.remove(asteroid.mesh);
+  updatePickups(dt) {
+    const eye = this.camera.position;
+    for (let i = this.pickups.length - 1; i >= 0; i -= 1) {
+      const item = this.pickups[i];
+      item.life -= dt;
+      const toPlayer = eye.clone().sub(item.pos);
+      if (item.life < 0.8) item.vel.addScaledVector(toPlayer.normalize(), 26 * dt);
+      item.pos.addScaledVector(item.vel, dt);
+      if (item.life <= 0 || toPlayer.length() < 0.8) this.pickups.splice(i, 1);
+    }
+    this.oreMesh.count = this.pickups.length;
+    for (let i = 0; i < this.pickups.length; i += 1) {
+      const item = this.pickups[i];
+      this.dummy.position.copy(item.pos);
+      this.dummy.rotation.set(this.time * 2 + i, this.time * 1.4 + i, 0);
+      this.dummy.scale.setScalar(clamp(item.life, 0.3, 1));
+      this.dummy.updateMatrix();
+      this.oreMesh.setMatrixAt(i, this.dummy.matrix);
+      this.oreMesh.setColorAt(i, item.color);
+    }
+    this.oreMesh.instanceMatrix.needsUpdate = true;
+    if (this.oreMesh.instanceColor) this.oreMesh.instanceColor.needsUpdate = true;
+  }
+
+  // ---------- cannons ----------
+
+  cannonTarget(distance = 22) {
+    if (!this.field) return null;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const dir = new THREE.Vector3(
+        Math.random() * 2 - 1,
+        Math.random() * 2 - 1,
+        Math.random() * 2 - 1,
+      ).normalize();
+      if (dir.dot(this.player.up) < -0.6) continue;
+      const origin = this.player.pos.clone().addScaledVector(this.player.up, 0.6);
+      for (let t = 2; t < distance; t += 0.5) {
+        const point = origin.clone().addScaledVector(dir, t);
+        if (
+          this.field.isSolid(
+            this.field.worldToCell(point.x),
+            this.field.worldToCell(point.y),
+            this.field.worldToCell(point.z),
+          )
+        ) {
+          return point;
+        }
+      }
+    }
+    return null;
+  }
+
+  updateCannons(dt) {
+    const gun = gunTier(this.save.upgrades.gun);
+    if (!gun.shots) return;
+    this.gunTimer -= dt;
+    if (this.gunTimer > 0) return;
+    this.gunTimer = 1 / gun.shots;
+    const target = this.cannonTarget();
+    if (!target) return;
+
+    const barrels = this.lander.userData.barrels;
+    const barrel = barrels[this.gunSide % barrels.length];
+    this.gunSide += 1;
+    const muzzle = barrel.muzzle.getWorldPosition(new THREE.Vector3());
+    const bolt = this.bolts.find((item) => !item.active);
+    if (!bolt) return;
+    bolt.active = true;
+    bolt.t = 0;
+    bolt.from.copy(muzzle);
+    bolt.to.copy(target);
+    bolt.duration = clamp(muzzle.distanceTo(target) / 65, 0.15, 1.1);
+    bolt.mesh.position.copy(muzzle);
+    bolt.mesh.lookAt(target);
+    bolt.mesh.visible = true;
+
+    this.audio.shot();
+    if (!this.effects.reducedMotion) this.shake += 0.12;
+  }
+
+  updateBolts(dt) {
+    for (const bolt of this.bolts) {
+      if (!bolt.active) continue;
+      bolt.t += dt;
+      const t = Math.min(1, bolt.t / bolt.duration);
+      bolt.mesh.position.lerpVectors(bolt.from, bolt.to, t);
+      if (t < 1) continue;
+      bolt.active = false;
+      bolt.mesh.visible = false;
+      this.impact(bolt.to);
+    }
+  }
+
+  impact(point) {
+    if (!this.field) return;
+    const gun = gunTier(this.save.upgrades.gun);
+    const result = this.field.removeSphere(point, Math.max(1, gun.radius));
+    if (result.removed === 0) return;
+    this.remaining = Math.max(0, this.remaining - result.removed);
+    this.removed += result.removed;
+    this.cargo.iron += result.ore.iron;
+    this.cargo.crystal += result.ore.crystal;
+    this.cargo.rare += result.ore.rare;
+    this.markDirty(point, gun.radius + 1);
+    this.effects.crater(point, point.clone().normalize(), 1.4);
+    this.effects.splinters(point, 1.6);
+    this.audio.blast();
+    if (result.removed > 60) this.spawnDebris(point, point.clone().normalize(), 1.4);
+    this.ui?.bumpVolume(result.removed);
+  }
+
+  // ---------- air, radio ----------
+
+  updateAir(dt) {
+    const mining = this.input.mine || this.touch.mine;
+    const jet = this.input.jet || this.touch.jet;
+    this.air = drainAir(this.air, dt, { mining, jetpack: jet });
+    if (dayOver({ air: this.air })) this.endDay('air');
+  }
+
+  updateRadio(dt) {
+    this.radioTimer -= dt;
+    if (this.radioTimer > 0) return;
+    this.radioTimer = 26 + Math.random() * 14;
+    const line = RADIO[Math.floor(Math.random() * RADIO.length)];
+    this.ui?.radio(line);
+  }
+
+  hudData() {
+    const tool = toolTier(this.save.upgrades.tool);
+    const gun = gunTier(this.save.upgrades.gun);
+    return {
+      remaining: Math.round(this.remaining),
+      start: this.volumeStart,
+      removed: this.removed,
+      target: CONTRACT.targetVolume,
+      percent: clamp((this.removed / CONTRACT.targetVolume) * 100, 0, 100),
+      air: this.air,
+      day: this.day,
+      days: CONTRACT.days,
+      money: this.save.money,
+      tool: tool.name,
+      gun: gun.name,
+      ore: { ...this.cargo },
+      nearLander: this.nearLander,
+      grounded: this.player.grounded,
+    };
   }
 }
