@@ -1,10 +1,11 @@
 // Save format with schemaVersion. Pure functions take and return plain data.
 
 import { maxGunLevel, maxToolLevel } from './economy.js';
-import { MUSEUM } from '../config.js';
+import { AIR, CONTRACT, MUSEUM } from '../config.js';
 
 export const SCHEMA_VERSION = 2;
 export const STORAGE_KEY = 'mta.save.v2';
+export const MAX_HOLES = 4000;
 
 const QUALITY = ['niedrig', 'mittel', 'hoch'];
 const CONTROL = ['auto', 'maus', 'touch'];
@@ -27,6 +28,7 @@ export function defaultSave() {
     best: { volume: 0, money: 0, days: 0 },
     runsPlayed: 0,
     pendingRuns: [],
+    run: null,
   };
 }
 
@@ -55,6 +57,47 @@ export function normalizeRun(run) {
     days: Math.max(1, Math.floor(number(run.days, 1))),
     duration_seconds: Math.max(0, Math.round(number(run.duration_seconds, 0))),
     created_at: typeof run.created_at === 'string' ? run.created_at : new Date().toISOString(),
+  };
+}
+
+const clampNumber = (value, min, max, fallback) => Math.min(max, Math.max(min, number(value, fallback)));
+
+// A run in progress: day, ore in the cargo hold and every crater dug so far.
+// The craters are replayed on the fresh asteroid to rebuild the field.
+export function normalizeRunState(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const cargo = raw.cargo && typeof raw.cargo === 'object' ? raw.cargo : {};
+  const holes = Array.isArray(raw.holes)
+    ? raw.holes
+        .filter(
+          (hole) =>
+            hole &&
+            typeof hole === 'object' &&
+            Number.isFinite(Number(hole.x)) &&
+            Number.isFinite(Number(hole.y)) &&
+            Number.isFinite(Number(hole.z)) &&
+            Number.isFinite(Number(hole.r)),
+        )
+        .map((hole) => ({
+          x: Math.round(clampNumber(hole.x, -128, 128, 0) * 100) / 100,
+          y: Math.round(clampNumber(hole.y, -128, 128, 0) * 100) / 100,
+          z: Math.round(clampNumber(hole.z, -128, 128, 0) * 100) / 100,
+          r: Math.round(clampNumber(hole.r, 0.4, 8, 1) * 100) / 100,
+        }))
+        .slice(-MAX_HOLES)
+    : [];
+  return {
+    day: Math.floor(clampNumber(raw.day, 1, CONTRACT.days, 1)),
+    removed: Math.max(0, Math.floor(number(raw.removed, 0))),
+    air: clampNumber(raw.air, 0, AIR.daySeconds, AIR.daySeconds),
+    playTime: Math.max(0, number(raw.playTime, 0)),
+    sold: Math.max(0, Math.floor(number(raw.sold, 0))),
+    cargo: {
+      iron: Math.max(0, Math.floor(number(cargo.iron, 0))),
+      crystal: Math.max(0, Math.floor(number(cargo.crystal, 0))),
+      rare: Math.max(0, Math.floor(number(cargo.rare, 0))),
+    },
+    holes,
   };
 }
 
@@ -91,6 +134,8 @@ export function normalizeSave(input) {
   if (Array.isArray(input.pendingRuns)) {
     base.pendingRuns = input.pendingRuns.map(normalizeRun).filter(Boolean).slice(-50);
   }
+
+  base.run = normalizeRunState(input.run);
 
   base.schemaVersion = SCHEMA_VERSION;
   return base;

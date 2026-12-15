@@ -129,6 +129,8 @@ export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_lUDZ2Chx8O2L3A_QdZieFQ_m
 
 export const TUNING = {
   maxLeaders: 50,
+  minRankedVolume: 50, // runs below this are left out of the leaderboard (old shooter version)
+
   debris: 28,
   rockets: 12,
   boltLife: 2.4,

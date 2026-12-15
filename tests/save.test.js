@@ -93,6 +93,43 @@ test('Museumsstücke sind eindeutig', () => {
   assert.equal(save.museum.length, 1);
 });
 
+test('Ein laufender Lauf übersteht Speichern und Laden', () => {
+  const save = defaultSave();
+  save.run = {
+    day: 7,
+    removed: 1200,
+    air: 22.5,
+    playTime: 310,
+    sold: 900,
+    cargo: { iron: 4, crystal: 2, rare: 0 },
+    holes: [
+      { x: 1.234, y: 48.987, z: -3.555, r: 2.2 },
+      { x: 10, y: 45, z: 4, r: 99 },
+      { kaputt: true },
+    ],
+  };
+  const loaded = loadSave(serializeSave(save));
+  assert.equal(loaded.run.day, 7);
+  assert.equal(loaded.run.removed, 1200);
+  assert.equal(loaded.run.air, 22.5);
+  assert.equal(loaded.run.playTime, 310);
+  assert.equal(loaded.run.sold, 900);
+  assert.deepEqual(loaded.run.cargo, { iron: 4, crystal: 2, rare: 0 });
+  assert.equal(loaded.run.holes.length, 2);
+  assert.deepEqual(loaded.run.holes[0], { x: 1.23, y: 48.99, z: -3.55, r: 2.2 });
+  assert.equal(loaded.run.holes[1].r, 8);
+});
+
+test('Ohne Lauf im Speicher bleibt das Feld leer', () => {
+  assert.equal(defaultSave().run, null);
+  assert.equal(normalizeSave({ run: 'quatsch' }).run, null);
+  const run = normalizeSave({ run: { day: 999, air: -5, playTime: -3 } }).run;
+  assert.equal(run.day, 90);
+  assert.equal(run.air, 0);
+  assert.equal(run.playTime, 0);
+  assert.deepEqual(run.holes, []);
+});
+
 test('Namen werden geprüft und gesäubert', () => {
   assert.equal(sanitizeName('  Tessa   Kern  '), 'Tessa Kern');
   assert.equal(isValidName('A'), false);

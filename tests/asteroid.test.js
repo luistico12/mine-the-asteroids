@@ -37,6 +37,21 @@ test('Die Landeplattform ist flach und oben', () => {
   assert.ok(Math.abs(a - rock.landing.y) < 1.5);
 });
 
+test('Rund um die Plattform liegt unebener Fels', () => {
+  const field = rock.field;
+  const tops = [];
+  for (let i = 0; i < 32; i += 1) {
+    const angle = (i / 32) * Math.PI * 2;
+    for (const distance of [7.5, 9, 10.5]) {
+      const top = field.topAt(Math.cos(angle) * distance, Math.sin(angle) * distance);
+      if (top !== null) tops.push(top);
+    }
+  }
+  assert.ok(tops.length > 20);
+  const spread = Math.max(...tops) - Math.min(...tops);
+  assert.ok(spread > 1.6, `Höhenunterschied im Ring nur ${spread.toFixed(2)} m`);
+});
+
 test('Der Startpunkt liegt über der Plattform', () => {
   assert.ok(rock.spawn.y > rock.landing.y);
   assert.ok(Math.hypot(rock.spawn.x - rock.landing.x, rock.spawn.z - rock.landing.z) < 12);

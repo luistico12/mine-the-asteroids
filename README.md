@@ -12,6 +12,10 @@ Supabase-Bestenliste.
 - Im Lander kaufst du besseres Werkzeug (Spitzhacke → Bohrhammer → Kernbohrer → Sprengladungen →
   Schwarmraketen) und Bordkanonen. Kanonen feuern von selbst auf den Fels.
 - Ziel: 500.000 m³ abbauen, bevor 90 Tage vorbei sind. Das Museum im Lander sammelt Fundstücke.
+- Der Lauf wird automatisch gespeichert: Tag, Fracht, Luft und jeder Krater liegen im lokalen
+  Speicher (LocalStorage). Im Menü geht es mit „Lauf fortsetzen“ weiter. Geprüft wird der
+  Fortschritt an der Plattform (flacher Kern, grober Ring aus Brocken und Mulden) und an der
+  Bestenliste (nur Läufe ab 50 m³).
 
 ## Steuerung
 
@@ -23,7 +27,11 @@ E einsteigen, Esc Pause. Touch: linker Stick laufen, rechter Stick umsehen, Knop
 
 - Reines HTML, CSS und JavaScript mit ES-Modulen, three.js per CDN-Importmap, kein Build-Schritt.
 - Voxelfeld mit 1 m Zellen (128³), Chunks von 16³ Zellen. Nur geänderte Chunks werden neu
-  gemesht, nur sichtbare Flächen (Face Culling) landen im Mesh.
+  gemesht, nur sichtbare Flächen (Face Culling) landen im Mesh. Das Gestein wird pro Zelle
+  eingefärbt und abgedunkelt, damit Risse und Kanten Tiefe zeigen.
+- Lauf speichern: Krater (Mittelpunkt, Radius) werden mitgeschrieben und beim Fortsetzen auf
+  denselben Seed nachgeschnitten. Autosave alle 4 Sekunden, beim Pausieren, beim Tageswechsel
+  und beim Verlassen der Seite.
 - Alle Zahlen für einen Lauf stehen in `js/config.js`: Volumen, Tage, Luft, Werkzeuge, Kanonen,
   Erzpreise, Spielerphysik, Qualitätsstufen.
 - Qualitätsstufe (niedrig/mittel/hoch) steuert Schatten, Partikelmenge, Sichtweite und Bloom.
@@ -35,8 +43,10 @@ E einsteigen, Esc Pause. Touch: linker Stick laufen, rechter Stick umsehen, Knop
 
 Die Tabelle `runs` bleibt aus der ersten Fassung. Die Spalten werden so belegt:
 `ore_mined` = abgebaute m³, `wave` = Tage, `duration_seconds` = Sekunden im Fels, `money` =
-verdientes Geld. Der Publishable Key steht in `js/config.js`; niemals den Service-Role-Key
-einsetzen. Ohne Verbindung bleibt das Spiel spielbar, Runs landen im lokalen Puffer.
+verdientes Geld. Läufe unter 50 m³ (`TUNING.minRankedVolume`) werden weder abgefragt noch
+angezeigt; das sind Reste der alten Shooter-Fassung. Der Publishable Key steht in
+`js/config.js`; niemals den Service-Role-Key einsetzen. Ohne Verbindung bleibt das Spiel
+spielbar, Runs landen im lokalen Puffer.
 
 ## Dateien
 
