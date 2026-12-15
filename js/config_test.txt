@@ -1,4 +1,0 @@
-export const TUNING = {
-  gravity: 9.81,
-  maxAir: 100,
-};
