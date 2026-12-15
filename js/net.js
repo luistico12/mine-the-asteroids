@@ -1,8 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, TUNING } from './config.js';
 
-// Every network call resolves. A dead connection never throws into the game loop
-// and never writes to the console.
+// Every network call resolves. A dead connection never throws into the game
+// loop and never writes to the console.
+//
+// The runs table keeps its columns from the first version:
+//   ore_mined        = mined volume in m³
+//   wave             = days used
+//   duration_seconds = seconds inside the rock
+//   money            = earned money
 export class Net {
   constructor({ save, persist }) {
     this.save = save;
@@ -18,8 +24,6 @@ export class Net {
     return this.status === 'online';
   }
 
-  // Chrome logs every failed fetch as a console error. When the browser already
-  // knows it is offline we skip the request and stay quiet.
   get reachable() {
     return typeof navigator === 'undefined' || navigator.onLine !== false;
   }
@@ -78,10 +82,9 @@ export class Net {
   }
 
   defaultName() {
-    return `Pilot-${(this.userId() || '0000').slice(0, 4)}`;
+    return `Miner-${(this.userId() || '0000').slice(0, 4)}`;
   }
 
-  // runs.user_id points at profiles.id, so the profile row must exist first.
   async ensureProfile(name = '') {
     if (!this.client || !this.userId()) return false;
     const display = name && name.length >= 2 ? name : this.defaultName();
@@ -118,8 +121,8 @@ export class Net {
       const { error } = await this.client.from('runs').insert({
         user_id: this.userId(),
         money: Math.max(0, Math.floor(run.money)),
-        wave: Math.max(1, Math.floor(run.wave)),
-        ore_mined: Math.max(0, Math.floor(run.ore_mined)),
+        wave: Math.max(1, Math.floor(run.days)),
+        ore_mined: Math.max(0, Math.floor(run.volume)),
         duration_seconds: Math.max(0, Math.round(run.duration_seconds)),
       });
       if (error) throw error;
@@ -169,7 +172,7 @@ export class Net {
       const { data, error } = await this.client
         .from('runs')
         .select('id, user_id, money, wave, ore_mined, duration_seconds, created_at')
-        .order('money', { ascending: false })
+        .order('ore_mined', { ascending: false })
         .limit(TUNING.maxLeaders);
       if (error) throw error;
       const runs = Array.isArray(data) ? data : [];
@@ -190,11 +193,12 @@ export class Net {
         ok: true,
         entries: runs.map((run) => ({
           id: run.id,
-          name: names.get(run.user_id) || 'Pilot',
+          name: names.get(run.user_id) || 'Miner',
+          volume: Number(run.ore_mined) || 0,
+          days: Number(run.wave) || 1,
           money: Number(run.money) || 0,
-          wave: Number(run.wave) || 1,
-          ore: Number(run.ore_mined) || 0,
           duration: Number(run.duration_seconds) || 0,
+          createdAt: run.created_at || '',
           mine: run.user_id === this.userId(),
         })),
       };
