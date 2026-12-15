@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 import {
+  AIR,
   CONTRACT,
   MUSEUM,
   MUSEUM_CHANCE,
@@ -9,7 +10,7 @@ import {
   WORLD,
 } from './config.js';
 import { generateAsteroid } from './core/asteroid.js';
-import { addExhibit, queueRun } from './core/save.js';
+import { addExhibit, MAX_HOLES, queueRun } from './core/save.js';
 import { campaignStatus, dayOver, drainAir, nextDay, startDay } from './core/day.js';
 import { buyGun as buyGunLevel, buyTool as buyToolLevel, gunTier, saleValue, toolTier } from './core/economy.js';
 import { buildChunkMesh } from './core/voxel.js';
@@ -62,6 +63,8 @@ export class Game {
     this.volumeStart = 0;
     this.remaining = 0;
     this.removed = 0;
+    this.runHoles = [];
+    this.saveTimer = 0;
 
     this.cargo = { iron: 0, crystal: 0, rare: 0 };
     this.sold = 0;
@@ -212,6 +215,13 @@ export class Game {
       this.look(event.movementX * sens, event.movementY * sens);
     });
     window.addEventListener('contextmenu', (event) => event.preventDefault());
+    const saveOnLeave = () => {
+      if (this.state === 'playing' || this.state === 'paused') this.saveRun();
+    };
+    window.addEventListener('pagehide', saveOnLeave);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') saveOnLeave();
+    });
   }
 
   lockPointer() {
@@ -240,7 +250,7 @@ export class Game {
   // ---------- world ----------
 
   buildWorld() {
-    const asteroid = generateAsteroid({ grid: WORLD.grid, radius: WORLD.radius, seed: WORLD.seed + this.day });
+    const asteroid = generateAsteroid({ grid: WORLD.grid, radius: WORLD.radius, seed: WORLD.seed });
     this.field = asteroid.field;
     this.radius = WORLD.radius;
     this.volumeStart = asteroid.volume;
@@ -404,6 +414,10 @@ export class Game {
   startRun() {
     this.audio.ensure();
     this.buildWorld();
+    this.runHoles = [];
+    this.saveTimer = 0;
+    this.save.run = null;
+    this.persist();
     this.day = 1;
     this.cargo = { iron: 0, crystal: 0, rare: 0 };
     this.sold = 0;
@@ -436,6 +450,7 @@ export class Game {
     this.input.jet = false;
     document.exitPointerLock?.();
     this.audio.stopMusic();
+    this.saveRun();
     this.ui?.showPause(this.hudData());
   }
 
@@ -471,9 +486,9 @@ export class Game {
     this.save.money += earn;
     this.sold += earn;
     this.save.best.volume = Math.max(this.save.best.volume, this.removed);
-    this.persist();
     const sold = this.cargo;
     this.cargo = { iron: 0, crystal: 0, rare: 0 };
+    this.saveRun();
     this.ui?.showLander({
       reason,
       day: this.day,
@@ -494,6 +509,7 @@ export class Game {
     }
     this.day += 1;
     this.respawn();
+    this.saveRun();
     this.state = 'playing';
     this.ui?.enterRun();
     this.ui?.banner(`Tag ${this.day}`, `${Math.round(this.air)} Sekunden Luft.`);
@@ -517,6 +533,7 @@ export class Game {
       duration_seconds: Math.round(this.playTime),
     };
     queueRun(this.save, run);
+    this.save.run = null;
     this.persist();
     this.ui?.showResults({
       success,
@@ -528,6 +545,61 @@ export class Game {
       duration: this.playTime,
     });
     this.ui?.flushRuns();
+  }
+
+  recordHole(center, radius) {
+    this.runHoles.push({
+      x: Math.round(center.x * 100) / 100,
+      y: Math.round(center.y * 100) / 100,
+      z: Math.round(center.z * 100) / 100,
+      r: Math.round(radius * 100) / 100,
+    });
+    if (this.runHoles.length > MAX_HOLES) this.runHoles.splice(0, this.runHoles.length - MAX_HOLES);
+  }
+
+  saveRun() {
+    if (!this.field) return;
+    this.save.run = {
+      day: this.day,
+      removed: this.removed,
+      air: this.air,
+      playTime: this.playTime,
+      sold: this.sold,
+      cargo: { ...this.cargo },
+      holes: this.runHoles.map((hole) => ({ ...hole })),
+    };
+    this.saveTimer = 0;
+    this.persist();
+  }
+
+  resumeRun() {
+    const saved = this.save.run;
+    if (!saved) {
+      this.startRun();
+      return;
+    }
+    this.audio.ensure();
+    this.buildWorld();
+    let restored = 0;
+    for (const hole of saved.holes) {
+      const result = this.field.removeSphere({ x: hole.x, y: hole.y, z: hole.z }, hole.r);
+      restored += result.removed;
+    }
+    this.runHoles = saved.holes.map((hole) => ({ ...hole }));
+    this.removed = restored;
+    this.remaining = Math.max(0, this.volumeStart - restored);
+    this.day = saved.day;
+    this.cargo = { ...saved.cargo };
+    this.sold = saved.sold;
+    this.playTime = saved.playTime;
+    this.deadlineWarned = false;
+    this.respawn();
+    this.air = clamp(saved.air, 1, AIR.daySeconds);
+    this.state = 'playing';
+    this.ui?.enterRun();
+    this.ui?.banner(`Tag ${this.day}`, 'Weitergraben.');
+    this.audio.startMusic();
+    this.refreshChunks(24);
   }
 
   tryEnterLander() {
@@ -609,7 +681,13 @@ export class Game {
     if (!this.menuRock) return;
     const angle = this.time * 0.05;
     this.space.camera.position.set(Math.sin(angle) * 96, 34 + Math.sin(this.time * 0.3) * 3, Math.cos(angle) * 96);
-    this.space.camera.lookAt(0, 0, 0);
+    // On wide screens the menu sheet covers the left half, so aim left of the
+    // rock to keep it in the open right half.
+    const wide = window.innerWidth > 980;
+    const forward = new THREE.Vector3(0, 0, 0).sub(this.space.camera.position).normalize();
+    const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+    const target = new THREE.Vector3(0, 0, 0).addScaledVector(right, wide ? -24 : 0);
+    this.space.camera.lookAt(target);
     this.menuRock.rotation.y += dt * 0.01;
     const sun = this.space.sun;
     sun.target.position.set(0, 0, 0);
@@ -628,6 +706,9 @@ export class Game {
     this.updateAir(dt);
     this.updateRadio(dt);
     this.refreshChunks(2);
+
+    this.saveTimer += dt;
+    if (this.saveTimer >= 4 && (this.removed > 0 || this.day > 1)) this.saveRun();
 
     this.nearLander = this.player.pos.distanceTo(this.lander.position) < 5.2;
     this.ui?.updateHud(this.hudData());
@@ -722,7 +803,7 @@ export class Game {
       [1, 0, 0],
       [-1, 0, 0],
       [0, 0, 1],
-      [0, 0, -1],
+      [0, 0, 1],
       [0, 1, 0],
       [0, -1, 0],
     ];
@@ -936,6 +1017,7 @@ export class Game {
     this.cargo.iron += result.ore.iron;
     this.cargo.crystal += result.ore.crystal;
     this.cargo.rare += result.ore.rare;
+    this.recordHole(center, radius);
     this.markDirty(center, radius + 1);
 
     const normal = this.camera.getWorldDirection(new THREE.Vector3()).negate();
@@ -1118,6 +1200,7 @@ export class Game {
     this.cargo.iron += result.ore.iron;
     this.cargo.crystal += result.ore.crystal;
     this.cargo.rare += result.ore.rare;
+    this.recordHole(point, Math.max(1, gun.radius));
     this.markDirty(point, gun.radius + 1);
     this.effects.crater(point, point.clone().normalize(), 1.4);
     this.effects.splinters(point, 1.6);
