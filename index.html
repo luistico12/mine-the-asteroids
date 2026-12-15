@@ -81,6 +81,10 @@
           <span>Erz</span>
           <strong data-bind="ore">0 / 0 / 0</strong>
         </div>
+        <div class="readout">
+          <span>Zeit</span>
+          <strong data-bind="clock">0:00</strong>
+        </div>
       </div>
 
       <div class="crosshair" aria-hidden="true"><i></i></div>
@@ -297,6 +301,16 @@
               <p class="shop-note">Feuern von selbst auf den Fels, während du gräbst.</p>
               <ul class="upgrades" data-bind="gun-list"></ul>
             </section>
+            <section>
+              <h3 class="shop-head">Lufttanks</h3>
+              <p class="shop-note">Mehr Luft pro Tag. Zählt bei jedem Start.</p>
+              <ul class="upgrades" data-bind="air-list"></ul>
+            </section>
+            <section>
+              <h3 class="shop-head">Düsen und Beine</h3>
+              <p class="shop-note">Schneller laufen, höher fliegen.</p>
+              <ul class="upgrades" data-bind="speed-list"></ul>
+            </section>
           </div>
 
           <section class="museum">
@@ -306,7 +320,6 @@
         </div>
 
         <footer class="panel-foot">
-          <button class="btn btn--ghost" data-action="finish-run">Lauf beenden</button>
           <button class="btn btn--primary btn--wide" data-action="next-day">
             <span data-bind="next-label">Nächster Tag</span>
             <span class="btn-meta" data-bind="next-meta">Tag 2</span>
@@ -355,7 +368,6 @@
         </dl>
         <div class="overlay-actions">
           <button class="btn btn--primary" data-action="resume">Weitergraben</button>
-          <button class="btn" data-action="end-run">Lauf beenden</button>
           <button class="btn btn--ghost" data-action="menu">Hauptmenü</button>
         </div>
       </div>
