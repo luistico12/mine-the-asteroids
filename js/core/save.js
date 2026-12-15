@@ -1,11 +1,14 @@
 // Save format with schemaVersion. Pure functions take and return plain data.
 
-import { maxGunLevel, maxToolLevel } from './economy.js';
+import { AIR_TANKS } from '../config.js';
+import { maxAirLevel, maxGunLevel, maxSpeedLevel, maxToolLevel } from './economy.js';
 import { AIR, CONTRACT, MUSEUM } from '../config.js';
 
 export const SCHEMA_VERSION = 2;
 export const STORAGE_KEY = 'mta.save.v2';
 export const MAX_HOLES = 4000;
+
+const MAX_AIR_SECONDS = AIR_TANKS.length ? AIR_TANKS[AIR_TANKS.length - 1].seconds : AIR.daySeconds;
 
 const QUALITY = ['niedrig', 'mittel', 'hoch'];
 const CONTROL = ['auto', 'maus', 'touch'];
@@ -15,7 +18,7 @@ export function defaultSave() {
     schemaVersion: SCHEMA_VERSION,
     money: 0,
     name: '',
-    upgrades: { tool: 0, gun: 0 },
+    upgrades: { tool: 0, gun: 0, air: 0, speed: 0 },
     museum: [],
     settings: {
       sound: true,
@@ -29,6 +32,7 @@ export function defaultSave() {
     runsPlayed: 0,
     pendingRuns: [],
     run: null,
+    world: { holes: [] },
   };
 }
 
@@ -62,34 +66,36 @@ export function normalizeRun(run) {
 
 const clampNumber = (value, min, max, fallback) => Math.min(max, Math.max(min, number(value, fallback)));
 
-// A run in progress: day, ore in the cargo hold and every crater dug so far.
-// The craters are replayed on the fresh asteroid to rebuild the field.
+export function normalizeHoles(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (hole) =>
+        hole &&
+        typeof hole === 'object' &&
+        Number.isFinite(Number(hole.x)) &&
+        Number.isFinite(Number(hole.y)) &&
+        Number.isFinite(Number(hole.z)) &&
+        Number.isFinite(Number(hole.r)),
+    )
+    .map((hole) => ({
+      x: Math.round(clampNumber(hole.x, -128, 128, 0) * 100) / 100,
+      y: Math.round(clampNumber(hole.y, -128, 128, 0) * 100) / 100,
+      z: Math.round(clampNumber(hole.z, -128, 128, 0) * 100) / 100,
+      r: Math.round(clampNumber(hole.r, 0.4, 8, 1) * 100) / 100,
+    }))
+    .slice(-MAX_HOLES);
+}
+
+// A run in progress: day, ore in the cargo hold and the progress of this run.
+// The craters live in save.world.holes and are replayed on the field.
 export function normalizeRunState(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const cargo = raw.cargo && typeof raw.cargo === 'object' ? raw.cargo : {};
-  const holes = Array.isArray(raw.holes)
-    ? raw.holes
-        .filter(
-          (hole) =>
-            hole &&
-            typeof hole === 'object' &&
-            Number.isFinite(Number(hole.x)) &&
-            Number.isFinite(Number(hole.y)) &&
-            Number.isFinite(Number(hole.z)) &&
-            Number.isFinite(Number(hole.r)),
-        )
-        .map((hole) => ({
-          x: Math.round(clampNumber(hole.x, -128, 128, 0) * 100) / 100,
-          y: Math.round(clampNumber(hole.y, -128, 128, 0) * 100) / 100,
-          z: Math.round(clampNumber(hole.z, -128, 128, 0) * 100) / 100,
-          r: Math.round(clampNumber(hole.r, 0.4, 8, 1) * 100) / 100,
-        }))
-        .slice(-MAX_HOLES)
-    : [];
   return {
     day: Math.floor(clampNumber(raw.day, 1, CONTRACT.days, 1)),
     removed: Math.max(0, Math.floor(number(raw.removed, 0))),
-    air: clampNumber(raw.air, 0, AIR.daySeconds, AIR.daySeconds),
+    air: clampNumber(raw.air, 0, MAX_AIR_SECONDS, AIR.daySeconds),
     playTime: Math.max(0, number(raw.playTime, 0)),
     sold: Math.max(0, Math.floor(number(raw.sold, 0))),
     cargo: {
@@ -97,7 +103,6 @@ export function normalizeRunState(raw) {
       crystal: Math.max(0, Math.floor(number(cargo.crystal, 0))),
       rare: Math.max(0, Math.floor(number(cargo.rare, 0))),
     },
-    holes,
   };
 }
 
@@ -112,6 +117,8 @@ export function normalizeSave(input) {
   const upgrades = input.upgrades && typeof input.upgrades === 'object' ? input.upgrades : {};
   base.upgrades.tool = Math.min(maxToolLevel(), Math.max(0, Math.floor(number(upgrades.tool, 0))));
   base.upgrades.gun = Math.min(maxGunLevel(), Math.max(0, Math.floor(number(upgrades.gun, 0))));
+  base.upgrades.air = Math.min(maxAirLevel(), Math.max(0, Math.floor(number(upgrades.air, 0))));
+  base.upgrades.speed = Math.min(maxSpeedLevel(), Math.max(0, Math.floor(number(upgrades.speed, 0))));
 
   if (Array.isArray(input.museum)) {
     base.museum = [...new Set(input.museum.filter((item) => typeof item === 'string'))].slice(0, MUSEUM.length);
@@ -136,6 +143,11 @@ export function normalizeSave(input) {
   }
 
   base.run = normalizeRunState(input.run);
+
+  // World craters persist across runs. Older saves stored them in run.holes.
+  const worldHoles = Array.isArray(input.world?.holes) ? input.world.holes : [];
+  const legacyHoles = Array.isArray(input.run?.holes) ? input.run.holes : [];
+  base.world.holes = normalizeHoles(worldHoles.length ? worldHoles : legacyHoles);
 
   base.schemaVersion = SCHEMA_VERSION;
   return base;
