@@ -1,13 +1,26 @@
-import { GUNS, ORE, TOOLS } from '../config.js';
+import { AIR_TANKS, GUNS, ORE, THRUSTERS, TOOLS } from '../config.js';
 
 const clampLevel = (level, max) => Math.min(max, Math.max(0, Math.floor(Number(level) || 0)));
+const tierOf = (list, level) => list[clampLevel(level, list.length - 1)];
+const nextOf = (list, level) => {
+  const next = clampLevel(level, list.length - 1) + 1;
+  return next < list.length ? list[next] : null;
+};
 
 export function toolTier(level) {
-  return TOOLS[clampLevel(level, TOOLS.length - 1)];
+  return tierOf(TOOLS, level);
 }
 
 export function gunTier(level) {
-  return GUNS[clampLevel(level, GUNS.length - 1)];
+  return tierOf(GUNS, level);
+}
+
+export function airTier(level) {
+  return tierOf(AIR_TANKS, level);
+}
+
+export function speedTier(level) {
+  return tierOf(THRUSTERS, level);
 }
 
 export function maxToolLevel() {
@@ -18,32 +31,52 @@ export function maxGunLevel() {
   return GUNS.length - 1;
 }
 
+export function maxAirLevel() {
+  return AIR_TANKS.length - 1;
+}
+
+export function maxSpeedLevel() {
+  return THRUSTERS.length - 1;
+}
+
 export function nextTool(level) {
-  const next = level + 1;
-  return next < TOOLS.length ? TOOLS[next] : null;
+  return nextOf(TOOLS, level);
 }
 
 export function nextGun(level) {
-  const next = level + 1;
-  return next < GUNS.length ? GUNS[next] : null;
+  return nextOf(GUNS, level);
+}
+
+export function nextAir(level) {
+  return nextOf(AIR_TANKS, level);
+}
+
+export function nextSpeed(level) {
+  return nextOf(THRUSTERS, level);
+}
+
+function buyNext(list, state) {
+  const current = clampLevel(state.level, list.length - 1);
+  const next = current + 1 < list.length ? list[current + 1] : null;
+  if (!next) return { ok: false, reason: 'max', money: state.money, level: current };
+  if (state.money < next.price) return { ok: false, reason: 'money', money: state.money, level: current };
+  return { ok: true, money: state.money - next.price, level: current + 1 };
 }
 
 export function buyTool(state) {
-  const next = nextTool(state.level);
-  if (!next) return { ok: false, reason: 'max', money: state.money, level: state.level };
-  if (state.money < next.price) {
-    return { ok: false, reason: 'money', money: state.money, level: state.level };
-  }
-  return { ok: true, money: state.money - next.price, level: state.level + 1 };
+  return buyNext(TOOLS, state);
 }
 
 export function buyGun(state) {
-  const next = nextGun(state.level);
-  if (!next) return { ok: false, reason: 'max', money: state.money, level: state.level };
-  if (state.money < next.price) {
-    return { ok: false, reason: 'money', money: state.money, level: state.level };
-  }
-  return { ok: true, money: state.money - next.price, level: state.level + 1 };
+  return buyNext(GUNS, state);
+}
+
+export function buyAir(state) {
+  return buyNext(AIR_TANKS, state);
+}
+
+export function buySpeed(state) {
+  return buyNext(THRUSTERS, state);
 }
 
 // Ore is sold at the lander. The result also carries the money per ore type.
