@@ -1,18 +1,28 @@
 import * as THREE from 'three';
 
 import {
-  AIR,
   CONTRACT,
   MUSEUM,
   MUSEUM_CHANCE,
   PLAYER,
+  SHIP,
   TUNING,
   WORLD,
 } from './config.js';
 import { generateAsteroid } from './core/asteroid.js';
 import { addExhibit, MAX_HOLES, queueRun } from './core/save.js';
-import { campaignStatus, dayOver, drainAir, nextDay, startDay } from './core/day.js';
-import { buyGun as buyGunLevel, buyTool as buyToolLevel, gunTier, saleValue, toolTier } from './core/economy.js';
+import { campaignStatus, dayOver, drainAir } from './core/day.js';
+import {
+  airTier,
+  buyAir as buyAirLevel,
+  buyGun as buyGunLevel,
+  buySpeed as buySpeedLevel,
+  buyTool as buyToolLevel,
+  gunTier,
+  saleValue,
+  speedTier,
+  toolTier,
+} from './core/economy.js';
 import { buildChunkMesh } from './core/voxel.js';
 import { Effects } from './render/effects.js';
 import {
@@ -20,6 +30,7 @@ import {
   createBoulderGeometry,
   createLander,
   createOreGeometry,
+  createPatrolShip,
   createTool,
 } from './render/models.js';
 
@@ -63,7 +74,7 @@ export class Game {
     this.volumeStart = 0;
     this.remaining = 0;
     this.removed = 0;
-    this.runHoles = [];
+    this.runRemoved = 0;
     this.saveTimer = 0;
 
     this.cargo = { iron: 0, crystal: 0, rare: 0 };
@@ -143,6 +154,19 @@ export class Game {
     this.lander = createLander();
     this.lander.visible = false;
     this.scene.add(this.lander);
+
+    this.ship = createPatrolShip();
+    this.scene.add(this.ship);
+    this.shipAngle = 0.9;
+    this.shipTimer = SHIP.shotInterval * 0.5;
+    this.shipBolts = [];
+    for (let i = 0; i < SHIP.tracers; i += 1) {
+      const mesh = createBolt();
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.shipBolts.push({ mesh, active: false, t: 0, duration: 0.6, from: new THREE.Vector3(), to: new THREE.Vector3() });
+    }
+    this.shipTargetVector = new THREE.Vector3();
 
     this.bindEvents();
     this.showMenuBackdrop();
@@ -254,8 +278,6 @@ export class Game {
     this.field = asteroid.field;
     this.radius = WORLD.radius;
     this.volumeStart = asteroid.volume;
-    this.remaining = asteroid.volume;
-    this.removed = 0;
     this.pickups.length = 0;
     this.oreMesh.count = 0;
     this.clearDebris();
@@ -265,6 +287,16 @@ export class Game {
     if (this.menuRock) this.menuRock.visible = false;
     this.spawn = asteroid.spawn;
     this.effects.clear();
+    this.replayHoles();
+  }
+
+  replayHoles() {
+    let removed = 0;
+    for (const hole of this.save.world.holes) {
+      removed += this.field.removeSphere({ x: hole.x, y: hole.y, z: hole.z }, hole.r).removed;
+    }
+    this.removed = removed;
+    this.remaining = Math.max(0, this.volumeStart - removed);
   }
 
   clearChunks() {
@@ -414,7 +446,6 @@ export class Game {
   startRun() {
     this.audio.ensure();
     this.buildWorld();
-    this.runHoles = [];
     this.saveTimer = 0;
     this.save.run = null;
     this.persist();
@@ -422,6 +453,7 @@ export class Game {
     this.cargo = { iron: 0, crystal: 0, rare: 0 };
     this.sold = 0;
     this.playTime = 0;
+    this.runRemoved = 0;
     this.deadlineWarned = false;
     this.respawn();
     this.state = 'playing';
@@ -438,7 +470,7 @@ export class Game {
     this.player.grounded = true;
     this.forward.set(0, 0, 1);
     this.pitch = 0;
-    this.air = startDay(this.day).air;
+    this.air = airTier(this.save.upgrades.air).seconds;
     this.gunTimer = 0;
     this.mineTimer = 0;
   }
@@ -485,7 +517,7 @@ export class Game {
     const earn = sale.money;
     this.save.money += earn;
     this.sold += earn;
-    this.save.best.volume = Math.max(this.save.best.volume, this.removed);
+    this.save.best.volume = Math.max(this.save.best.volume, this.runRemoved);
     const sold = this.cargo;
     this.cargo = { iron: 0, crystal: 0, rare: 0 };
     this.saveRun();
@@ -496,13 +528,13 @@ export class Game {
       earn,
       air: this.air,
       remaining: this.remaining,
-      removed: this.removed,
+      removed: this.runRemoved,
       success: this.remaining <= 0,
     });
   }
 
   nextDay() {
-    const status = campaignStatus({ removed: this.removed, day: this.day });
+    const status = campaignStatus({ removed: this.runRemoved, target: CONTRACT.targetVolume, day: this.day });
     if (status.over) {
       this.finishRun(status.success, status.reason);
       return;
@@ -528,7 +560,7 @@ export class Game {
     this.save.best.money = Math.max(this.save.best.money, this.sold);
     const run = {
       money: this.sold,
-      volume: this.removed,
+      volume: this.runRemoved,
       days,
       duration_seconds: Math.round(this.playTime),
     };
@@ -539,7 +571,7 @@ export class Game {
       success,
       reason,
       days,
-      volume: this.removed,
+      volume: this.runRemoved,
       money: this.sold,
       remaining: this.remaining,
       duration: this.playTime,
@@ -548,25 +580,25 @@ export class Game {
   }
 
   recordHole(center, radius) {
-    this.runHoles.push({
+    const holes = this.save.world.holes;
+    holes.push({
       x: Math.round(center.x * 100) / 100,
       y: Math.round(center.y * 100) / 100,
       z: Math.round(center.z * 100) / 100,
       r: Math.round(radius * 100) / 100,
     });
-    if (this.runHoles.length > MAX_HOLES) this.runHoles.splice(0, this.runHoles.length - MAX_HOLES);
+    if (holes.length > MAX_HOLES) holes.splice(0, holes.length - MAX_HOLES);
   }
 
   saveRun() {
     if (!this.field) return;
     this.save.run = {
       day: this.day,
-      removed: this.removed,
+      removed: this.runRemoved,
       air: this.air,
       playTime: this.playTime,
       sold: this.sold,
       cargo: { ...this.cargo },
-      holes: this.runHoles.map((hole) => ({ ...hole })),
     };
     this.saveTimer = 0;
     this.persist();
@@ -580,21 +612,14 @@ export class Game {
     }
     this.audio.ensure();
     this.buildWorld();
-    let restored = 0;
-    for (const hole of saved.holes) {
-      const result = this.field.removeSphere({ x: hole.x, y: hole.y, z: hole.z }, hole.r);
-      restored += result.removed;
-    }
-    this.runHoles = saved.holes.map((hole) => ({ ...hole }));
-    this.removed = restored;
-    this.remaining = Math.max(0, this.volumeStart - restored);
     this.day = saved.day;
     this.cargo = { ...saved.cargo };
     this.sold = saved.sold;
     this.playTime = saved.playTime;
+    this.runRemoved = saved.removed;
     this.deadlineWarned = false;
     this.respawn();
-    this.air = clamp(saved.air, 1, AIR.daySeconds);
+    this.air = clamp(saved.air, 1, airTier(this.save.upgrades.air).seconds);
     this.state = 'playing';
     this.ui?.enterRun();
     this.ui?.banner(`Tag ${this.day}`, 'Weitergraben.');
@@ -608,25 +633,32 @@ export class Game {
     this.endDay('lander');
   }
 
-  buyTool() {
-    const result = buyToolLevel({ money: this.save.money, level: this.save.upgrades.tool });
+  purchase(kind, buy) {
+    const result = buy({ money: this.save.money, level: this.save.upgrades[kind] });
     if (!result.ok) return result.reason;
     this.save.money = result.money;
-    this.save.upgrades.tool = result.level;
+    this.save.upgrades[kind] = result.level;
     this.persist();
-    this.setToolModel();
     this.audio.cash();
     return 'ok';
   }
 
+  buyTool() {
+    const result = this.purchase('tool', buyToolLevel);
+    if (result === 'ok') this.setToolModel();
+    return result;
+  }
+
   buyGun() {
-    const result = buyGunLevel({ money: this.save.money, level: this.save.upgrades.gun });
-    if (!result.ok) return result.reason;
-    this.save.money = result.money;
-    this.save.upgrades.gun = result.level;
-    this.persist();
-    this.audio.cash();
-    return 'ok';
+    return this.purchase('gun', buyGunLevel);
+  }
+
+  buyAir() {
+    return this.purchase('air', buyAirLevel);
+  }
+
+  buySpeed() {
+    return this.purchase('speed', buySpeedLevel);
   }
 
   // ---------- loop ----------
@@ -636,8 +668,13 @@ export class Game {
     const frame = () => {
       const dt = Math.min(this.clock.getDelta(), 0.05);
       this.time += dt;
-      if (this.state === 'playing') this.updatePlaying(dt);
-      else if (this.state === 'menu') this.updateMenu(dt);
+      if (this.state === 'playing') {
+        this.updatePlaying(dt);
+        this.updateShip(dt, true);
+      } else if (this.state === 'menu') {
+        this.updateMenu(dt);
+        this.updateShip(dt, false);
+      }
       this.effects.update(dt, this.camera);
       this.space.render();
       requestAnimationFrame(frame);
@@ -681,8 +718,6 @@ export class Game {
     if (!this.menuRock) return;
     const angle = this.time * 0.05;
     this.space.camera.position.set(Math.sin(angle) * 96, 34 + Math.sin(this.time * 0.3) * 3, Math.cos(angle) * 96);
-    // On wide screens the menu sheet covers the left half, so aim left of the
-    // rock to keep it in the open right half.
     const wide = window.innerWidth > 980;
     const forward = new THREE.Vector3(0, 0, 0).sub(this.space.camera.position).normalize();
     const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
@@ -714,7 +749,7 @@ export class Game {
     this.ui?.updateHud(this.hudData());
     if (this.state !== 'playing') return;
 
-    const status = campaignStatus({ removed: this.removed, day: this.day });
+    const status = campaignStatus({ removed: this.runRemoved, target: CONTRACT.targetVolume, day: this.day });
     if (status.over && this.state === 'playing') this.finishRun(status.success, status.reason);
 
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 2.4);
@@ -744,7 +779,8 @@ export class Game {
       .addScaledVector(right, moveX);
     if (wish.lengthSq() > 1) wish.normalize();
 
-    const targetSpeed = PLAYER.speed;
+    const thruster = speedTier(this.save.upgrades.speed);
+    const targetSpeed = thruster.speed;
     const blend = 1 - Math.exp(-PLAYER.airControl * dt);
     const wishVel = wish.multiplyScalar(targetSpeed);
     player.vel.x += (wishVel.x - player.vel.x) * blend;
@@ -755,9 +791,9 @@ export class Game {
 
     const jet = this.input.jet || this.touch.jet;
     if (jet) {
-      player.vel.addScaledVector(up, PLAYER.jetSpeed * dt * 4.2);
+      player.vel.addScaledVector(up, thruster.jetSpeed * dt * 4.2);
       const speedUp = player.vel.dot(up);
-      if (speedUp > PLAYER.jetSpeed) player.vel.addScaledVector(up, PLAYER.jetSpeed - speedUp);
+      if (speedUp > thruster.jetSpeed) player.vel.addScaledVector(up, thruster.jetSpeed - speedUp);
     }
 
     this.movePlayer(dt);
@@ -988,8 +1024,6 @@ export class Game {
 
     let hit = this.raycast(this.toolReach());
     if (!hit) {
-      // The crosshair may sit over the hole of the last swing. Try a narrow
-      // cone around it, so the tool bites the wall instead of air.
       const base = this.camera.getWorldDirection(new THREE.Vector3());
       const right = new THREE.Vector3().crossVectors(base, radialUp(this.camera.position, new THREE.Vector3())).normalize();
       for (const [pitch, yaw] of [[-0.16, 0], [0, -0.16], [0, 0.16], [-0.16, -0.16], [-0.16, 0.16], [-0.3, 0]]) {
@@ -1014,6 +1048,7 @@ export class Game {
     }
     this.remaining = Math.max(0, this.remaining - result.removed);
     this.removed += result.removed;
+    this.runRemoved += result.removed;
     this.cargo.iron += result.ore.iron;
     this.cargo.crystal += result.ore.crystal;
     this.cargo.rare += result.ore.rare;
@@ -1197,6 +1232,7 @@ export class Game {
     if (result.removed === 0) return;
     this.remaining = Math.max(0, this.remaining - result.removed);
     this.removed += result.removed;
+    this.runRemoved += result.removed;
     this.cargo.iron += result.ore.iron;
     this.cargo.crystal += result.ore.crystal;
     this.cargo.rare += result.ore.rare;
@@ -1206,6 +1242,113 @@ export class Game {
     this.effects.splinters(point, 1.6);
     this.audio.blast();
     if (result.removed > 60) this.spawnDebris(point, point.clone().normalize(), 1.4);
+    this.ui?.bumpVolume(result.removed);
+  }
+
+  // ---------- ship ----------
+
+  updateShip(dt, firing) {
+    this.shipAngle += dt * SHIP.orbitSpeed;
+    const angle = this.shipAngle;
+    const radius = SHIP.orbitRadius;
+    const tilt = SHIP.orbitTilt;
+    const pos = this.shipTargetVector;
+    pos.set(
+      Math.cos(angle) * radius,
+      Math.sin(angle) * radius * Math.sin(tilt),
+      Math.sin(angle) * radius * Math.cos(tilt),
+    );
+    this.ship.position.copy(pos);
+    const tangent = new THREE.Vector3(
+      -Math.sin(angle),
+      Math.cos(angle) * Math.sin(tilt),
+      Math.cos(angle) * Math.cos(tilt),
+    ).normalize();
+    this.ship.lookAt(pos.x + tangent.x, pos.y + tangent.y, pos.z + tangent.z);
+    this.ship.rotateZ(Math.sin(angle * 2) * 0.2);
+
+    const plumes = this.ship.userData.plumes || [];
+    const flicker = 0.7 + Math.sin(this.time * 40) * 0.12 + Math.sin(this.time * 17 + 1.3) * 0.08;
+    for (const plume of plumes) plume.scale.set(1, flicker, 1);
+
+    if (firing) {
+      this.shipTimer -= dt;
+      if (this.shipTimer <= 0) {
+        this.shipTimer = SHIP.shotInterval;
+        this.shipFire();
+      }
+    }
+    this.updateShipBolts(dt);
+  }
+
+  shipFire() {
+    if (!this.field) return;
+    const target = this.shipTarget();
+    if (!target) return;
+    const muzzle = this.ship.userData.muzzle.getWorldPosition(new THREE.Vector3());
+    const bolt = this.shipBolts.find((item) => !item.active);
+    if (!bolt) return;
+    bolt.active = true;
+    bolt.t = 0;
+    bolt.from.copy(muzzle);
+    bolt.to.copy(target);
+    bolt.duration = clamp(muzzle.distanceTo(target) / SHIP.boltSpeed, 0.1, 1.4);
+    bolt.mesh.position.copy(muzzle);
+    bolt.mesh.lookAt(target);
+    bolt.mesh.visible = true;
+    this.audio.shot();
+  }
+
+  shipTarget() {
+    const origin = this.ship.position.clone();
+    const dir = origin.clone().normalize();
+    const up = Math.abs(dir.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const side = new THREE.Vector3().crossVectors(dir, up).normalize();
+    const other = new THREE.Vector3().crossVectors(dir, side).normalize();
+    const spread = 14;
+    const aim = dir
+      .multiplyScalar(WORLD.radius * 0.96)
+      .addScaledVector(side, (Math.random() - 0.5) * 2 * spread)
+      .addScaledVector(other, (Math.random() - 0.5) * 2 * spread);
+    const to = aim.clone().sub(origin);
+    const distance = to.length();
+    to.normalize();
+    for (let t = 8; t < distance; t += 0.6) {
+      const point = origin.clone().addScaledVector(to, t);
+      if (this.field.isSolid(this.field.worldToCell(point.x), this.field.worldToCell(point.y), this.field.worldToCell(point.z))) {
+        return point;
+      }
+    }
+    return null;
+  }
+
+  updateShipBolts(dt) {
+    for (const bolt of this.shipBolts) {
+      if (!bolt.active) continue;
+      bolt.t += dt;
+      const t = Math.min(1, bolt.t / bolt.duration);
+      bolt.mesh.position.lerpVectors(bolt.from, bolt.to, t);
+      if (t < 1) continue;
+      bolt.active = false;
+      bolt.mesh.visible = false;
+      this.shipStrike(bolt.to);
+    }
+  }
+
+  shipStrike(point) {
+    if (!this.field) return;
+    const result = this.field.removeSphere(point, SHIP.crater);
+    if (result.removed === 0) {
+      this.effects.sparks.spawn(point, point.clone().normalize(), 0.3, new THREE.Color(0xffe0b0), 1);
+      return;
+    }
+    this.remaining = Math.max(0, this.remaining - result.removed);
+    this.removed += result.removed;
+    this.runRemoved += result.removed;
+    this.recordHole(point, SHIP.crater);
+    this.markDirty(point, SHIP.crater + 1);
+    this.effects.crater(point, point.clone().normalize(), 0.6);
+    this.effects.splinters(point, 0.7);
     this.ui?.bumpVolume(result.removed);
   }
 
@@ -1229,13 +1372,15 @@ export class Game {
   hudData() {
     const tool = toolTier(this.save.upgrades.tool);
     const gun = gunTier(this.save.upgrades.gun);
+    const airMax = airTier(this.save.upgrades.air).seconds;
     return {
       remaining: Math.round(this.remaining),
       start: this.volumeStart,
-      removed: this.removed,
+      removed: this.runRemoved,
       target: CONTRACT.targetVolume,
-      percent: clamp((this.removed / CONTRACT.targetVolume) * 100, 0, 100),
+      percent: clamp((this.runRemoved / CONTRACT.targetVolume) * 100, 0, 100),
       air: this.air,
+      airMax,
       day: this.day,
       days: CONTRACT.days,
       money: this.save.money,
@@ -1244,6 +1389,7 @@ export class Game {
       ore: { ...this.cargo },
       nearLander: this.nearLander,
       grounded: this.player.grounded,
+      playTime: this.playTime,
     };
   }
 }
