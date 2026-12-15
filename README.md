@@ -1,72 +1,58 @@
-# Mine the Asteroids
+# Letzter Brocken
 
-3D-Bergbauspiel im Browser. Du steuerst ein Minenschiff durch ein Asteroidenfeld, brichst Gestein ab, sammelst Erz und hältst Schild und Hülle zusammen. Zwischen den Runs baust du vier Systeme im Hangar aus.
+Ein Asteroid, 90 Tage, 500.000 m³. Ego-Bergbau im Browser mit three.js, Voxel-Fels und
+Supabase-Bestenliste.
 
-Läuft ohne Build-Schritt: reines HTML, CSS und JavaScript mit ES-Modulen. three.js kommt per CDN-Importmap, gerendert wird mit WebGL2.
+## Was du tust
 
-## Spielen
+- Mit dem Lander auf dem Asteroiden landen. Oben läuft der Zähler: wie viele m³ noch im Fels sind.
+- In Ego-Perspektive über den Fels laufen und Gestein abbauen. Jeder Schlag entfernt eine Kugel
+  aus dem Voxelfeld. Große Brocken brechen ab und schweben davon; du kannst auf ihnen stehen.
+- Die Luft läuft ab. Ist der Tank leer, endet der Tag im Lander. Dort wird das Erz verkauft.
+- Im Lander kaufst du besseres Werkzeug (Spitzhacke → Bohrhammer → Kernbohrer → Sprengladungen →
+  Schwarmraketen) und Bordkanonen. Kanonen feuern von selbst auf den Fels.
+- Ziel: 500.000 m³ abbauen, bevor 90 Tage vorbei sind. Das Museum im Lander sammelt Fundstücke.
 
-<https://luistico12.github.io/mine-the-asteroids/>
+## Steuerung
 
-**Desktop:** WASD Schub, Maus zielen, Klick oder Leertaste feuern, Shift Boost, Escape Pause, F Vollbild.
+Desktop: WASD laufen, Maus umsehen, Linksklick schlagen, Leertaste springen, Shift Düsen,
+E einsteigen, Esc Pause. Touch: linker Stick laufen, rechter Stick umsehen, Knopf „Schlag“,
+„Düsen“, „Lander“.
 
-**Mobil:** linker Stick Schub, rechter Stick zielen, dazu Feuern, Boost und Pause.
+## Technik
 
-## Regeln
-
-- Große Asteroiden brechen in zwei mittlere, mittlere in zwei kleine, kleine in Erz.
-- Erz fliegt zum Schiff und füllt den Frachtraum. Ist er voll, bleibt der Rest liegen.
-- Der Schild lädt nach drei Sekunden ohne Treffer nach. Danach zählt die Hülle.
-- Der Run endet, wenn die Hülle zerbricht oder du ihn beendest.
-- Vier Upgrades mit je acht Stufen: Laser, Frachtraum, Schild, Triebwerk. Die Preise steigen pro Stufe.
-- Jede Welle spawnt schneller und hält mehr Gestein.
-
-## Lokal starten
-
-```bash
-python3 -m http.server 3000
-```
-
-Dann <http://localhost:3000> öffnen. Ein Server ist nötig, weil ES-Module nicht über `file://` laden.
-
-## Tests
-
-```bash
-npm test
-```
-
-`node --test` prüft die Kernlogik in `js/core/`: Kollision und Schild, Asteroidenbruch und Erz, Upgrade-Kosten und Maximalstufe, Speichern und Laden, Frachtraumgrenze, Wellenaufbau.
-
-## Aufbau
-
-```
-index.html            Menüs, HUD, Overlays
-css/                  Tokens und Layout
-js/config.js          Supabase-URL, Publishable Key, Tuning
-js/core/              reine Logik, ohne DOM und ohne three.js
-js/render/            Szene, prozedurale Modelle, Partikel
-js/game.js            Loop, Steuerung, Kampf, Wellen, Run-Ende
-js/ui.js              Bildschirme, HUD, Einstellungen, Touch
-js/net.js             anonyme Anmeldung, Profil, Bestenliste, Offline-Puffer
-js/audio.js           WebAudio-Synth für Sound und Musik
-```
+- Reines HTML, CSS und JavaScript mit ES-Modulen, three.js per CDN-Importmap, kein Build-Schritt.
+- Voxelfeld mit 1 m Zellen (128³), Chunks von 16³ Zellen. Nur geänderte Chunks werden neu
+  gemesht, nur sichtbare Flächen (Face Culling) landen im Mesh.
+- Alle Zahlen für einen Lauf stehen in `js/config.js`: Volumen, Tage, Luft, Werkzeuge, Kanonen,
+  Erzpreise, Spielerphysik, Qualitätsstufen.
+- Qualitätsstufe (niedrig/mittel/hoch) steuert Schatten, Partikelmenge, Sichtweite und Bloom.
+  Pixel-Ratio ist auf 2 begrenzt.
+- `npm test` startet die Tests mit `node --test` (Voxel-Abbau, Erz, Shop, Tag/Luft, Speichern,
+  Endbedingung, Asteroidengenerator).
 
 ## Supabase
 
-`js/config.js` enthält nur URL und Publishable Key. Ein `service_role`- oder Secret-Key gehört nie ins Frontend.
+Die Tabelle `runs` bleibt aus der ersten Fassung. Die Spalten werden so belegt:
+`ore_mined` = abgebaute m³, `wave` = Tage, `duration_seconds` = Sekunden im Fels, `money` =
+verdientes Geld. Der Publishable Key steht in `js/config.js`; niemals den Service-Role-Key
+einsetzen. Ohne Verbindung bleibt das Spiel spielbar, Runs landen im lokalen Puffer.
 
-Voraussetzungen im Projekt:
+## Dateien
 
-- Tabelle `public.profiles` (`id`, `display_name`, `created_at`) und `public.runs` (`id`, `user_id`, `money`, `wave`, `ore_mined`, `duration_seconds`, `created_at`).
-- RLS aktiv: Lesen für alle, Schreiben nur eigene Zeile.
-- Anonyme Anmeldung in Authentication aktiviert.
-
-Ohne Verbindung läuft das Spiel weiter. Die Bestenliste zeigt dann einen Hinweis, und nicht übertragene Runs bleiben lokal, bis die Verbindung wieder steht.
-
-## Speicherstand
-
-`localStorage` unter `mta.save.v1` mit `schemaVersion: 1`: Geld, Upgrade-Stufen, Name, Einstellungen, Bestwert und der Puffer offener Runs.
-
-## Lizenz
-
-MIT, siehe [LICENSE](LICENSE).
+```
+index.html            Bildschirme, HUD, Touch-Steuerung
+css/                  Tokens und Layout
+js/config.js          alle Zahlen eines Laufs
+js/game.js            Spielschleife, Physik, Abbau, Kanonen, Tage
+js/ui.js              HUD, Lander-Shop, Museum, Bestenliste, Einstellungen
+js/net.js             anonyme Anmeldung, Profil, Bestenliste, Offline-Puffer
+js/audio.js           WebAudio-Synth
+js/core/voxel.js      Voxelfeld, Abbau, Chunk-Meshing
+js/core/asteroid.js   Asteroidengenerator mit Erzadern
+js/core/economy.js    Werkzeuge, Kanonen, Erzverkauf
+js/core/day.js        Luft, Tagesende, Endbedingung
+js/core/save.js       Speicherstand (schemaVersion 2)
+js/render/            Szene, Modelle, Partikel
+tests/                node --test
+```
