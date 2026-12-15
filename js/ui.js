@@ -1,5 +1,5 @@
-import { CONTRACT, GUNS, MUSEUM, ORE, TOOLS } from './config.js';
-import { gunTier, maxGunLevel, maxToolLevel, nextGun, nextTool, toolTier } from './core/economy.js';
+import { AIR_TANKS, CONTRACT, GUNS, MUSEUM, ORE, THRUSTERS, TOOLS } from './config.js';
+import { airTier, gunTier, maxAirLevel, maxGunLevel, maxSpeedLevel, maxToolLevel, nextAir, nextGun, nextSpeed, nextTool, speedTier, toolTier } from './core/economy.js';
 import { airPercent, airWarning, daysLeft } from './core/day.js';
 import { isValidName, sanitizeName } from './core/save.js';
 
@@ -71,8 +71,6 @@ export class UI {
     this.showMenu();
   }
 
-  // ---------- helpers ----------
-
   set(key, value) {
     const list = this.binds.get(key);
     if (!list) return;
@@ -94,8 +92,6 @@ export class UI {
     if (this.save.settings.control === 'maus') return false;
     return window.matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0;
   }
-
-  // ---------- screens ----------
 
   hideScreens() {
     for (const screen of this.screens.values()) screen.hidden = true;
@@ -204,23 +200,39 @@ export class UI {
     this.renderSyncNote();
   }
 
-  // ---------- shop ----------
-
   renderShop() {
     this.set('lander-money', this.money(this.save.money));
     const toolList = document.querySelector('[data-bind="tool-list"]');
     const gunList = document.querySelector('[data-bind="gun-list"]');
+    const airList = document.querySelector('[data-bind="air-list"]');
+    const speedList = document.querySelector('[data-bind="speed-list"]');
     if (toolList) toolList.innerHTML = this.upgradeRows('tool');
     if (gunList) gunList.innerHTML = this.upgradeRows('gun');
+    if (airList) airList.innerHTML = this.upgradeRows('air');
+    if (speedList) speedList.innerHTML = this.upgradeRows('speed');
   }
 
   upgradeRows(kind) {
-    const isTool = kind === 'tool';
-    const list = isTool ? TOOLS : GUNS;
-    const level = isTool ? this.save.upgrades.tool : this.save.upgrades.gun;
-    const max = isTool ? maxToolLevel() : maxGunLevel();
-    const next = isTool ? nextTool(level) : nextGun(level);
+    const configs = {
+      tool: { list: TOOLS, level: this.save.upgrades.tool, max: maxToolLevel, next: nextTool, tier: toolTier },
+      gun: { list: GUNS, level: this.save.upgrades.gun, max: maxGunLevel, next: nextGun, tier: gunTier },
+      air: { list: AIR_TANKS, level: this.save.upgrades.air, max: maxAirLevel, next: nextAir, tier: airTier },
+      speed: { list: THRUSTERS, level: this.save.upgrades.speed, max: maxSpeedLevel, next: nextSpeed, tier: speedTier },
+    };
+    const cfg = configs[kind];
+    const list = cfg.list;
+    const level = cfg.level;
+    const max = cfg.max();
+    const next = cfg.next(level);
     const affordable = next ? this.save.money >= next.price : false;
+
+    const effectFor = (entry) => {
+      if (kind === 'tool') return `${entry.rate} m³/s · Krater ${entry.radius.toFixed(1)} m`;
+      if (kind === 'gun') return entry.shots ? `${entry.shots.toFixed(1)} Schuss/s · Krater ${entry.radius.toFixed(1)} m` : 'Kein Geschütz montiert';
+      if (kind === 'air') return `${entry.seconds} s Luft pro Tag`;
+      if (kind === 'speed') return `${entry.speed.toFixed(1)} m/s · Jet ${entry.jetSpeed.toFixed(1)}`;
+      return '';
+    };
 
     const rows = list.map((entry, index) => {
       const owned = index <= level;
@@ -228,18 +240,13 @@ export class UI {
       const pips = Array.from({ length: list.length }, (_, i) =>
         `<span class="pip${i <= level ? ' pip--on' : ''}"></span>`,
       ).join('');
-      const effect = isTool
-        ? `${entry.rate} m³/s · Krater ${entry.radius.toFixed(1)} m`
-        : entry.shots
-          ? `${entry.shots.toFixed(1)} Schuss/s · Krater ${entry.radius.toFixed(1)} m`
-          : 'Kein Geschütz montiert';
       return `<li class="upgrade${owned ? ' is-owned' : ''}${current ? ' is-current' : ''}">
         <div class="upgrade-info">
           <div class="upgrade-head">
             <h3>${entry.name}</h3>
             <span class="upgrade-level">${current ? 'Im Einsatz' : owned ? 'Gekauft' : `Stufe ${index + 1}`}</span>
           </div>
-          <p class="upgrade-value">${effect}</p>
+          <p class="upgrade-value">${effectFor(entry)}</p>
           <p class="upgrade-blurb">${entry.blurb ?? ''}</p>
           <div class="pips" aria-hidden="true">${pips}</div>
         </div>
@@ -253,7 +260,7 @@ export class UI {
               <h3>${next.name}</h3>
               <span class="upgrade-level">Stufe ${level + 1} / ${max}</span>
             </div>
-            <p class="upgrade-value">${isTool ? `${next.rate} m³/s` : `${next.shots} Schuss/s`}</p>
+            <p class="upgrade-value">${effectFor(next)}</p>
             <p class="upgrade-blurb">${next.blurb ?? ''}</p>
           </div>
           <div class="upgrade-buy">
@@ -279,7 +286,14 @@ export class UI {
   }
 
   buy(kind) {
-    const result = kind === 'tool' ? this.game.buyTool() : this.game.buyGun();
+    const result =
+      kind === 'tool'
+        ? this.game.buyTool()
+        : kind === 'gun'
+          ? this.game.buyGun()
+          : kind === 'air'
+            ? this.game.buyAir()
+            : this.game.buySpeed();
     if (result !== 'ok') {
       this.toast(result === 'max' ? 'Mehr geht nicht.' : 'Guthaben reicht nicht.');
       return;
@@ -288,8 +302,6 @@ export class UI {
     this.renderMuseum();
     this.refreshMenuStats();
   }
-
-  // ---------- hud ----------
 
   updateHud(data) {
     const now = performance.now();
@@ -304,14 +316,15 @@ export class UI {
     this.set('gun', data.gun);
     this.set('ore', `${data.ore.iron} / ${data.ore.crystal} / ${data.ore.rare}`);
     this.set('air-value', String(Math.max(0, Math.round(data.air))));
+    this.set('clock', formatDuration(data.playTime));
 
     const fill = document.querySelector('[data-bind="progress-fill"]');
     if (fill) fill.style.width = `${Math.min(100, data.percent)}%`;
 
     const airFill = document.querySelector('[data-bind="air-fill"]');
-    if (airFill) airFill.style.width = `${airPercent(data.air)}%`;
+    if (airFill) airFill.style.width = `${airPercent(data.air, data.airMax)}%`;
     if (this.el.airTrack) {
-      const level = airWarning(data.air);
+      const level = airWarning(data.air, data.airMax);
       this.el.airTrack.classList.toggle('is-warn', level === 'warn');
       this.el.airTrack.classList.toggle('is-danger', level === 'danger');
     }
@@ -360,8 +373,6 @@ export class UI {
     }, 2400);
   }
 
-  // ---------- actions ----------
-
   bindActions() {
     document.addEventListener('click', (event) => {
       const button = event.target.closest('[data-action], [data-buy]');
@@ -402,10 +413,6 @@ export class UI {
         case 'next-day':
           this.game.nextDay();
           break;
-        case 'end-run':
-        case 'finish-run':
-          this.game.finishRun(false, 'quit');
-          break;
         case 'save-name':
           this.saveName();
           break;
@@ -431,8 +438,6 @@ export class UI {
     this.refreshMenuStats();
     this.renderSyncNote();
   }
-
-  // ---------- settings ----------
 
   bindSettings() {
     document.querySelectorAll('[data-setting]').forEach((input) => {
@@ -539,8 +544,6 @@ export class UI {
     if (saveNote) saveNote.hidden = !run;
   }
 
-  // ---------- leaderboard ----------
-
   async loadLeaderboard(showSpinner = false) {
     const body = document.querySelector('[data-bind="leaderboard-body"]');
     const note = document.querySelector('[data-bind="leaderboard-note"]');
@@ -579,8 +582,6 @@ export class UI {
     this.refreshMenuStats();
     this.renderSyncNote();
   }
-
-  // ---------- chrome and touch ----------
 
   bindChrome() {
     window.addEventListener('resize', () => {
