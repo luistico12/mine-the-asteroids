@@ -376,6 +376,9 @@ export class UI {
         case 'play':
           this.game.startRun();
           break;
+        case 'continue-run':
+          this.game.resumeRun();
+          break;
         case 'menu':
           this.game.quitToMenu();
           break;
@@ -399,6 +402,7 @@ export class UI {
         case 'next-day':
           this.game.nextDay();
           break;
+        case 'end-run':
         case 'finish-run':
           this.game.finishRun(false, 'quit');
           break;
@@ -522,6 +526,17 @@ export class UI {
         ? `Miner ${this.save.name}. Werkzeug: ${toolTier(this.save.upgrades.tool).name}.`
         : 'Noch kein Name gesetzt. In den Einstellungen eintragen.',
     );
+
+    const run = this.save.run;
+    const resumeRow = document.getElementById('resume-row');
+    if (resumeRow) resumeRow.hidden = !run;
+    this.set('play-label', run ? 'Neuen Lauf starten' : 'Landen und graben');
+    if (run) {
+      this.set('resume-meta', `Tag ${run.day} · ${this.money(run.removed)} m³`);
+      this.set('menu-save', `Lauf gespeichert: Tag ${run.day} von ${CONTRACT.days} · ${this.money(run.removed)} m³ abgebaut`);
+    }
+    const saveNote = document.querySelector('[data-bind="menu-save"]');
+    if (saveNote) saveNote.hidden = !run;
   }
 
   // ---------- leaderboard ----------
