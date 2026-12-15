@@ -8,15 +8,15 @@
       name="description"
       content="Ein Asteroid, 90 Tage, 500.000 m³. Geh raus, hack den Fels klein, verkauf das Erz und kauf größere Werkzeuge."
     />
-    <meta name="theme-color" content="#0a0b0d" />
+    <meta name="theme-color" content="#e9e4d6" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230a0b0d'/%3E%3Cpath d='M5 22 L14 8 L18 14 L21 10 L27 22 Z' fill='none' stroke='%23d9a05b' stroke-width='2'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314140f'/%3E%3Cpath d='M4 24 L13 7 L17 14 L21 10 L28 24 Z' fill='%23f0b400'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./css/tokens.css" />
@@ -40,7 +40,7 @@
         <div class="hud-day">
           <span class="label">Tag</span>
           <strong data-bind="day">1</strong>
-          <span class="sub">von 90</span>
+          <span class="sub">/ 90</span>
         </div>
 
         <div class="hud-counter">
@@ -103,54 +103,75 @@
 
     <main id="screens" class="screens">
       <section class="screen screen--menu" data-screen="menu">
-        <div class="menu-grid">
-          <div class="menu-lead">
+        <div class="menu-sheet">
+          <header class="sheet-head">
             <p class="kicker">Ausschreibung 7-B · Objekt 2026 QF</p>
-            <h1 class="title">Letzter<br /><span>Brocken</span></h1>
-            <p class="lede">
-              500.000 m³ Gestein, 90 Tage, ein Anzug und eine Spitzhacke. Die Erde hat den
-              Auftrag billig vergeben. Du bist der Auftrag.
-            </p>
-            <dl class="menu-stats">
-              <div>
-                <dt>Bestleistung</dt>
-                <dd><span data-bind="menu-best">0</span> m³</dd>
-              </div>
-              <div>
-                <dt>Guthaben</dt>
-                <dd><span data-bind="menu-money">0</span></dd>
-              </div>
-              <div>
-                <dt>Miner</dt>
-                <dd data-bind="menu-pilot">Gast</dd>
-              </div>
-            </dl>
-            <p class="menu-note" data-bind="menu-note">Anonymes Konto wird verbunden.</p>
-          </div>
+            <span class="sheet-meta">Blatt 01 / 02</span>
+          </header>
+          <div class="hazard" aria-hidden="true"></div>
 
-          <nav class="menu-actions" aria-label="Hauptmenü">
-            <button class="btn btn--primary btn--wide" data-action="play">Landen und graben</button>
-            <button class="btn btn--row" data-action="leaderboard">
-              <span>Bestenliste</span>
-              <span class="btn-meta" data-bind="menu-rank">Top 50</span>
-            </button>
-            <button class="btn btn--row" data-action="settings"><span>Einstellungen</span></button>
-            <p class="menu-controls">
-              WASD laufen · Maus umsehen · Linksklick schlagen · Leertaste springen · Shift Düsen ·
-              E einsteigen · Esc Pause
-            </p>
-          </nav>
+          <h1 class="title">Letzter <span class="title-mark">Brocken</span></h1>
+          <p class="lede">
+            500.000 m³ Gestein, 90 Tage, ein Anzug und eine Spitzhacke. Die Erde hat den
+            Auftrag billig vergeben. Du bist der Auftrag.
+          </p>
+
+          <dl class="menu-stats">
+            <div>
+              <dt>Bestleistung</dt>
+              <dd><span data-bind="menu-best">0</span> m³</dd>
+            </div>
+            <div>
+              <dt>Guthaben</dt>
+              <dd data-bind="menu-money">0</dd>
+            </div>
+            <div>
+              <dt>Miner</dt>
+              <dd data-bind="menu-pilot">Gast</dd>
+            </div>
+          </dl>
+
+          <p class="menu-note" data-bind="menu-note">Anonymes Konto wird verbunden.</p>
+          <p class="menu-save" data-bind="menu-save" hidden></p>
+
+          <footer class="menu-foot">
+            <span>Fassung 2.0</span>
+            <span>three.js · WebGL2</span>
+          </footer>
         </div>
-        <footer class="menu-foot">
-          <span>Fassung 2.0</span>
-          <span>three.js · WebGL2</span>
-        </footer>
+
+        <nav class="menu-actions" aria-label="Hauptmenü">
+          <p class="dock-label">Schicht anmelden</p>
+          <button class="btn btn--resume" id="resume-row" data-action="continue-run" hidden>
+            <span>Lauf fortsetzen</span>
+            <span class="btn-meta" data-bind="resume-meta">Tag 1</span>
+          </button>
+          <button class="btn btn--primary btn--wide" data-action="play">
+            <span data-bind="play-label">Landen und graben</span>
+            <span class="btn-mark" aria-hidden="true"></span>
+          </button>
+          <button class="btn btn--row" data-action="leaderboard">
+            <span>Bestenliste</span>
+            <span class="btn-meta" data-bind="menu-rank">Top 50</span>
+          </button>
+          <button class="btn btn--row" data-action="settings"><span>Einstellungen</span></button>
+          <p class="menu-controls">
+            WASD laufen · Maus umsehen · Linksklick schlagen · Leertaste springen · Shift Düsen ·
+            E einsteigen · Esc Pause
+          </p>
+        </nav>
+
+        <p class="menu-scene-note" aria-hidden="true">Live-Ansicht · Objekt 2026 QF</p>
       </section>
 
       <section class="screen screen--panel" data-screen="leaderboard" hidden>
         <header class="panel-head">
+          <div class="panel-head-row">
+            <p class="kicker">Aushang · Fassung 2.0</p>
+            <span class="sheet-meta">Stand: laufend</span>
+          </div>
           <h2>Bestenliste</h2>
-          <p>Die 50 größten Löcher. Sortiert nach abgebautem Volumen.</p>
+          <p>Die 50 größten Löcher. Sortiert nach abgebautem Volumen. Läufe unter 50 m³ zählen nicht.</p>
         </header>
         <div class="panel-body">
           <p class="note" data-bind="leaderboard-note" hidden></p>
@@ -180,6 +201,10 @@
 
       <section class="screen screen--panel" data-screen="settings" hidden>
         <header class="panel-head">
+          <div class="panel-head-row">
+            <p class="kicker">Geräteeinstellungen</p>
+            <span class="sheet-meta">Bleibt auf diesem Gerät</span>
+          </div>
           <h2>Einstellungen</h2>
           <p>Ton, Bild und Steuerung. Alles bleibt auf diesem Gerät.</p>
         </header>
@@ -291,7 +316,10 @@
 
       <section class="screen screen--panel" data-screen="results" hidden>
         <header class="panel-head">
-          <p class="kicker" data-bind="result-kicker">Lauf beendet</p>
+          <div class="panel-head-row">
+            <p class="kicker" data-bind="result-kicker">Lauf beendet</p>
+            <span class="sheet-meta">Abschlussbericht</span>
+          </div>
           <h2 data-bind="result-headline">Erfolg</h2>
           <p data-bind="result-reason">Der Fels ist klein.</p>
         </header>
@@ -317,8 +345,9 @@
 
     <div class="overlay" data-screen="pause" hidden>
       <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="hazard" aria-hidden="true"></div>
         <h2 id="pause-title">Pause</h2>
-        <p class="overlay-copy">Die Luft läuft nicht, solange du hier stehst.</p>
+        <p class="overlay-copy">Die Luft läuft nicht, solange du hier stehst. Dein Lauf ist gespeichert.</p>
         <dl class="overlay-stats">
           <div><dt>Tag</dt><dd data-bind="pause-day">1</dd></div>
           <div><dt>Luft</dt><dd data-bind="pause-air">40</dd></div>
@@ -334,6 +363,7 @@
 
     <div class="overlay" data-screen="boot" hidden>
       <div class="overlay-panel" role="alertdialog" aria-labelledby="boot-title">
+        <div class="hazard" aria-hidden="true"></div>
         <h2 id="boot-title">Start nicht möglich</h2>
         <p class="overlay-copy" data-bind="boot-message">
           Dieser Browser unterstützt WebGL2 nicht. Versuche es mit einem aktuellen Chrome, Firefox oder Safari.
