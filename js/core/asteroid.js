@@ -49,9 +49,10 @@ export function generateAsteroid({ grid = 112, radius = 47, seed = 1 } = {}) {
         const ny = py / (distance || 1);
         const nz = pz / (distance || 1);
         const lumps =
-          noise(px * 0.035, py * 0.035, pz * 0.035) * 0.09 +
+          noise(px * 0.035, py * 0.035, pz * 0.035) * 0.075 +
           noise(px * 0.09, py * 0.09, pz * 0.09) * 0.04 +
-          noise(px * 0.2, py * 0.2, pz * 0.2) * 0.012;
+          noise(px * 0.2, py * 0.2, pz * 0.2) * 0.016 +
+          noise(px * 0.42 + 3.1, py * 0.42, pz * 0.42) * 0.008;
         const crater = Math.max(0, noise(nx * 2.4 + 9, ny * 2.4, nz * 2.4)) * 2.4;
         const surface = radius * (1 + lumps) - crater;
         if (distance <= surface) field.set(x, y, z, ROCK);
@@ -59,18 +60,71 @@ export function generateAsteroid({ grid = 112, radius = 47, seed = 1 } = {}) {
     }
   }
 
-  // Flat landing plateau at the north pole, cut to the local surface height.
-  const padRadius = 7;
+  // Landing pad at the north pole: a small flat core, a rough apron of
+  // boulders and shallow pits around it, and a cleared lane to the spawn.
+  const padRadius = 6.5;
+  const flatCore = 3.7;
   const poleTop = field.topAt(0, 0);
   const padTop = field.worldToCell((poleTop ?? radius) - 0.5);
+  const rngPad = mulberry32(seed ^ 0x77a1c3);
+  const raise = (center, r, type = ROCK) => {
+    const ox = field.worldToCell(center.x);
+    const oy = field.worldToCell(center.y);
+    const oz = field.worldToCell(center.z);
+    const reach = Math.ceil(r);
+    const limit = r * r;
+    for (let z = oz - reach; z <= oz + reach; z += 1) {
+      const dz = field.cellCenter(z) - center.z;
+      for (let y = oy - reach; y <= oy + reach; y += 1) {
+        const dy = field.cellCenter(y) - center.y;
+        for (let x = ox - reach; x <= ox + reach; x += 1) {
+          const dx = field.cellCenter(x) - center.x;
+          if (dx * dx + dy * dy + dz * dz > limit) continue;
+          if (type === ROCK && field.isSolid(x, y, z)) continue;
+          field.set(x, y, z, type);
+        }
+      }
+    }
+  };
+  const inLane = (dx, dz) => Math.abs(dx) < 1.3 && dz > 0 && dz < 8.5;
+  const inCore = (dx, dz) => dx * dx + dz * dz <= flatCore * flatCore || inLane(dx, dz);
+
   for (let z = half - padRadius; z <= half + padRadius; z += 1) {
     for (let x = half - padRadius; x <= half + padRadius; x += 1) {
       const dx = x - half + 0.5;
       const dz = z - half + 0.5;
       if (dx * dx + dz * dz > padRadius * padRadius) continue;
-      for (let y = padTop; y < half + radius + 12; y += 1) field.set(x, y, z, 0);
+      const core = inCore(dx, dz);
+      const cutFrom = core ? padTop : padTop + 1;
+      for (let y = cutFrom; y < half + radius + 12; y += 1) field.set(x, y, z, 0);
       if (!field.isSolid(x, padTop - 1, z)) field.set(x, padTop - 1, z, ROCK);
     }
+  }
+
+  // Boulders that break the apron silhouette.
+  for (let i = 0; i < 34; i += 1) {
+    const angle = rngPad() * Math.PI * 2;
+    const distance = padRadius - 1.2 + rngPad() * 4.6;
+    const bx = Math.cos(angle) * distance;
+    const bz = Math.sin(angle) * distance;
+    if (inCore(bx, bz)) continue;
+    const ground = field.topAt(bx, bz);
+    if (ground === null) continue;
+    const r = 0.65 + rngPad() * 0.95;
+    raise({ x: bx, y: ground + r * 0.15, z: bz }, r);
+  }
+
+  // Shallow pits between the boulders.
+  for (let i = 0; i < 12; i += 1) {
+    const angle = rngPad() * Math.PI * 2;
+    const distance = padRadius + 0.4 + rngPad() * 5.5;
+    const px = Math.cos(angle) * distance;
+    const pz = Math.sin(angle) * distance;
+    if (inCore(px, pz)) continue;
+    const ground = field.topAt(px, pz);
+    if (ground === null) continue;
+    const r = 0.9 + rngPad() * 1.5;
+    raise({ x: px, y: ground - r * 0.35, z: pz }, r, 0);
   }
 
   const solid = field.countSolid();
@@ -139,7 +193,7 @@ export function generateAsteroid({ grid = 112, radius = 47, seed = 1 } = {}) {
   const counts = field.countOre();
   const padSurface = field.topAt(0, 0);
   const landing = { x: 0, y: padSurface ?? padTop - half + 1, z: 0 };
-  const spawn = { x: 0, y: landing.y + 0.2, z: 6.5 };
+  const spawn = { x: 0, y: landing.y + 0.2, z: 5.4 };
 
   return {
     field,

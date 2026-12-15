@@ -148,7 +148,7 @@ const FACES = [
   { key: 'nz', n: [0, 0, -1], d: [0, 0, -1], q: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
 ];
 
-const BASE_COLOR = { [ROCK]: [0.31, 0.3, 0.29], [IRON]: [0.46, 0.43, 0.39], [CRYSTAL]: [0.4, 0.53, 0.57], [RARE]: [0.62, 0.44, 0.22] };
+const BASE_COLOR = { [ROCK]: [0.148, 0.14, 0.128], [IRON]: [0.29, 0.245, 0.185], [CRYSTAL]: [0.17, 0.33, 0.39], [RARE]: [0.5, 0.28, 0.085] };
 
 function hash(x, y, z) {
   let h = x * 374761393 + y * 668265263 + z * 2147483647;
@@ -199,7 +199,10 @@ export function buildChunkMesh(field, cx, cy, cz) {
       for (let x = startX; x < startX + size; x += 1) {
         const type = field.get(x, y, z);
         if (type === EMPTY) continue;
-        const shade = 0.74 + hash(x, y, z) * 0.48;
+        const fine = hash(x, y, z);
+        const strata = hash(x >> 1, Math.floor(y / 3), z >> 1);
+        const grain = hash(x >> 2, y >> 2, z >> 2);
+        const shade = 0.58 + fine * 0.44 + (strata - 0.5) * 0.3 + (grain - 0.5) * 0.22;
         const base = BASE_COLOR[type];
         const hx = field.cellCenter(x);
         const hy = field.cellCenter(y);

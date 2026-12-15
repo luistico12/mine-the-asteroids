@@ -172,10 +172,13 @@ export class Net {
       const { data, error } = await this.client
         .from('runs')
         .select('id, user_id, money, wave, ore_mined, duration_seconds, created_at')
+        .gte('ore_mined', TUNING.minRankedVolume)
         .order('ore_mined', { ascending: false })
         .limit(TUNING.maxLeaders);
       if (error) throw error;
-      const runs = Array.isArray(data) ? data : [];
+      const runs = (Array.isArray(data) ? data : []).filter(
+        (run) => (Number(run.ore_mined) || 0) >= TUNING.minRankedVolume,
+      );
       const ids = [...new Set(runs.map((run) => run.user_id).filter(Boolean))];
       let names = new Map();
       if (ids.length) {
