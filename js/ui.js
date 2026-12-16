@@ -17,6 +17,7 @@ import { airPercent, daysLeft } from './core/day.js';
 import { isValidName, sanitizeName } from './core/save.js';
 
 const moneyFormat = new Intl.NumberFormat('de-DE');
+const decimalFormat = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function formatDuration(seconds) {
   const total = Math.max(0, Math.round(seconds));
@@ -76,6 +77,7 @@ export class UI {
       progressFill: document.querySelector('[data-bind="progress-fill"]'),
       airFill: document.querySelector('[data-bind="air-fill"]'),
       enterButton: document.querySelector('[data-touch="enter"]'),
+      refreshButton: document.querySelector('[data-action="leaderboard-refresh"]'),
     };
 
     this.bannerTimer = null;
@@ -88,6 +90,7 @@ export class UI {
     this.padDirs = new Set();
     this.swallowNextClick = false;
     this.swallowClickTimer = null;
+    this.leaderboardToken = 0;
 
     this.bindActions();
     this.bindSettings();
@@ -215,9 +218,11 @@ export class UI {
     this.set('lander-earn', this.money(data.earn));
     this.set('lander-money', this.money(this.save.money));
 
+    const goalMet = data.success || data.removed >= CONTRACT.targetVolume;
     const left = daysLeft(data.day);
-    this.set('next-label', data.success ? 'Lauf abschließen' : left <= 1 ? 'Lauf abschließen' : 'Nächster Tag');
-    this.set('next-meta', data.success ? 'Auftrag erfüllt' : `Tag ${data.day + 1} · ${Math.max(0, left - 1)} übrig`);
+    if (goalMet) this.set('lander-reason', 'Der Fels ist unter der Zielmenge. Der Auftrag ist erfüllt.');
+    this.set('next-label', goalMet || left <= 1 ? 'Lauf abschließen' : 'Nächster Tag');
+    this.set('next-meta', goalMet ? 'Auftrag erfüllt' : left <= 1 ? 'Letzter Tag' : `Tag ${data.day + 1} · ${left - 1} übrig`);
 
     this.renderShop();
     this.renderSyncNote();
@@ -229,7 +234,10 @@ export class UI {
     document.body.classList.remove('in-run');
     this.clearTouchUi();
     const screen = this.screens.get('results');
-    if (screen) screen.hidden = false;
+    if (screen) {
+      screen.hidden = false;
+      screen.classList.toggle('is-fail', !result.success);
+    }
     this.currentScreen = 'results';
 
     this.set('result-kicker', result.success ? 'Auftrag erfüllt' : 'Frist gerissen');
@@ -528,7 +536,7 @@ export class UI {
         if (key === 'sensitivity') {
           this.save.settings.sensitivity = Number(element.value);
           const output = document.querySelector('[data-bind="sensitivity-value"]');
-          if (output) output.textContent = Number(element.value).toFixed(1);
+          if (output) output.textContent = Number(element.value).toFixed(1).replace('.', ',');
           this.persist();
           return;
         }
@@ -562,7 +570,7 @@ export class UI {
       else element.value = value;
     }
     const sensitivityOutput = document.querySelector('[data-bind="sensitivity-value"]');
-    if (sensitivityOutput) sensitivityOutput.textContent = Number(this.save.settings.sensitivity || 1).toFixed(1);
+    if (sensitivityOutput) sensitivityOutput.textContent = Number(this.save.settings.sensitivity || 1).toFixed(1).replace('.', ',');
   }
 
   async saveName() {
@@ -614,11 +622,13 @@ export class UI {
     }
     const note = document.querySelector('[data-bind="menu-note"]');
     if (note) {
-      if (this.net?.status === 'online') {
+      const status = this.net?.status;
+      note.dataset.state = status === 'online' ? 'online' : status === 'offline' ? 'offline' : 'connecting';
+      if (status === 'online') {
         note.textContent = this.save.name
           ? `Angemeldet als ${this.save.name}. Läufe gehen an die Bestenliste.`
           : 'Verbunden. Anzeigename kann in den Einstellungen gesetzt werden.';
-      } else if (this.net?.status === 'offline') {
+      } else if (status === 'offline') {
         note.textContent = 'Offline. Das Spiel läuft lokal, Läufe bleiben auf diesem Gerät.';
       } else {
         note.textContent = 'Anonymes Konto wird verbunden.';
@@ -631,18 +641,40 @@ export class UI {
   renderSyncNote() {
     const note = document.querySelector('[data-bind="sync-note"]');
     if (!note) return;
-    if (this.net?.status === 'online') note.textContent = 'Bestenliste verbunden.';
-    else if (this.net?.status === 'connecting') note.textContent = 'Verbindung wird hergestellt.';
-    else note.textContent = 'Offline. Läufe bleiben lokal.';
+    const status = this.net?.status;
+    if (status === 'online') {
+      note.textContent = 'Bestenliste verbunden.';
+      note.dataset.state = 'online';
+    } else if (status === 'connecting' || status === 'idle') {
+      note.textContent = 'Verbindung wird hergestellt.';
+      note.dataset.state = 'connecting';
+    } else {
+      note.textContent = 'Offline. Läufe bleiben lokal.';
+      note.dataset.state = 'offline';
+    }
   }
 
   async loadLeaderboard() {
     const body = document.querySelector('[data-bind="leaderboard-body"]');
     const note = document.querySelector('[data-bind="leaderboard-note"]');
     if (!body) return;
-    if (note) note.hidden = true;
+    const token = ++this.leaderboardToken;
+    const refresh = this.el.refreshButton;
+    if (refresh) {
+      refresh.disabled = true;
+      refresh.textContent = 'Lädt ...';
+    }
+    if (note) {
+      note.hidden = true;
+      note.dataset.state = 'warn';
+    }
     body.innerHTML = '<tr><td colspan="6" class="board-empty">Bestenliste wird geladen.</td></tr>';
     const result = await this.net.leaderboard();
+    if (token !== this.leaderboardToken) return;
+    if (refresh) {
+      refresh.disabled = false;
+      refresh.textContent = 'Neu laden';
+    }
     const entries = result?.entries || [];
     this.onNetChange();
 
@@ -659,16 +691,18 @@ export class UI {
         .join('');
       if (!result.ok && note) {
         note.hidden = false;
+        note.dataset.state = 'warn';
         note.textContent = 'Offline. Zeige die zuletzt geladene Bestenliste.';
       }
       return;
     }
     if (result?.ok) {
-      body.innerHTML = '<tr><td colspan="6" class="board-empty">Noch keine Läufe. Sei der Erste.</td></tr>';
+      body.innerHTML = '<tr><td colspan="6" class="board-empty">Noch keine Läufe. Der erste Eintrag wartet.</td></tr>';
       return;
     }
     if (note) {
       note.hidden = false;
+      note.dataset.state = 'error';
       note.textContent = 'Bestenliste gerade nicht erreichbar. Läufe bleiben lokal gespeichert.';
     }
     body.innerHTML = '<tr><td colspan="6" class="board-empty">Keine Verbindung zur Bestenliste.</td></tr>';
@@ -696,30 +730,29 @@ export class UI {
       const list = document.querySelector(selector);
       if (!list) return;
       list.innerHTML = items
-        .map((item) => `<li class="upgrade is-current">
-            <div class="upgrade-info">
+        .map((item) => `<li class="upgrade">
+            <div class="upgrade-owned">
+              <span class="upgrade-kicker">Aktuell</span>
               <div class="upgrade-head">
                 <h3>${escapeHtml(item.name)}</h3>
                 <span class="upgrade-level">${escapeHtml(item.levelLabel)}</span>
               </div>
               <p class="upgrade-value">${escapeHtml(item.value)}</p>
               <p class="upgrade-blurb">${escapeHtml(item.blurb)}</p>
-              <div class="pips">${item.pips.map((on) => `<span class="pip ${on ? 'pip--on' : ''}"></span>`).join('')}</div>
+              <div class="pips" aria-hidden="true">${item.pips.map((on) => `<span class="pip ${on ? 'pip--on' : ''}"></span>`).join('')}</div>
             </div>
-            ${item.next ? `<div class="buy-row">
-              <div class="upgrade-info">
-                <div class="upgrade-head">
-                  <h3>${escapeHtml(item.next.name)}</h3>
-                  <span class="upgrade-level">Nächste Stufe</span>
-                </div>
+            ${item.next ? `<div class="buy-row ${item.canBuy ? 'is-affordable' : ''}">
+              <div class="buy-info">
+                <span class="buy-kicker">Nächste Stufe</span>
+                <h3>${escapeHtml(item.next.name)}</h3>
                 <p class="upgrade-value">${escapeHtml(item.next.value)}</p>
                 <p class="upgrade-blurb">${escapeHtml(item.next.blurb)}</p>
               </div>
-              <div class="upgrade-buy">
-                <span class="price">${this.money(item.next.price)}</span>
-                <button type="button" class="btn" data-action="buy-${item.key}" data-buy="${item.key}" ${item.canBuy ? '' : 'disabled'}>Kaufen</button>
+              <div class="buy-action">
+                <span class="price"><small>Preis</small>${this.money(item.next.price)}</span>
+                <button type="button" class="btn btn--buy" data-buy="${item.key}" ${item.canBuy ? '' : 'disabled'}>Kaufen</button>
               </div>
-            </div>` : ''}
+            </div>` : '<p class="upgrade-max">Maximalstufe erreicht</p>'}
           </li>`)
         .join('');
     };
@@ -730,7 +763,8 @@ export class UI {
       air: this.save.upgrades.air,
       speed: this.save.upgrades.speed,
     };
-    const toolValue = (tier) => `${tier.radius.toFixed(1)} m Radius · ${tier.rate} m³/s`;
+    const meter = (value) => decimalFormat.format(Number(value) || 0);
+    const toolValue = (tier) => `${meter(tier.radius)} m Radius · ${tier.rate} m³/s`;
 
     renderList('[data-bind="tool-list"]', [
       makeItem({
@@ -750,8 +784,8 @@ export class UI {
         next: nextGun(level.gun),
         level: level.gun,
         maxLevel: maxGunLevel(),
-        value: (tier) => (tier.shots ? `${tier.radius.toFixed(1)} m Radius · ${tier.rate} m³/s automatisch` : tier.name),
-        nextValue: (tier) => `${tier.radius.toFixed(1)} m Radius · ${tier.rate} m³/s automatisch`,
+        value: (tier) => (tier.shots ? `${meter(tier.radius)} m Radius · ${tier.rate} m³/s automatisch` : 'Feuert nicht automatisch.'),
+        nextValue: (tier) => `${meter(tier.radius)} m Radius · ${tier.rate} m³/s automatisch`,
       }),
     ]);
     renderList('[data-bind="air-list"]', [
@@ -786,7 +820,7 @@ export class UI {
         .map((name) => {
           const has = found.includes(name);
           return `<li class="exhibit ${has ? '' : 'exhibit--empty'}">
-            <span class="exhibit-mark" style="opacity:${has ? 1 : 0.25}"></span>
+            <span class="exhibit-mark" aria-hidden="true"></span>
             <span>${escapeHtml(has ? name : '???')}</span>
           </li>`;
         })
@@ -804,8 +838,11 @@ export class UI {
     const percent = airPercent(data.air, data.airMax);
     if (this.el.airFill) this.el.airFill.style.width = `${percent}%`;
     this.set('tool', data.tool);
-    this.set('gun', data.gun);
-    this.set('ore', `${data.ore.iron} / ${data.ore.crystal} / ${data.ore.rare}`);
+    this.set('gun', data.gun === 'Keine Bordkanone' ? 'Keine' : data.gun);
+    this.set('ore-iron', String(data.ore.iron));
+    this.set('ore-crystal', String(data.ore.crystal));
+    this.set('ore-rare', String(data.ore.rare));
+    this.set('depth', decimalFormat.format(data.depth || 0));
     this.set('clock', formatDuration(data.playTime));
     const airMeter = this.el.airTrack;
     if (airMeter) {

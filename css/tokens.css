@@ -1,41 +1,66 @@
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('../assets/fonts/barlow-condensed-500.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('../assets/fonts/barlow-condensed-600.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('../assets/fonts/barlow-condensed-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'IBM Plex Sans';
+  src: url('../assets/fonts/ibm-plex-sans-latin.woff2') format('woff2');
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
 
-  --paper: #e9e4d6;
-  --paper-hi: #f4f0e4;
-  --paper-dim: #d3ccba;
-  --ink: #14140f;
-  --ink-2: #2b2a22;
-  --ink-soft: #5e5a4e;
-  --signal: #f0b400;
-  --signal-hi: #ffc61a;
-  --rust: #c4461d;
-  --steel: #3f5561;
-  --void: #08090b;
+  --basalt: #0a0b0d;
+  --surface: #131519;
+  --surface-2: #191c21;
+  --line: #2a2e35;
+  --line-hi: #3d444e;
+  --text: #e6e4de;
+  --muted: #8c9099;
+  --amber: #d9a05b;
+  --amber-hi: #e7b577;
+  --rust: #c2543f;
+  --rust-text: #de7a63;
 
-  --glass: rgba(12, 13, 11, 0.58);
-  --glass-strong: rgba(12, 13, 11, 0.78);
-  --glass-line: rgba(233, 228, 214, 0.24);
-
-  --r: 0px;
   --s1: 4px;
   --s2: 8px;
-  --s3: 12px;
-  --s4: 16px;
-  --s5: 24px;
-  --s6: 32px;
-  --s7: 48px;
-  --s8: 64px;
+  --s3: 16px;
+  --s4: 24px;
+  --s5: 32px;
+  --s6: 48px;
+  --s7: 64px;
 
-  --font-display: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif;
+  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --font-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-  --shadow-hard: 8px 8px 0 var(--ink);
-  --shadow-signal: 8px 8px 0 var(--signal);
-  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease: cubic-bezier(0.2, 0.65, 0.25, 1);
   --t-fast: 120ms;
   --t-mid: 160ms;
 
-  --hazard: repeating-linear-gradient(135deg, var(--ink) 0 10px, var(--signal) 10px 20px);
+  --screen-pad-x: clamp(16px, 4vw, 56px);
+  --hud-pad: clamp(12px, 1.6vw, 20px);
+  --hud-panel: rgba(10, 11, 13, 0.88);
 }

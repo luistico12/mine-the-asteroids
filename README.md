@@ -29,6 +29,20 @@ Die Tasten rechts unten heißen Schlag, Sprung, Düsen, Lander und Pause und rea
 einen kurzen Tipp. „Schlag“ sucht beim Tippen auch den Boden in Reichweite ab, damit man nicht
 genau zielen muss. „Lander“ leuchtet gelb, sobald du nah genug bist.
 
+## Oberfläche
+
+- Ruhiges Leitstand-Design auf Basalt (#0A0B0D): Flächen #131519, Linien #2A2E35, Text #E6E4DE,
+  gedämpft #8C9099, Akzent Amber (#D9A05B) nur für Aktion und Fokus, Rostrot (#C2543F) nur für
+  Gefahr. Alle Kanten sind 2 px, alle Abstände folgen dem 8-px-Raster, nichts ist gerundet.
+- Barlow Condensed für Überschriften, Zahlen und Aktionen, IBM Plex Sans für Text und Labels.
+  Beide Schriften liegen lokal unter `assets/fonts/` (woff2, latin) und brauchen kein Netz.
+- Das HUD zeigt Tag, Restvolumen mit Fortschritt, Guthaben, Luft, Fracht nach Erzart, Werkzeug,
+  Bordkanone, Tiefe unter der ursprünglichen Oberfläche und die Zeit. Die Tiefe wird aus einer
+  Kopie des Voxelfelds vor dem ersten Krater berechnet.
+- Touch-Steuerung: Steuerkreuz und Aktionsfeld mit mindestens 44 px hohen Zielen, ein schwebender
+  Stick als Quadrat mit Fadenkreuz, klare Druckzustände. Hoch- und Querformat sind getrennt
+  gestaltet.
+
 ## Technik
 
 - Reines HTML, CSS und JavaScript mit ES-Modulen, kein Build-Schritt. three.js r169 liegt lokal

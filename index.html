@@ -8,19 +8,13 @@
       name="description"
       content="Ein Asteroid, 90 Tage, 500.000 m³. Geh raus, hack den Fels klein, verkauf das Erz und kauf größere Werkzeuge."
     />
-    <meta name="theme-color" content="#e9e4d6" />
+    <meta name="theme-color" content="#0A0B0D" />
     <link
       rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2314140f'/%3E%3Cpath d='M4 24 L13 7 L17 14 L21 10 L28 24 Z' fill='%23f0b400'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230A0B0D'/%3E%3Cpath d='M4 24 L13 7 L17 14 L21 10 L28 24 Z' fill='%23D9A05B'/%3E%3C/svg%3E"
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="./css/tokens.css?v=2.1.0" />
-    <link rel="stylesheet" href="./css/app.css?v=2.1.0" />
+    <link rel="stylesheet" href="./css/tokens.css?v=2.2.0" />
+    <link rel="stylesheet" href="./css/app.css?v=2.2.0" />
     <script type="importmap">
       {
         "imports": {
@@ -38,52 +32,55 @@
     <div id="hud" class="hud" hidden>
       <div class="hud-top">
         <div class="hud-day">
-          <span class="label">Tag</span>
+          <span class="hud-label">Tag</span>
           <strong data-bind="day">1</strong>
-          <span class="sub">/ 90</span>
+          <span class="hud-day-total">/ 90</span>
         </div>
 
         <div class="hud-counter">
-          <span class="label">Noch im Fels</span>
+          <div class="hud-counter-head">
+            <span class="hud-label">Noch im Fels</span>
+            <span class="hud-percent"><span data-bind="percent">0</span> %</span>
+          </div>
           <div class="counter-row">
             <strong data-bind="volume">0</strong>
             <span class="unit">m³</span>
           </div>
           <div class="track track--big"><i data-bind="progress-fill"></i></div>
-          <span class="sub"><span data-bind="percent">0</span> % des Auftrags</span>
         </div>
 
         <div class="hud-cash">
-          <span class="label">Guthaben</span>
+          <span class="hud-label">Guthaben</span>
           <strong data-bind="money">0</strong>
-          <span class="sub">Credits</span>
+          <span class="hud-sub">Credits</span>
         </div>
       </div>
 
-      <div class="hud-air" data-bind="air-meter">
-        <div class="air-head">
-          <span class="label">Luft</span>
-          <span class="air-value"><strong data-bind="air-value">40</strong> s</span>
+      <div class="hud-lower">
+        <div class="hud-air" data-bind="air-meter">
+          <div class="air-head">
+            <span class="hud-label">Luft</span>
+            <strong data-bind="air-value">40</strong>
+            <span class="air-unit">s</span>
+          </div>
+          <div class="track track--air"><i data-bind="air-fill"></i></div>
         </div>
-        <div class="track track--air"><i data-bind="air-fill"></i></div>
-      </div>
 
-      <div class="hud-gear">
-        <div class="readout">
-          <span>Werkzeug</span>
-          <strong data-bind="tool">Spitzhacke</strong>
-        </div>
-        <div class="readout">
-          <span>Bordkanone</span>
-          <strong data-bind="gun">keine</strong>
-        </div>
-        <div class="readout">
-          <span>Erz</span>
-          <strong data-bind="ore">0 / 0 / 0</strong>
-        </div>
-        <div class="readout">
-          <span>Zeit</span>
-          <strong data-bind="clock">0:00</strong>
+        <div class="hud-gear">
+          <div class="hud-freight">
+            <span class="hud-label">Fracht</span>
+            <div class="freight-items">
+              <span class="freight-item"><b data-bind="ore-iron">0</b><i>Eisen</i></span>
+              <span class="freight-item"><b data-bind="ore-crystal">0</b><i>Kristall</i></span>
+              <span class="freight-item"><b data-bind="ore-rare">0</b><i>Selten</i></span>
+            </div>
+          </div>
+          <dl class="hud-facts">
+            <div><dt>Werkzeug</dt><dd data-bind="tool">Spitzhacke</dd></div>
+            <div><dt>Kanone</dt><dd data-bind="gun">keine</dd></div>
+            <div><dt>Tiefe</dt><dd><span data-bind="depth">0,0</span> m</dd></div>
+            <div><dt>Zeit</dt><dd data-bind="clock">0:00</dd></div>
+          </dl>
         </div>
       </div>
 
@@ -92,9 +89,9 @@
       <p class="prompt" data-bind="prompt" hidden>E — in den Lander</p>
       <p class="radio" data-bind="radio" hidden></p>
 
-      <button class="icon-button hud-pause" data-action="pause" aria-label="Pause">
+      <button type="button" class="icon-button hud-pause" data-action="pause" aria-label="Pause">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M9 5v14M15 5v14" />
+          <path d="M8 5v14M16 5v14" />
         </svg>
       </button>
     </div>
@@ -108,258 +105,341 @@
     <main id="screens" class="screens">
       <section class="screen screen--menu" data-screen="menu">
         <div class="menu-sheet">
-          <header class="sheet-head">
-            <p class="kicker">Ausschreibung 7-B · Objekt 2026 QF</p>
-            <span class="sheet-meta">Blatt 01 / 02</span>
+          <header class="menu-head">
+            <p class="menu-stamp">
+              <span class="stamp-mark" aria-hidden="true"></span>
+              Ausschreibung 7-B · Objekt 2026 QF
+            </p>
+            <span class="menu-sheet-no">Blatt 01 / 02</span>
           </header>
-          <div class="hazard" aria-hidden="true"></div>
 
-          <h1 class="title">Letzter <span class="title-mark">Brocken</span></h1>
-          <p class="lede">
-            500.000 m³ Gestein, 90 Tage, ein Anzug und eine Spitzhacke. Die Erde hat den
-            Auftrag billig vergeben. Du bist der Auftrag.
-          </p>
+          <div class="menu-body">
+            <h1 class="title"><span>Letzter</span><span class="title-mark">Brocken</span></h1>
+            <p class="lede">
+              500.000 m³ Gestein, 90 Tage, ein Anzug und eine Spitzhacke. Die Erde hat den
+              Auftrag billig vergeben. Du bist der Auftrag.
+            </p>
 
-          <dl class="menu-stats">
-            <div>
-              <dt>Bestleistung</dt>
-              <dd><span data-bind="menu-best">0</span> m³</dd>
-            </div>
-            <div>
-              <dt>Guthaben</dt>
-              <dd data-bind="menu-money">0</dd>
-            </div>
-            <div>
-              <dt>Miner</dt>
-              <dd data-bind="menu-pilot">Gast</dd>
-            </div>
-          </dl>
+            <dl class="menu-stats">
+              <div>
+                <dt>Bestleistung</dt>
+                <dd><span data-bind="menu-best">0</span> <span class="stat-unit">m³</span></dd>
+              </div>
+              <div>
+                <dt>Guthaben</dt>
+                <dd data-bind="menu-money">0</dd>
+              </div>
+              <div>
+                <dt>Miner</dt>
+                <dd data-bind="menu-pilot">Gast</dd>
+              </div>
+            </dl>
 
-          <p class="menu-note" data-bind="menu-note">Anonymes Konto wird verbunden.</p>
-          <p class="menu-save" data-bind="menu-save" hidden></p>
+            <div class="menu-status">
+              <p class="menu-note" data-bind="menu-note" data-state="connecting">Anonymes Konto wird verbunden.</p>
+              <p class="menu-save" data-bind="menu-save" hidden></p>
+            </div>
+          </div>
 
           <footer class="menu-foot">
-            <span>Fassung 2.1</span>
+            <span>Fassung 2.2</span>
             <span>three.js · WebGL2</span>
           </footer>
         </div>
 
-        <nav class="menu-actions" aria-label="Hauptmenü">
-          <p class="dock-label">Schicht anmelden</p>
-          <button class="btn btn--resume" id="resume-row" data-action="continue-run" hidden>
-            <span>Lauf fortsetzen</span>
-            <span class="btn-meta" data-bind="resume-meta">Tag 1</span>
-          </button>
-          <button class="btn btn--primary btn--wide" data-action="play">
-            <span data-bind="play-label">Landen und graben</span>
-            <span class="btn-mark" aria-hidden="true"></span>
-          </button>
-          <button class="btn btn--row" data-action="leaderboard">
-            <span>Bestenliste</span>
-            <span class="btn-meta" data-bind="menu-rank">Top 50</span>
-          </button>
-          <button class="btn btn--row" data-action="settings"><span>Einstellungen</span></button>
-          <p class="menu-controls">
-            WASD laufen · Maus umsehen · Linksklick schlagen · Leertaste springen · Shift Düsen ·
-            E einsteigen · Esc Pause<br />
-            Touch: links laufen, rechts wischen, Aktionen tippen
-          </p>
-        </nav>
+        <div class="menu-side">
+          <p class="menu-scene-note">Live-Ansicht · Objekt 2026 QF</p>
 
-        <p class="menu-scene-note" aria-hidden="true">Live-Ansicht · Objekt 2026 QF</p>
+          <nav class="menu-actions" aria-label="Hauptmenü">
+            <p class="dock-label">Schicht anmelden</p>
+            <button type="button" class="btn btn--resume" id="resume-row" data-action="continue-run" hidden>
+              <span>Lauf fortsetzen</span>
+              <span class="btn-meta" data-bind="resume-meta">Tag 1</span>
+            </button>
+            <button type="button" class="btn btn--primary btn--wide" data-action="play">
+              <span data-bind="play-label">Landen und graben</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
+            </button>
+            <button type="button" class="btn btn--row" data-action="leaderboard">
+              <span>Bestenliste</span>
+              <span class="btn-meta" data-bind="menu-rank">Top 50</span>
+            </button>
+            <button type="button" class="btn btn--row" data-action="settings">
+              <span>Einstellungen</span>
+              <svg class="btn-row-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
+
+            <div class="menu-controls">
+              <ul class="key-list controls-desktop">
+                <li><kbd>WASD</kbd><span>laufen</span></li>
+                <li><kbd>Maus</kbd><span>umsehen</span></li>
+                <li><kbd>Klick</kbd><span>schlagen</span></li>
+                <li><kbd>Leertaste</kbd><span>springen</span></li>
+                <li><kbd>Shift</kbd><span>Düsen</span></li>
+                <li><kbd>E</kbd><span>einsteigen</span></li>
+                <li><kbd>Esc</kbd><span>Pause</span></li>
+              </ul>
+              <p class="controls-touch">Touch: links laufen, rechts wischen, Aktionen tippen.</p>
+            </div>
+          </nav>
+
+          <p class="menu-side-foot">Fassung 2.2 · three.js · WebGL2</p>
+        </div>
       </section>
 
       <section class="screen screen--panel" data-screen="leaderboard" hidden>
-        <header class="panel-head">
-          <div class="panel-head-row">
-            <p class="kicker">Aushang · Fassung 2.1</p>
-            <span class="sheet-meta">Stand: laufend</span>
+        <div class="panel panel--medium">
+          <div class="panel-bar">
+            <button type="button" class="btn btn--quiet" data-action="menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg>
+              <span>Hauptmenü</span>
+            </button>
+            <span class="panel-meta">Aushang · Fassung 2.2</span>
           </div>
-          <h2>Bestenliste</h2>
-          <p>Die 50 größten Löcher. Sortiert nach abgebautem Volumen. Läufe unter 50 m³ zählen nicht.</p>
-        </header>
-        <div class="panel-body">
-          <p class="note" data-bind="leaderboard-note" hidden></p>
-          <div class="board-wrap">
-            <table class="board">
-              <thead>
-                <tr>
-                  <th scope="col">#</th>
-                  <th scope="col">Miner</th>
-                  <th scope="col">m³</th>
-                  <th scope="col">Tage</th>
-                  <th scope="col">Geld</th>
-                  <th scope="col">Datum</th>
-                </tr>
-              </thead>
-              <tbody data-bind="leaderboard-body">
-                <tr><td colspan="6" class="board-empty">Bestenliste wird geladen.</td></tr>
-              </tbody>
-            </table>
+
+          <header class="panel-head">
+            <p class="kicker">Rangliste der Erde</p>
+            <h2>Bestenliste</h2>
+            <p class="panel-lede">
+              Die 50 größten Löcher. Sortiert nach abgebautem Volumen. Läufe unter 50 m³ zählen nicht.
+            </p>
+          </header>
+
+          <div class="panel-body">
+            <p class="notice" data-bind="leaderboard-note" data-state="warn" hidden></p>
+            <div class="board-wrap">
+              <table class="board">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Miner</th>
+                    <th scope="col">m³</th>
+                    <th scope="col">Tage</th>
+                    <th scope="col">Geld</th>
+                    <th scope="col">Datum</th>
+                  </tr>
+                </thead>
+                <tbody data-bind="leaderboard-body">
+                  <tr><td colspan="6" class="board-empty">Bestenliste wird geladen.</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
+
+          <footer class="panel-foot">
+            <span class="foot-note">Stand: laufend · nur gewertete Läufe</span>
+            <button type="button" class="btn btn--outline" data-action="leaderboard-refresh">Neu laden</button>
+          </footer>
         </div>
-        <footer class="panel-foot">
-          <button class="btn" data-action="menu">Zurück</button>
-          <button class="btn btn--ghost" data-action="leaderboard-refresh">Neu laden</button>
-        </footer>
       </section>
 
       <section class="screen screen--panel" data-screen="settings" hidden>
-        <header class="panel-head">
-          <div class="panel-head-row">
-            <p class="kicker">Geräteeinstellungen</p>
-            <span class="sheet-meta">Bleibt auf diesem Gerät</span>
+        <div class="panel panel--medium">
+          <div class="panel-bar">
+            <button type="button" class="btn btn--quiet" data-action="menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H5M11 6l-6 6 6 6" /></svg>
+              <span>Hauptmenü</span>
+            </button>
+            <span class="panel-meta">Bleibt auf diesem Gerät</span>
           </div>
-          <h2>Einstellungen</h2>
-          <p>Ton, Bild und Steuerung. Alles bleibt auf diesem Gerät.</p>
-        </header>
-        <div class="panel-body settings">
-          <fieldset class="field-group">
-            <legend>Ton</legend>
-            <label class="switch-row"><span>Sound</span><input type="checkbox" data-setting="sound" /></label>
-            <label class="switch-row"><span>Musik</span><input type="checkbox" data-setting="music" /></label>
-          </fieldset>
 
-          <fieldset class="field-group">
-            <legend>Bild</legend>
-            <label class="select-row">
-              <span>Qualität</span>
-              <select data-setting="quality">
-                <option value="niedrig">Niedrig</option>
-                <option value="mittel">Mittel</option>
-                <option value="hoch">Hoch</option>
-              </select>
-            </label>
-            <label class="switch-row">
-              <span>Bewegung reduzieren</span>
-              <input type="checkbox" data-setting="reducedMotion" />
-            </label>
-          </fieldset>
+          <header class="panel-head">
+            <p class="kicker">Geräteeinstellungen</p>
+            <h2>Einstellungen</h2>
+            <p class="panel-lede">Ton, Bild und Steuerung. Alles bleibt auf diesem Gerät.</p>
+          </header>
 
-          <fieldset class="field-group">
-            <legend>Steuerung</legend>
-            <label class="select-row">
-              <span>Eingabe</span>
-              <select data-setting="control">
-                <option value="auto">Automatisch</option>
-                <option value="maus">Tastatur und Maus</option>
-                <option value="touch">Touch</option>
-              </select>
-            </label>
-            <label class="range-row">
-              <span>Maus-Empfindlichkeit</span>
-              <input type="range" min="0.4" max="2" step="0.1" data-setting="sensitivity" />
-              <output data-bind="sensitivity-value">1.0</output>
-            </label>
-          </fieldset>
-
-          <fieldset class="field-group">
-            <legend>Miner</legend>
-            <div class="name-row">
-              <label class="text-row">
-                <span>Anzeigename</span>
-                <input type="text" data-setting="name" maxlength="24" placeholder="2 bis 24 Zeichen" autocomplete="nickname" spellcheck="false" />
+          <div class="panel-body settings">
+            <fieldset class="field-group">
+              <legend>Ton</legend>
+              <label class="switch-row">
+                <span>Sound</span>
+                <input type="checkbox" data-setting="sound" />
               </label>
-              <button class="btn btn--primary" data-action="save-name">Name speichern</button>
-            </div>
-            <p class="field-note" data-bind="name-note">Der Name erscheint in der Bestenliste.</p>
-          </fieldset>
+              <label class="switch-row">
+                <span>Musik</span>
+                <input type="checkbox" data-setting="music" />
+              </label>
+            </fieldset>
+
+            <fieldset class="field-group">
+              <legend>Bild</legend>
+              <label class="select-row">
+                <span>Qualität</span>
+                <select data-setting="quality">
+                  <option value="niedrig">Niedrig</option>
+                  <option value="mittel">Mittel</option>
+                  <option value="hoch">Hoch</option>
+                </select>
+              </label>
+              <label class="switch-row">
+                <span>Bewegung reduzieren</span>
+                <input type="checkbox" data-setting="reducedMotion" />
+              </label>
+            </fieldset>
+
+            <fieldset class="field-group">
+              <legend>Steuerung</legend>
+              <label class="select-row">
+                <span>Eingabe</span>
+                <select data-setting="control">
+                  <option value="auto">Automatisch</option>
+                  <option value="maus">Tastatur und Maus</option>
+                  <option value="touch">Touch</option>
+                </select>
+              </label>
+              <label class="range-row">
+                <span>Maus-Empfindlichkeit</span>
+                <input type="range" min="0.4" max="2" step="0.1" data-setting="sensitivity" />
+                <output data-bind="sensitivity-value">1,0</output>
+              </label>
+            </fieldset>
+
+            <fieldset class="field-group">
+              <legend>Miner</legend>
+              <div class="name-row">
+                <label class="text-row">
+                  <span>Anzeigename</span>
+                  <input
+                    type="text"
+                    data-setting="name"
+                    maxlength="24"
+                    placeholder="2 bis 24 Zeichen"
+                    autocomplete="nickname"
+                    spellcheck="false"
+                  />
+                </label>
+                <button type="button" class="btn btn--primary btn--save-name" data-action="save-name">Name speichern</button>
+              </div>
+              <p class="field-note" data-bind="name-note">Der Name erscheint in der Bestenliste.</p>
+            </fieldset>
+          </div>
+
+          <footer class="panel-foot">
+            <span class="foot-note" data-bind="sync-note" data-state="connecting">Bereit.</span>
+          </footer>
         </div>
-        <footer class="panel-foot">
-          <button class="btn" data-action="menu">Zurück</button>
-          <span class="foot-note" data-bind="sync-note">Bereit.</span>
-        </footer>
       </section>
 
       <section class="screen screen--wide" data-screen="lander" hidden>
-        <header class="panel-head panel-head--split">
-          <div>
-            <p class="kicker" data-bind="lander-kicker">Lander · Tag 1</p>
-            <h2 data-bind="lander-title">Tag geschafft</h2>
-            <p data-bind="lander-reason">Erz verkauft, Werkzeug geölt.</p>
-          </div>
-          <div class="hangar-money">
-            <span>Guthaben</span>
-            <strong data-bind="lander-money">0</strong>
-          </div>
-        </header>
-
-        <div class="panel-body">
-          <dl class="result-grid">
-            <div><dt>Eisen</dt><dd data-bind="lander-iron">0</dd></div>
-            <div><dt>Kristall</dt><dd data-bind="lander-crystal">0</dd></div>
-            <div><dt>Seltenmetall</dt><dd data-bind="lander-rare">0</dd></div>
-            <div><dt>Erlös</dt><dd data-bind="lander-earn">0</dd></div>
-          </dl>
-
-          <div class="shop">
-            <section>
-              <h3 class="shop-head">Werkzeug</h3>
-              <ul class="upgrades" data-bind="tool-list"></ul>
-            </section>
-            <section>
-              <h3 class="shop-head">Bordkanonen</h3>
-              <p class="shop-note">Feuern von selbst auf den Fels, während du gräbst.</p>
-              <ul class="upgrades" data-bind="gun-list"></ul>
-            </section>
-            <section>
-              <h3 class="shop-head">Lufttanks</h3>
-              <p class="shop-note">Mehr Luft pro Tag. Zählt bei jedem Start.</p>
-              <ul class="upgrades" data-bind="air-list"></ul>
-            </section>
-            <section>
-              <h3 class="shop-head">Düsen und Beine</h3>
-              <p class="shop-note">Schneller laufen, höher fliegen.</p>
-              <ul class="upgrades" data-bind="speed-list"></ul>
-            </section>
+        <div class="panel panel--wide">
+          <div class="panel-bar">
+            <span class="kicker" data-bind="lander-kicker">Lander · Tag 1 von 90</span>
+            <span class="panel-meta">Schichtbericht</span>
           </div>
 
-          <section class="museum">
-            <h3 class="shop-head">Museum <span data-bind="museum-count">0 / 8</span></h3>
-            <ul class="exhibits" data-bind="museum-list"></ul>
-          </section>
+          <header class="panel-head panel-head--split">
+            <div class="panel-title">
+              <h2 data-bind="lander-title">Tag geschafft.</h2>
+              <p class="panel-lede" data-bind="lander-reason">Erz verkauft, Werkzeug geölt.</p>
+            </div>
+            <div class="hangar-money">
+              <span>Guthaben</span>
+              <strong data-bind="lander-money">0</strong>
+              <small>Credits</small>
+            </div>
+          </header>
+
+          <div class="panel-body">
+            <dl class="ledger">
+              <div><dt>Eisen</dt><dd data-bind="lander-iron">0</dd></div>
+              <div><dt>Kristall</dt><dd data-bind="lander-crystal">0</dd></div>
+              <div><dt>Seltenmetall</dt><dd data-bind="lander-rare">0</dd></div>
+              <div><dt>Erlös</dt><dd data-bind="lander-earn">0</dd></div>
+            </dl>
+
+            <div class="shop">
+              <section class="shop-block">
+                <header class="shop-head-wrap">
+                  <h3 class="shop-head">Werkzeug</h3>
+                  <p class="shop-note">Reichweite und Volumen pro Schlag.</p>
+                </header>
+                <ul class="upgrades" data-bind="tool-list"></ul>
+              </section>
+
+              <section class="shop-block">
+                <header class="shop-head-wrap">
+                  <h3 class="shop-head">Bordkanonen</h3>
+                  <p class="shop-note">Feuern von selbst auf den Fels, während du gräbst.</p>
+                </header>
+                <ul class="upgrades" data-bind="gun-list"></ul>
+              </section>
+
+              <section class="shop-block">
+                <header class="shop-head-wrap">
+                  <h3 class="shop-head">Lufttanks</h3>
+                  <p class="shop-note">Mehr Luft pro Tag. Zählt bei jedem Start.</p>
+                </header>
+                <ul class="upgrades" data-bind="air-list"></ul>
+              </section>
+
+              <section class="shop-block">
+                <header class="shop-head-wrap">
+                  <h3 class="shop-head">Düsen und Beine</h3>
+                  <p class="shop-note">Schneller laufen, höher fliegen.</p>
+                </header>
+                <ul class="upgrades" data-bind="speed-list"></ul>
+              </section>
+            </div>
+
+            <section class="museum">
+              <header class="museum-head">
+                <h3>Museum</h3>
+                <span data-bind="museum-count">0 / 8</span>
+              </header>
+              <ul class="exhibits" data-bind="museum-list"></ul>
+            </section>
+          </div>
+
+          <footer class="panel-foot panel-foot--sticky">
+            <button type="button" class="btn btn--primary next-btn" data-action="next-day">
+              <span data-bind="next-label">Nächster Tag</span>
+              <span class="btn-meta" data-bind="next-meta">Tag 2</span>
+            </button>
+          </footer>
         </div>
-
-        <footer class="panel-foot">
-          <button class="btn btn--primary btn--wide" data-action="next-day">
-            <span data-bind="next-label">Nächster Tag</span>
-            <span class="btn-meta" data-bind="next-meta">Tag 2</span>
-          </button>
-        </footer>
       </section>
 
-      <section class="screen screen--panel" data-screen="results" hidden>
-        <header class="panel-head">
-          <div class="panel-head-row">
-            <p class="kicker" data-bind="result-kicker">Lauf beendet</p>
-            <span class="sheet-meta">Abschlussbericht</span>
+      <section class="screen screen--panel screen--results" data-screen="results" hidden>
+        <div class="panel panel--narrow">
+          <div class="panel-bar">
+            <span class="kicker" data-bind="result-kicker">Lauf beendet</span>
+            <span class="panel-meta">Abschlussbericht</span>
           </div>
-          <h2 data-bind="result-headline">Erfolg</h2>
-          <p data-bind="result-reason">Der Fels ist klein.</p>
-        </header>
-        <div class="panel-body">
-          <dl class="result-grid">
-            <div><dt>Tage</dt><dd data-bind="result-days">0</dd></div>
-            <div><dt>Abgebaut</dt><dd data-bind="result-volume">0</dd></div>
-            <div><dt>Verdient</dt><dd data-bind="result-money">0</dd></div>
-            <div><dt>Rest im Feld</dt><dd data-bind="result-remaining">0</dd></div>
-          </dl>
-          <p class="result-total">
-            <span>Guthaben gesamt</span>
-            <strong data-bind="result-total">0</strong>
-          </p>
-          <p class="note" data-bind="result-sync" hidden></p>
+
+          <header class="panel-head">
+            <h2 data-bind="result-headline">Erfolg</h2>
+            <p class="panel-lede" data-bind="result-reason">Der Fels ist klein.</p>
+          </header>
+
+          <div class="panel-body">
+            <dl class="ledger">
+              <div><dt>Tage</dt><dd data-bind="result-days">0</dd></div>
+              <div><dt>Abgebaut</dt><dd data-bind="result-volume">0</dd></div>
+              <div><dt>Verdient</dt><dd data-bind="result-money">0</dd></div>
+              <div><dt>Rest im Feld</dt><dd data-bind="result-remaining">0</dd></div>
+            </dl>
+            <p class="result-total">
+              <span>Guthaben gesamt</span>
+              <strong data-bind="result-total">0</strong>
+              <small>Credits</small>
+            </p>
+          </div>
+
+          <footer class="panel-foot">
+            <button type="button" class="btn btn--outline" data-action="menu">Hauptmenü</button>
+            <button type="button" class="btn btn--primary" data-action="play">Neuer Lauf</button>
+          </footer>
         </div>
-        <footer class="panel-foot">
-          <button class="btn" data-action="menu">Hauptmenü</button>
-          <button class="btn btn--primary" data-action="play">Neuer Lauf</button>
-        </footer>
       </section>
     </main>
 
     <div class="overlay" data-screen="pause" hidden>
       <div class="overlay-panel" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-        <div class="hazard" aria-hidden="true"></div>
+        <div class="overlay-head">
+          <span class="kicker">Schicht unterbrochen</span>
+          <span class="panel-meta">Pause</span>
+        </div>
         <h2 id="pause-title">Pause</h2>
         <p class="overlay-copy">Die Luft läuft nicht, solange du hier stehst. Dein Lauf ist gespeichert.</p>
         <dl class="overlay-stats">
@@ -368,15 +448,18 @@
           <div><dt>Rest</dt><dd data-bind="pause-rest">0</dd></div>
         </dl>
         <div class="overlay-actions">
-          <button class="btn btn--primary" data-action="resume">Weitergraben</button>
-          <button class="btn btn--ghost" data-action="menu">Hauptmenü</button>
+          <button type="button" class="btn btn--primary btn--block" data-action="resume">Weitergraben</button>
+          <button type="button" class="btn btn--outline btn--block" data-action="menu">Hauptmenü</button>
         </div>
       </div>
     </div>
 
-    <div class="overlay" data-screen="boot" hidden>
+    <div class="overlay overlay--boot" data-screen="boot" hidden>
       <div class="overlay-panel" role="alertdialog" aria-labelledby="boot-title">
-        <div class="hazard" aria-hidden="true"></div>
+        <div class="overlay-head">
+          <span class="kicker">Systemmeldung</span>
+          <span class="panel-meta">Startfehler</span>
+        </div>
         <h2 id="boot-title">Start nicht möglich</h2>
         <p class="overlay-copy" data-bind="boot-message">
           Dieser Browser unterstützt WebGL2 nicht. Versuche es mit einem aktuellen Chrome, Firefox oder Safari.
@@ -386,9 +469,11 @@
 
     <div id="touch-controls" class="touch-controls" role="group" aria-label="Touch-Steuerung" hidden>
       <div class="touch-stage" data-touch-stage aria-hidden="true"></div>
+
       <div class="stick" data-stick="move" hidden aria-hidden="true">
         <span class="stick-knob"></span>
       </div>
+
       <div class="touch-pad" role="group" aria-label="Laufen">
         <button type="button" class="pad-btn pad-btn--up" data-pad="up" aria-label="Vorwärts">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" /></svg>
@@ -404,15 +489,16 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" /></svg>
         </button>
       </div>
+
       <div class="touch-actions">
         <button type="button" class="touch-btn touch-btn--mine" data-touch="mine">Schlag</button>
         <button type="button" class="touch-btn" data-touch="jump">Sprung</button>
         <button type="button" class="touch-btn" data-touch="jet">Düsen</button>
         <button type="button" class="touch-btn touch-btn--lander" data-touch="enter">Lander</button>
-        <button type="button" class="touch-btn touch-btn--small" data-touch="pause">Pause</button>
+        <button type="button" class="touch-btn touch-btn--pause" data-touch="pause">Pause</button>
       </div>
     </div>
 
-    <script type="module" src="./js/main.js?v=2.1.0"></script>
+    <script type="module" src="./js/main.js?v=2.2.0"></script>
   </body>
 </html>

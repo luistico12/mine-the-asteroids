@@ -413,9 +413,9 @@ function createHullTexture() {
   ctx.beginPath();
   ctx.rect(0, bandY, size, 70);
   ctx.clip();
-  ctx.fillStyle = '#14140f';
+  ctx.fillStyle = '#0a0b0d';
   ctx.fillRect(0, bandY, size, 70);
-  ctx.fillStyle = '#f0b400';
+  ctx.fillStyle = '#d9a05b';
   for (let x = -80; x < size + 80; x += 72) {
     ctx.beginPath();
     ctx.moveTo(x, bandY + 70);
@@ -426,7 +426,7 @@ function createHullTexture() {
     ctx.fill();
   }
   ctx.restore();
-  ctx.strokeStyle = '#14140f';
+  ctx.strokeStyle = '#0a0b0d';
   ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(0, bandY);
@@ -437,7 +437,7 @@ function createHullTexture() {
   ctx.font = '700 84px \"Barlow Condensed\", \"Arial Narrow\", sans-serif';
   ctx.textBaseline = 'top';
   ctx.fillText('RS-07', 28, 24);
-  ctx.font = '600 26px \"IBM Plex Mono\", monospace';
+  ctx.font = '600 26px \"IBM Plex Sans\", sans-serif';
   ctx.fillText('ERDE · BERGUNG 7', 32, 114);
 
   ctx.strokeStyle = 'rgba(240, 236, 224, 0.35)';

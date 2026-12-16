@@ -67,6 +67,7 @@ export class Game {
     this.radioTimer = 14;
 
     this.field = null;
+    this.originalCells = null;
     this.radius = WORLD.radius;
     this.chunks = new Map();
     this.dirty = new Set();
@@ -330,6 +331,7 @@ export class Game {
   buildWorld() {
     const asteroid = generateAsteroid({ grid: WORLD.grid, radius: WORLD.radius, seed: WORLD.seed });
     this.field = asteroid.field;
+    this.originalCells = asteroid.field.cells.slice();
     this.radius = WORLD.radius;
     this.volumeStart = asteroid.volume;
     this.pickups.length = 0;
@@ -1468,6 +1470,27 @@ export class Game {
     this.ui?.radio(line);
   }
 
+  // Depth below the untouched surface above the player. A fresh run copies the
+  // solid mask before any hole is cut, so the top solid cell in a column is the
+  // original surface. The player position is at the feet, which rest about
+  // 0.07 m above a flat cell top (lowest body sphere: centre 0.35 m, radius
+  // 0.42 m), so that offset maps standing on the surface to depth zero.
+  depthAt(pos) {
+    if (!this.field || !this.originalCells) return 0;
+    const { field, originalCells } = this;
+    const grid = field.grid;
+    const x = field.worldToCell(pos.x);
+    const z = field.worldToCell(pos.z);
+    if (x < 0 || z < 0 || x >= grid || z >= grid) return 0;
+    for (let y = grid - 1; y >= 0; y -= 1) {
+      if (originalCells[grid * (y + grid * z) + x] !== 0) {
+        const surface = field.cellCenter(y) + 0.5;
+        return Math.max(0, surface - pos.y + 0.07);
+      }
+    }
+    return 0;
+  }
+
   hudData() {
     const tool = toolTier(this.save.upgrades.tool);
     const gun = gunTier(this.save.upgrades.gun);
@@ -1488,6 +1511,7 @@ export class Game {
       ore: { ...this.cargo },
       nearLander: this.nearLander,
       grounded: this.player.grounded,
+      depth: this.depthAt(this.player.pos),
       playTime: this.playTime,
     };
   }
