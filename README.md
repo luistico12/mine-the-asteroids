@@ -1,6 +1,6 @@
 # Mine the Asteroids
 
-3D-Browser-Spiel (Three.js + Vite): Raumstation MTA-01, Asteroiden abbauen, Erz an die Handelsrakete verkaufen und im Versorgungsterminal upgraden.
+3D-Browser-Spiel (Three.js + Vite): Raumstation MTA-01, mit dem Rover ins Abbaufeld fahren, den Boden abbauen und Erzadern ausheben, Erz an die Handelsrakete verkaufen und im Versorgungsterminal upgraden.
 
 **Spielen:** https://luistico12.github.io/mine-the-asteroids/
 
@@ -11,13 +11,15 @@ Läuft im Desktop-Browser mit Tastatur und Maus.
 - `WASD` – Laufen
 - `Leertaste` – Springen (in der Luft halten: Jetpack)
 - `Shift` – Sprint
-- Linke Maustaste – Laser / Bergbau
-- `E` – Benutzen (Tür, Terminal, Handelsrakete)
+- Linke Maustaste – Boden abbauen (Gestein und Erzadern)
+- `E` – Benutzen (Terminal, Handelsrakete) / Rover ein- und aussteigen
+- `W` / `S`, `A` / `D` – im Rover Gas, Bremse, Rückwärts, Lenken
+- `Leertaste` – im Rover bremsen
 - `1` / `2` – Werkzeug wechseln
 - `F` – Lampe
 - `Esc` – Pause
 
-Ist die Luft im All leer, verlierst du die Hälfte der Fracht und wachst in der Station wieder auf.
+Im Rover füllen sich Sauerstoff und Jetpack-Treibstoff wieder auf. Ist die Luft draußen leer, verlierst du die Hälfte der Fracht und wachst in der Station wieder auf.
 
 ## Entwicklung
 
