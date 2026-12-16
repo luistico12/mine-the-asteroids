@@ -16,7 +16,7 @@
           <div class="title-plate small"><h1>Mine the Asteroids</h1></div>
           <div class="loading-bar"><i id="loading-fill"></i></div>
           <div class="loading-status" id="loading-status">Starte Systeme …</div>
-          <div class="loading-tip" id="loading-tip">Tipp: An der Handelsrakete verkaufst du deine Fracht. Im Versorgungsterminal rüstest du deinen Anzug auf.</div>
+          <div class="loading-tip" id="loading-tip">Tipp: Grabe im Abbaufeld den Boden ab – farbige Stellen und Kristalle zeigen Erzadern.</div>
         </div>
       </section>
 
@@ -79,7 +79,7 @@
               <p id="save-line2">0 cr – gespeichert: –</p>
         </aside>
         <div class="menu-footer">
-          <p class="menu-note">Du bist Frachtpilot auf Station MTA-01. Baue Asteroiden ab, verkaufe deine Fracht an der Handelsrakete und rüste dich im Versorgungsterminal auf. Ist deine Luft leer, verlierst du die Hälfte deiner Fracht.</p>
+          <p class="menu-note">Du bist Frachtpilot auf Station MTA-01. Fahr mit dem Rover ins Abbaufeld, grabe den Boden ab und sammle Erz aus den Adern. Verkaufe deine Fracht an der Handelsrakete und rüste dich im Versorgungsterminal auf. Ist deine Luft leer, verlierst du die Hälfte deiner Fracht.</p>
           <div class="hints">
             <span><span class="key">W</span><span class="key">S</span> wählen</span>
             <span><span class="key">Enter</span> bestätigen</span>
@@ -115,18 +115,26 @@
             <div class="bar bar-jet"><i id="hud-jet-bar"></i></div>
           </div>
           <div class="zone-tag" id="hud-zone">STATION MTA-01</div>
+          <div class="zone-tag scanner-tag" id="hud-scanner">SCANNER · keine Ader in der Nähe</div>
         </div>
         <div class="hud-topright">
-          <div class="sector">SEKTOR 7 · ASTEROIDENFELD</div>
+          <div class="sector">SEKTOR 7 · ABBAUFELD</div>
+          <div class="sector-sub">Abgebaut <b id="hud-dug">0,0 m³</b></div>
           <div class="sector-sub">Fracht <b id="hud-weight">0,0 / 46,4 kg</b></div>
         </div>
         <div class="hud-hints">
-          <div><span class="key">E</span> Benutzen</div>
+          <div><span class="key">E</span> Benutzen / Rover</div>
           <div><span class="key">F</span> Lampe</div>
           <div><span class="key">Shift</span> Sprint</div>
           <div><span class="key">Leertaste</span> Jetpack</div>
           <div><span class="key">1</span><span class="key">2</span> Werkzeug</div>
           <div><span class="key">Esc</span> Pause</div>
+        </div>
+        <div class="hud-drive-hint" id="hud-drive-hint">
+          <div><span class="key">W</span><span class="key">S</span> Gas / Bremse</div>
+          <div><span class="key">A</span><span class="key">D</span> Lenken</div>
+          <div><span class="key">Leertaste</span> Bremse</div>
+          <div><span class="key">E</span> Aussteigen</div>
         </div>
         <div class="hud-bottomleft">
           <div class="weight-big"><b id="hud-weight-big">0,0</b><span> / <span id="hud-weight-max">46,4 kg</span></span></div>
@@ -142,7 +150,7 @@
         </div>
         <div class="hud-target" id="hud-target"></div>
         <div class="hud-prompt hidden" id="hud-prompt"><span class="key">E</span><span id="hud-prompt-text"></span></div>
-        <div class="hud-warning hidden" id="hud-warning">SAUERSTOFF KRITISCH – KEHR ZUR STATION ZURÜCK</div>
+        <div class="hud-warning hidden" id="hud-warning">SAUERSTOFF KRITISCH – KEHR ZUR STATION ODER ZUM ROVER ZURÜCK</div>
         <div class="hud-toasts" id="hud-toasts"></div>
       </section>
 
