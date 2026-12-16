@@ -4,16 +4,18 @@ import '@fontsource/nunito/latin-600.css';
 import '@fontsource/nunito/latin-700.css';
 import '@fontsource/nunito/latin-800.css';
 import './style.css';
+import './hud-dig.css';
 import * as THREE from 'three';
 import { generateTextures } from './textures.js';
 import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
 import { createUI } from './ui.js';
 import { audio } from './audio.js';
+import { ORE_UNITS_PER_M3 } from './terrain.js';
 import {
   SAVE_KEY, SETTINGS_KEY, ITEMS, ITEM_ORDER, UPGRADES, UPGRADE_BY_ID,
   upgradeCost, getStats, DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS,
-  newSaveState, cargoWeight, fmtInt,
+  newSaveState, cargoWeight, fmtInt, fmtKg,
 } from './data.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -23,7 +25,7 @@ const state = {
   credits: 0,
   upgrades: {},
   cargo: {},
-  stats: { playtime: 0, sold: 0, mined: 0, lostCargo: 0, deaths: 0, earned: 0 },
+  stats: { playtime: 0, sold: 0, mined: 0, dug: 0, lostCargo: 0, deaths: 0, earned: 0 },
   sol: 1,
   clock: 8 * 60,
   settings: { ...DEFAULT_SETTINGS },
@@ -161,22 +163,53 @@ function onResize() {
 // ---------------------------------------------------------------------------
 // Pointer lock + modes
 // ---------------------------------------------------------------------------
-function requestLock() {
-  if (document.pointerLockElement === canvas) return;
+// Chrome blocks pointer lock for about 1.25 s after the user leaves it with Esc.
+// Retry for a short window so Enter/Esc in the pause menu always resumes.
+const lockRetry = { active: false, until: 0, timer: null };
+
+function clearLockRetry() {
+  lockRetry.active = false;
+  if (lockRetry.timer) { clearTimeout(lockRetry.timer); lockRetry.timer = null; }
+}
+
+function giveUpLock() {
+  clearLockRetry();
+  if (state.mode === 'playing' && !player.state.pointerLocked) ui.showClickHint(true);
+}
+
+function scheduleLockRetry() {
+  if (!lockRetry.active || lockRetry.timer) return;
+  if (performance.now() >= lockRetry.until) { giveUpLock(); return; }
+  lockRetry.timer = setTimeout(() => { lockRetry.timer = null; attemptLock(); }, 140);
+}
+
+function attemptLock() {
+  if (!lockRetry.active) return;
+  if (document.pointerLockElement === canvas) { clearLockRetry(); return; }
+  if (state.mode !== 'playing') { clearLockRetry(); return; }
   try {
     const p = canvas.requestPointerLock();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
-  } catch { /* ignore */ }
+    if (p && typeof p.catch === 'function') p.catch(() => { scheduleLockRetry(); });
+  } catch { scheduleLockRetry(); }
+}
+
+function requestLock() {
+  if (document.pointerLockElement === canvas) return;
+  clearLockRetry();
+  lockRetry.active = true;
+  lockRetry.until = performance.now() + 2600;
+  attemptLock();
 }
 
 function showClickHintIfNeeded() {
   setTimeout(() => {
-    if (state.mode === 'playing' && !player.state.pointerLocked) ui.showClickHint(true);
+    if (state.mode === 'playing' && !player.state.pointerLocked && !lockRetry.active) ui.showClickHint(true);
   }, 260);
 }
 
 function openPause() {
   if (state.mode !== 'playing') return;
+  clearLockRetry();
   state.mode = 'paused';
   player.setActive(false);
   ui.showClickHint(false);
@@ -233,12 +266,13 @@ function startGame() {
   showClickHintIfNeeded();
   ui.toast('Willkommen auf Station MTA-01', 'good', 'station');
   setTimeout(() => {
-    if (state.mode === 'playing') ui.toast('Geh hinaus und baue Asteroiden ab. Achte auf deine Luft!', '', 'o2');
+    if (state.mode === 'playing') ui.toast('Fahr mit dem Rover ins Abbaufeld und grabe den Boden ab. Achte auf deine Luft!', '', 'o2');
   }, 1400);
 }
 
 function goToMenu(save = true) {
   if (save) saveGame(true);
+  clearLockRetry();
   inGame = false;
   state.mode = 'menu';
   state.respawning = false;
@@ -255,28 +289,50 @@ function goToMenu(save = true) {
 // ---------------------------------------------------------------------------
 // Gameplay actions
 // ---------------------------------------------------------------------------
-function addLoot(loot) {
+const oreAcc = {};
+const oreToastPending = {};
+let oreToastTimer = 0;
+let cargoFullToastTimer = 0;
+
+function flushOreToasts() {
+  oreToastTimer = 0;
+  const ids = Object.keys(oreToastPending);
+  if (!ids.length) return;
+  const parts = ids.map((id) => `+${oreToastPending[id]} ${ITEMS[id].short}`);
+  const first = ids[0];
+  for (const id of ids) delete oreToastPending[id];
+  ui.toast(parts.join(' · '), 'good', ITEMS[first].icon);
+  audio.loot();
+}
+
+function onDig(res) {
+  state.stats.dug = (state.stats.dug || 0) + res.dugM3;
   const stats = getStats(state.upgrades);
   let weight = cargoWeight(state.cargo);
-  const added = {};
-  let lostAny = false;
-  for (const [id, count] of Object.entries(loot)) {
+  let lost = false;
+  for (const [id, m3] of Object.entries(res.ore)) {
     const it = ITEMS[id];
     if (!it) continue;
-    let n = 0;
-    for (let k = 0; k < count; k++) {
-      if (weight + it.weight <= stats.cargoMax + 0.001) { weight += it.weight; n++; }
-      else lostAny = true;
+    oreAcc[id] = (oreAcc[id] || 0) + m3 * ORE_UNITS_PER_M3 * stats.yieldMul;
+    const n = Math.floor(oreAcc[id]);
+    if (n <= 0) continue;
+    oreAcc[id] -= n;
+    let added = 0;
+    for (let k = 0; k < n; k++) {
+      if (weight + it.weight <= stats.cargoMax + 0.001) { weight += it.weight; added++; }
+      else lost = true;
     }
-    if (n > 0) {
-      state.cargo[id] = (state.cargo[id] || 0) + n;
-      added[id] = n;
-      state.stats.mined += n;
+    if (added > 0) {
+      state.cargo[id] = (state.cargo[id] || 0) + added;
+      state.stats.mined += added;
+      oreToastPending[id] = (oreToastPending[id] || 0) + added;
     }
   }
-  const parts = Object.entries(added).map(([id, n]) => `+${n} ${ITEMS[id].short}`);
-  if (parts.length) ui.toast(parts.join(' · '), 'good', ITEMS[Object.keys(added)[0]].icon);
-  if (lostAny) ui.toast('Frachtraum voll – ein Teil blieb liegen.', 'warn', 'cargo');
+  if (lost && cargoFullToastTimer <= 0) {
+    cargoFullToastTimer = 3.0;
+    ui.toast('Frachtraum voll – Erz blieb liegen.', 'warn', 'cargo');
+    audio.deny();
+  }
 }
 
 function handleOxygenEmpty() {
@@ -409,15 +465,7 @@ const playerHooks = {
     ui.toast('Frachtraum voll – verkaufe deine Fracht an der Handelsrakete.', 'warn', 'cargo');
     audio.deny();
   },
-  onBreak: (res) => {
-    const stats = getStats(state.upgrades);
-    const loot = {};
-    for (const [id, count] of Object.entries(res.loot)) {
-      loot[id] = Math.max(1, Math.round(count * stats.yieldMul));
-    }
-    addLoot(loot);
-    audio.loot();
-  },
+  onDig: (res) => onDig(res),
   onOxygenEmpty: () => handleOxygenEmpty(),
   onInteract: (kind) => openModal(kind),
   onToolDenied: (i) => {
@@ -427,6 +475,7 @@ const playerHooks = {
   },
   onToolChange: () => {},
   onLand: () => {},
+  onRover: () => {},
 };
 
 // ---------------------------------------------------------------------------
@@ -465,11 +514,24 @@ function frame(now) {
     state.clock += dt;
     if (state.clock >= 1440) { state.clock -= 1440; state.sol += 1; }
     player.update(dt, stats, state.settings);
-    world.update(dt, t, player.pos, 'play');
     const inStation = player.state.inStation;
-    const zone = inStation ? 'STATION MTA-01' : (player.pos.y > 2.4 ? 'ASTEROIDENFELD · ÜBER DER OBERFLÄCHE' : 'SEKTOR 7 · OBERFLÄCHE');
+    const inRover = player.state.inRover;
+    // while driving, the rover is where the player is
+    const viewPos = inRover ? world.rover.pos : player.pos;
+    const viewYaw = inRover ? world.rover.yaw + Math.PI : player.state.yaw;
+    world.update(dt, t, viewPos, 'play');
+    if (cargoFullToastTimer > 0) cargoFullToastTimer -= dt;
+    oreToastTimer += dt;
+    if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) flushOreToasts();
+    const zone = inRover ? 'ROVER · UNTERWEGS' : inStation ? 'STATION MTA-01' : (viewPos.z < 0 ? 'STATION MTA-01 · VORPLATZ' : 'ABBAUFELD · SEKTOR 7');
+    const near = world.nearestVein(viewPos.x, viewPos.z);
+    let scanner = 'SCANNER · keine Ader in der Nähe';
+    if (near) {
+      const depthTxt = near.depth > 0.3 ? `${fmtKg(near.depth)} m tief` : 'Oberfläche';
+      scanner = `SCANNER · ${near.vein.name} ${Math.round(near.dist)} m · ${depthTxt}`;
+    }
     ui.updateHUD({
-      yaw: player.state.yaw, px: player.pos.x, pz: player.pos.z,
+      yaw: viewYaw, px: viewPos.x, pz: viewPos.z,
       oxygen: player.oxygen, o2Max: stats.o2Max,
       jetFuel: player.jetFuel, jetMax: stats.jetFuelMax,
       weight: cargoWeight(state.cargo), cargoMax: stats.cargoMax,
@@ -477,6 +539,8 @@ function frame(now) {
       toolIndex: player.state.toolIndex, beamLevel: stats.beamLevel,
       flashlightOn: player.state.flashlightOn,
       aimInfo: player.state.aimInfo, nearInteract: player.state.nearInteract, inStation,
+      inRover, roverX: world.rover.pos.x, roverZ: world.rover.pos.z,
+      dug: state.stats.dug, scanner,
     });
     if (state.settings.autosave) {
       state.autosaveTimer += dt;
@@ -513,10 +577,11 @@ async function boot() {
 
   ui = createUI(handlers);
   const tips = [
-    'Tipp: An der Handelsrakete verkaufst du deine Fracht. Im Versorgungsterminal rüstest du deinen Anzug auf.',
+    'Tipp: An der Handelsrakete verkaufst du dein Erz. Im Versorgungsterminal rüstest du deinen Anzug auf.',
     'Tipp: Ist der Sauerstoff leer, verlierst du die Hälfte deiner Fracht und wachst auf der Station auf.',
-    'Tipp: Halte die Leertaste in der Luft, um mit dem Jetpack zu hoch schwebenden Asteroiden zu fliegen.',
-    'Tipp: Kryokristalle und Goldadern leuchten. Sie sind leicht und bringen an der Rakete das meiste Geld.',
+    'Tipp: Im Rover füllt sich deine Luft wieder auf. Fahr mit ihm zwischen Station und Abbaufeld.',
+    'Tipp: Grabe den Boden ab – farbige Stellen und Kristalle zeigen Erzadern. Tiefer unten warten seltene Erze.',
+    'Tipp: Mit dem Breitstrahl (Taste 2) hebst du eine größere Fläche Gestein aus.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
 
@@ -564,13 +629,17 @@ async function boot() {
     const locked = document.pointerLockElement === canvas;
     player.state.pointerLocked = locked;
     if (locked) {
+      clearLockRetry();
       ui.showClickHint(false);
     } else if (state.mode === 'playing' && !state.respawning) {
+      clearLockRetry();
       openPause();
     }
   });
   document.addEventListener('pointerlockerror', () => {
-    if (state.mode === 'playing') ui.showClickHint(true);
+    if (state.mode !== 'playing') return;
+    if (lockRetry.active) scheduleLockRetry();
+    else ui.showClickHint(true);
   });
 
   window.addEventListener('keydown', (e) => {
@@ -591,7 +660,7 @@ async function boot() {
     }
   });
 
-  window.__mta = { state, player, world, ui, openModal, openPause, startGame, goToMenu, applySettings };
+  window.__mta = { state, player, world, rover: world.rover, ui, openModal, openPause, startGame, goToMenu, applySettings };
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 }
