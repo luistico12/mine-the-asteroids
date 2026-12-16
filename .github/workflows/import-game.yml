@@ -42,13 +42,7 @@ jobs:
               else:
                   os.remove(p)
 
-          wf = os.path.join(root, '.github', 'workflows')
-          os.makedirs(wf, exist_ok=True)
-          for f in os.listdir(wf):
-              if f != 'import-game.yml':
-                  os.remove(os.path.join(wf, f))
-
-          for rel in ['index.html', 'package.json', 'vite.config.js', '.gitignore', 'README.md', '.github/workflows/deploy.yml']:
+          for rel in ['index.html', 'package.json', 'vite.config.js', '.gitignore', 'README.md']:
               shutil.copyfile(os.path.join(src, rel), os.path.join(root, rel))
           shutil.copytree(os.path.join(src, 'src'), os.path.join(root, 'src'))
 
