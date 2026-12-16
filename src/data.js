@@ -4,7 +4,7 @@ export const SETTINGS_KEY = 'mine-the-asteroids-settings-v1';
 export const ITEMS = {
   eisen: {
     id: 'eisen', name: 'Eisenbrocken', short: 'Eisen', value: 12, weight: 2.4, color: '#9aa3ad', icon: 'iron',
-    desc: 'Schweres Erz aus gewöhnlichen Gesteinsasteroiden. Bringt solide Credits, drückt aber auf die Waage.',
+    desc: 'Schweres Erz aus gewöhnlichen Gesteinsadern. Bringt solide Credits, drückt aber auf die Waage.',
   },
   titan: {
     id: 'titan', name: 'Titanerz', short: 'Titan', value: 38, weight: 1.8, color: '#7fb7c9', icon: 'titan',
@@ -12,7 +12,7 @@ export const ITEMS = {
   },
   gold: {
     id: 'gold', name: 'Goldklumpen', short: 'Gold', value: 140, weight: 1.2, color: '#f4b41a', icon: 'gold',
-    desc: 'Weiches Edelmetall aus goldhaltigen Asteroiden. Glänzt schon im Visier.',
+    desc: 'Weiches Edelmetall aus goldhaltigen Adern im Boden. Glänzt schon im Visier.',
   },
   kryo: {
     id: 'kryo', name: 'Kryokristall', short: 'Kryo', value: 260, weight: 0.6, color: '#7fe3ff', icon: 'crystal',
@@ -20,7 +20,7 @@ export const ITEMS = {
   },
   iridium: {
     id: 'iridium', name: 'Iridiumkern', short: 'Iridium', value: 520, weight: 0.9, color: '#d9c2ff', icon: 'iridium',
-    desc: 'Seltener Kern aus dunklen Metallasteroiden. Der wertvollste Fund im Sektor 7.',
+    desc: 'Seltener Kern aus tiefen Gesteinsschichten. Der wertvollste Fund im Sektor 7.',
   },
 };
 
@@ -52,18 +52,18 @@ export const UPGRADES = [
   },
   {
     id: 'laserleistung', cat: 'werkzeuge', name: 'Laserleistung', icon: 'laser', max: 3, baseCost: 500, costMul: 2.0,
-    desc: 'Ein stärkerer Strahl bricht Asteroiden schneller auf. Jede Stufe bringt 30 % mehr Abbaurate.',
+    desc: 'Ein stärkerer Strahl trägt Gestein schneller ab. Jede Stufe bringt 30 % mehr Abbaurate.',
     now: (l) => `+${30 * l} % Abbaurate`, next: (l) => `+${30 * (l + 1)} % Abbaurate`,
   },
   {
     id: 'breitstrahl', cat: 'werkzeuge', name: 'Breitstrahl-Düse', icon: 'beam', max: 2, baseCost: 900, costMul: 2.4,
-    desc: 'Eine breitere Düse für dein Werkzeug. Stufe 1 schaltet das Werkzeug „Breitstrahl“ frei (Taste 2). Es trifft zwei Brocken zugleich und holt mehr Erz heraus.',
+    desc: 'Eine breitere Düse für dein Werkzeug. Stufe 1 schaltet das Werkzeug „Breitstrahl“ frei (Taste 2). Er hebt eine größere Fläche Gestein aus und holt mehr Erz heraus.',
     now: (l) => (l === 0 ? 'Gesperrt' : `+${10 + 10 * l} % Ausbeute`),
     next: (l) => (l === 0 ? 'Breitstrahl freigeschaltet' : `+${10 + 10 * (l + 1)} % Ausbeute`),
   },
   {
     id: 'reichweite', cat: 'werkzeuge', name: 'Reichweitenlinse', icon: 'range', max: 3, baseCost: 420, costMul: 1.9,
-    desc: 'Eine fokussierte Linse verlängert den Strahl. Du erreichst Asteroiden, die weiter draußen treiben.',
+    desc: 'Eine fokussierte Linse verlängert den Strahl. Du erreichst Stellen, die weiter draußen liegen.',
     now: (l) => `${(9 + 2.5 * l).toFixed(1).replace('.', ',')} m Reichweite`,
     next: (l) => `${(9 + 2.5 * (l + 1)).toFixed(1).replace('.', ',')} m Reichweite`,
   },
@@ -80,7 +80,7 @@ export const UPGRADES = [
   },
   {
     id: 'jetpack', cat: 'antrieb', name: 'Jetpack-Düsen', icon: 'jetpack', max: 3, baseCost: 520, costMul: 2.0,
-    desc: 'Stärkere Düsen und ein größerer Treibstofftank. So erreichst du hoch schwebende Asteroiden.',
+    desc: 'Stärkere Düsen und ein größerer Treibstofftank. So kommst du aus tiefen Gruben wieder heraus.',
     now: (l) => `${100 + 25 * l} Treibstoff · +${15 * l} % Schub`,
     next: (l) => `${100 + 25 * (l + 1)} Treibstoff · +${15 * (l + 1)} % Schub`,
   },
@@ -95,8 +95,8 @@ export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 export const TOTAL_UPGRADE_LEVELS = UPGRADES.reduce((s, u) => s + u.max, 0);
 
 export const TOOLS = [
-  { id: 'laser', name: 'Pistolenlaser', icon: 'laser', desc: 'Zuverlässiger Laser für einzelne Asteroiden.' },
-  { id: 'breitstrahl', name: 'Breitstrahl', icon: 'beam', desc: 'Breiter Strahl. Trifft bis zu zwei Brocken und holt mehr Erz heraus.' },
+  { id: 'laser', name: 'Pistolenlaser', icon: 'laser', desc: 'Zuverlässiger Laser für Gestein und Erzadern.' },
+  { id: 'breitstrahl', name: 'Breitstrahl', icon: 'beam', desc: 'Breiter Strahl. Hebt eine größere Fläche Gestein aus und holt mehr Erz heraus.' },
 ];
 
 export function upgradeCost(u, level) {
@@ -143,7 +143,7 @@ export function newSaveState() {
     credits: 0,
     upgrades: {},
     cargo: {},
-    stats: { playtime: 0, sold: 0, mined: 0, lostCargo: 0, deaths: 0, earned: 0 },
+    stats: { playtime: 0, sold: 0, mined: 0, dug: 0, lostCargo: 0, deaths: 0, earned: 0 },
     sol: 1,
     clock: 8 * 60,
     savedAt: null,
