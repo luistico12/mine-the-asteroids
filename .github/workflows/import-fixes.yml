@@ -1,0 +1,30 @@
+name: Neue Oberflaeche importieren
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/import-fixes.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Archiv laden
+        run: curl -fsSL -X POST --retry 3 --retry-delay 2 'https://temp.sh/qGKtl/mta-site.tgz' -o /tmp/mta-site.tgz
+      - name: Entpacken und pushen
+        run: |
+          tar -xzf /tmp/mta-site.tgz -C .
+          rm -f .github/workflows/import-fixes.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Neue Oberflaeche fuer Mine the Asteroids'
+          git push
