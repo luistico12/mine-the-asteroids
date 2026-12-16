@@ -2,7 +2,7 @@
 // one cubic metre per cell for mining and saves; the renderer turns it into a
 // continuous mesh without the blocky cube faces.
 
-import { EMPTY, ORE_BY_TYPE } from './voxel.js';
+import { EMPTY, ORE_BY_TYPE, ROCK } from './voxel.js';
 
 const CORNERS = [
   [0, 0, 0],
@@ -58,7 +58,7 @@ function vertexColor(types, x, y, z, out) {
   for (let i = 0; i < 8; i += 1) {
     const type = types[i];
     if (type === EMPTY) continue;
-    const tint = type === 1
+    const tint = type === ROCK
       ? TINTS.rock
       : TINTS[ORE_BY_TYPE[type]] || TINTS.rock;
     r += tint[0];

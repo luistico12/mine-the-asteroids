@@ -73,6 +73,9 @@ export class UI {
       banner: document.getElementById('banner'),
       touch: document.getElementById('touch-controls'),
       counter: document.querySelector('.hud-counter'),
+      progressFill: document.querySelector('[data-bind="progress-fill"]'),
+      airFill: document.querySelector('[data-bind="air-fill"]'),
+      enterButton: document.querySelector('[data-touch="enter"]'),
     };
 
     this.bannerTimer = null;
@@ -81,7 +84,6 @@ export class UI {
     this.hitTimer = null;
     this.currentScreen = 'menu';
     this.mobile = this.detectTouch();
-    this.leaderboardLoaded = false;
     this.lander = null;
     this.padDirs = new Set();
     this.swallowNextClick = false;
@@ -99,11 +101,12 @@ export class UI {
   set(key, value) {
     const list = this.binds.get(key);
     if (!list) return;
+    const next = String(value);
     for (const element of list) {
       if (element.tagName === 'INPUT' || element.tagName === 'SELECT' || element.tagName === 'OUTPUT') {
-        element.value = value;
-      } else {
-        element.textContent = value;
+        if (element.value !== next) element.value = next;
+      } else if (element.textContent !== next) {
+        element.textContent = next;
       }
     }
   }
@@ -159,10 +162,6 @@ export class UI {
     this.updateHud(this.game.hudData());
   }
 
-  resumeRun() {
-    this.enterRun();
-  }
-
   renderTouchMode() {
     document.body.classList.toggle('touch-mode', this.mobile);
   }
@@ -187,6 +186,7 @@ export class UI {
     this.set('pause-day', String(data.day));
     this.set('pause-air', `${Math.round(data.air)} s`);
     this.set('pause-rest', `${this.money(data.remaining)} m³`);
+    this.overlays.pause.querySelector('[data-action="resume"]')?.focus({ preventScroll: true });
   }
 
   showLander(data) {
@@ -476,6 +476,11 @@ export class UI {
   }
 
   bindActions() {
+    document.addEventListener('pointerdown', () => {
+      this.swallowNextClick = false;
+      clearTimeout(this.swallowClickTimer);
+    }, true);
+
     document.addEventListener('click', (event) => {
       if (this.swallowNextClick) {
         this.swallowNextClick = false;
@@ -632,7 +637,6 @@ export class UI {
   }
 
   async loadLeaderboard() {
-    this.leaderboardLoaded = true;
     const body = document.querySelector('[data-bind="leaderboard-body"]');
     const note = document.querySelector('[data-bind="leaderboard-note"]');
     if (!body) return;
@@ -793,14 +797,12 @@ export class UI {
   updateHud(data) {
     this.set('day', String(data.day));
     this.set('volume', this.money(data.remaining));
-    const fill = document.querySelector('[data-bind="progress-fill"]');
-    if (fill) fill.style.width = `${data.percent}%`;
+    if (this.el.progressFill) this.el.progressFill.style.width = `${data.percent}%`;
     this.set('percent', String(Math.round(data.percent)));
     this.set('money', this.money(data.money));
     this.set('air-value', String(Math.ceil(data.air)));
     const percent = airPercent(data.air, data.airMax);
-    const airFill = document.querySelector('[data-bind="air-fill"]');
-    if (airFill) airFill.style.width = `${percent}%`;
+    if (this.el.airFill) this.el.airFill.style.width = `${percent}%`;
     this.set('tool', data.tool);
     this.set('gun', data.gun);
     this.set('ore', `${data.ore.iron} / ${data.ore.crystal} / ${data.ore.rare}`);
@@ -817,8 +819,7 @@ export class UI {
       prompt.hidden = !text;
       if (text) prompt.textContent = text;
     }
-    const enterButton = document.querySelector('[data-touch="enter"]');
-    if (enterButton) enterButton.classList.toggle('is-ready', Boolean(data.nearLander));
+    if (this.el.enterButton) this.el.enterButton.classList.toggle('is-ready', Boolean(data.nearLander));
   }
 
   banner(title, subtitle = '') {

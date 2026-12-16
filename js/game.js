@@ -216,6 +216,7 @@ export class Game {
         return;
       }
       this.keys.add(event.code);
+      if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') this.input.jet = true;
       if (event.code === 'Escape' && this.state === 'playing') {
         this.pause();
         // Keep the same keypress from reaching the UI handler, which would
@@ -228,7 +229,12 @@ export class Game {
         this.jump();
       }
     });
-    window.addEventListener('keyup', (event) => this.keys.delete(event.code));
+    window.addEventListener('keyup', (event) => {
+      this.keys.delete(event.code);
+      if (event.code === 'ShiftLeft' || event.code === 'ShiftRight') {
+        this.input.jet = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+      }
+    });
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.input.mine = false;
@@ -276,7 +282,6 @@ export class Game {
 
   applySettings(settings) {
     this.effects.setReducedMotion(settings.reducedMotion);
-    this.effects.setQuality(this.space.view.particles);
     this.space.setQuality(settings.quality);
     this.effects.setQuality(this.space.view.particles);
     this.audio.setSound(settings.sound);
@@ -498,6 +503,7 @@ export class Game {
 
   startRun() {
     this.audio.ensure();
+    this.save.world.holes = [];
     this.buildWorld();
     this.saveTimer = 0;
     this.save.run = null;
@@ -545,7 +551,7 @@ export class Game {
     if (this.state !== 'paused') return;
     this.state = 'playing';
     this.audio.startMusic();
-    this.ui?.resumeRun();
+    this.ui?.enterRun();
     if (!this.ui?.mobile && this.save.settings.control !== 'touch') this.lockPointer();
   }
 
@@ -618,6 +624,12 @@ export class Game {
     this.resetTouch();
     this.audio.stopMusic();
     document.exitPointerLock?.();
+    if (this.cargo.iron > 0 || this.cargo.crystal > 0 || this.cargo.rare > 0) {
+      const sale = saleValue(this.cargo);
+      this.save.money += sale.money;
+      this.sold += sale.money;
+      this.cargo = { iron: 0, crystal: 0, rare: 0 };
+    }
     const days = this.day;
     this.save.runsPlayed += 1;
     this.save.best.days = Math.max(this.save.best.days, days);

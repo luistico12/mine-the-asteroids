@@ -635,12 +635,8 @@ input[type='range'] {
 
 .hud-pause {
   position: absolute;
-  top: clamp(10px, 1.6vw, 20px);
-  right: 50%;
-  transform: translateX(50%);
-  margin-top: -64px;
-  opacity: 0;
-  pointer-events: none;
+  right: clamp(10px, 1.6vw, 20px);
+  bottom: clamp(10px, 1.6vw, 20px);
 }
 
 .touch-mode .hud-pause,
