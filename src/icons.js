@@ -38,6 +38,7 @@ export const ICONS = {
   mouse: S(`<rect x="6" y="3" width="12" height="18" rx="6" fill="${W}"/><path d="M12 3v7M6 10h12" stroke-width="1.6"/>`),
   sun: S(`<circle cx="12" cy="12" r="4.5" fill="${Y}"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/>`),
   warning: S(`<path d="M12 3l10 17H2L12 3z" fill="${Y}"/><path d="M12 9v5" stroke-width="2.4"/><circle cx="12" cy="17" r="1.2" fill="${INK}" stroke="none"/>`),
+  rover: S(`<rect x="3" y="10" width="18" height="7" rx="2.5" fill="${Y}"/><path d="M7 10V7h7l3 3" fill="${W}"/><circle cx="7.5" cy="17.5" r="2.6" fill="${INK}"/><circle cx="16.5" cy="17.5" r="2.6" fill="${INK}"/><circle cx="7.5" cy="17.5" r="1" fill="${G}" stroke="none"/><circle cx="16.5" cy="17.5" r="1" fill="${G}" stroke="none"/><path d="M17 7V4" stroke-width="1.6"/><circle cx="17" cy="3.6" r="1.2" fill="${O}" stroke-width="1.2"/>`),
 };
 
 export function icon(name, cls = '') {

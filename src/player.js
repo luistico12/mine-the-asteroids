@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { FLOOR_Y, STATION, PAD, SPAWN, TERMINAL_POINT, ROCKET_POINT, terrainHeight } from './world.js';
+import { FLOOR_Y, STATION, PAD, SPAWN, TERMINAL_POINT, ROCKET_POINT } from './world.js';
+import { ORE_TYPES } from './terrain.js';
 import { audio } from './audio.js';
 
 const GRAVITY = 17.5;
@@ -17,22 +18,18 @@ const JET_REGEN = 38;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
-function groundAt(x, z) {
-  let g = terrainHeight(x, z);
-  if (x >= -6.3 && x <= 6.3 && z >= -21.9 && z <= -11.3) g = Math.max(g, FLOOR_Y);
-  if (Math.hypot(x - PAD.x, z - PAD.z) <= PAD.r) g = Math.max(g, PAD.top);
-  return g;
-}
-
 export function createPlayer(camera, world, hooks) {
+  const rover = world.rover;
+  const groundAt = (x, z) => world.groundAt(x, z);
   const pos = new THREE.Vector3(SPAWN.x, SPAWN.y, SPAWN.z);
   const vel = new THREE.Vector3();
+  const camPos = new THREE.Vector3();
   const state = {
     yaw: SPAWN.yaw, pitch: -0.04, onGround: true, airTime: 0,
     oxygen: 100, jetFuel: 100, toolIndex: 0, flashlightOn: false,
     active: false, pointerLocked: false, respawning: false,
     nearInteract: null, aimInfo: null, jetActive: false, miningActive: false,
-    inStation: true, sprinting: false,
+    inStation: true, inRover: false, sprinting: false,
   };
 
   const keys = new Set();
@@ -134,13 +131,90 @@ export function createPlayer(camera, world, hooks) {
     pos.y < FLOOR_Y + 3.5 && pos.y > FLOOR_Y - 0.5
   );
 
+  const spotFree = (x, z) => {
+    if (x > -6.9 && x < 6.9 && z > -22.6 && z < -10.7) return false;
+    for (const b of world.colliders) {
+      if (b.maxY < groundAt(x, z) + 0.5) continue;
+      const cx = clamp(x, b.minX, b.maxX), cz = clamp(z, b.minZ, b.maxZ);
+      const dx = x - cx, dz = z - cz;
+      if (dx * dx + dz * dz < (RADIUS + 0.15) * (RADIUS + 0.15)) return false;
+    }
+    return true;
+  };
+
   const respawn = () => {
     pos.set(SPAWN.x, SPAWN.y, SPAWN.z);
     vel.set(0, 0, 0);
     state.yaw = SPAWN.yaw; state.pitch = -0.04;
     state.onGround = true; state.airTime = 0;
+    state.inRover = false;
     mouseDown = false;
     landDip = 0; shake = 0;
+    rover.reset();
+    tool.visible = state.active;
+  };
+
+  const camFree = (x, y, z) => {
+    if (x > -6.9 && x < 6.9 && z > -22.6 && z < -10.7 && y < 5.2) return false;
+    for (const b of world.colliders) {
+      if (x > b.minX - 0.25 && x < b.maxX + 0.25 && y > b.minY - 0.25 && y < b.maxY + 0.25 && z > b.minZ - 0.25 && z < b.maxZ + 0.25) return false;
+    }
+    return y > groundAt(x, z) + 0.45;
+  };
+  const _chase = new THREE.Vector3();
+  const chaseTarget = (out) => {
+    const fx = Math.sin(rover.yaw), fz = Math.cos(rover.yaw);
+    const ax = rover.pos.x, ay = rover.pos.y + 2.1, az = rover.pos.z;
+    const tx = rover.pos.x - fx * 7.6, ty = rover.pos.y + 3.3, tz = rover.pos.z - fz * 7.6;
+    let bestT = 0;
+    for (let s = 0.12; s <= 1.0001; s += 0.045) {
+      const px = ax + (tx - ax) * s, py = ay + (ty - ay) * s, pz = az + (tz - az) * s;
+      if (!camFree(px, py, pz)) break;
+      bestT = s;
+    }
+    // when a wall is close behind, lift the camera above the rover instead of clipping into it
+    const lift = (1 - bestT) * 2.6;
+    out.set(ax + (tx - ax) * bestT, ay + (ty - ay) * bestT + lift, az + (tz - az) * bestT);
+    return out;
+  };
+
+  const enterRover = () => {
+    if (state.inRover || state.respawning) return;
+    state.inRover = true;
+    mouseDown = false;
+    keys.clear();
+    jumpQueued = false;
+    tool.visible = false;
+    state.aimInfo = null;
+    state.miningActive = false;
+    world.setBeam(false); world.setImpact(false);
+    chaseTarget(camPos);
+    audio.click();
+    hooks.onRover(true);
+  };
+
+  const exitRover = () => {
+    if (!state.inRover) return;
+    state.inRover = false;
+    rover.stop();
+    keys.clear();
+    mouseDown = false;
+    const cy = Math.cos(rover.yaw), sy = Math.sin(rover.yaw);
+    const candidates = [[-2.1, 0], [2.1, 0], [0, -2.9], [0, 2.9]];
+    let px = rover.pos.x - cy * 2.1, pz = rover.pos.z + sy * 2.1;
+    for (const [lx, lz] of candidates) {
+      const wx = rover.pos.x + lx * cy + lz * sy;
+      const wz = rover.pos.z - lx * sy + lz * cy;
+      if (spotFree(wx, wz)) { px = wx; pz = wz; break; }
+    }
+    pos.set(px, groundAt(px, pz), pz);
+    vel.set(0, 0, 0);
+    state.yaw = rover.yaw + Math.PI;
+    state.pitch = -0.05;
+    state.onGround = true; state.airTime = 0;
+    tool.visible = state.active;
+    audio.click();
+    hooks.onRover(false);
   };
 
   const setTool = (i) => {
@@ -178,8 +252,10 @@ export function createPlayer(camera, world, hooks) {
     if (code === 'Digit1') setTool(0);
     if (code === 'Digit2') setTool(1);
     if (code === 'Digit3' || code === 'Digit4') hooks.onToolDenied(code === 'Digit3' ? 2 : 3);
-    if (code === 'KeyE' && state.pointerLocked && state.nearInteract) {
-      hooks.onInteract(state.nearInteract);
+    if (code === 'KeyE' && state.pointerLocked) {
+      if (state.inRover) exitRover();
+      else if (state.nearInteract === 'rover') enterRover();
+      else if (state.nearInteract) hooks.onInteract(state.nearInteract);
     }
   };
   const onKeyUp = (e) => { keys.delete(e.code); };
@@ -197,11 +273,57 @@ export function createPlayer(camera, world, hooks) {
   window.addEventListener('blur', onBlur);
 
   // -------------------------------------------------------------------------
+  // Driving
+  // -------------------------------------------------------------------------
+  const updateDriving = (dt, stats, settings) => {
+    const canControl = state.pointerLocked && !state.respawning;
+    let fwd = 0, steer = 0;
+    if (canControl) {
+      if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) steer += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) steer -= 1;
+    }
+    rover.update(dt, { fwd, steer, brake: canControl && keys.has('Space') });
+
+    // the cabin refills air and jetpack fuel
+    state.inStation = false;
+    state.oxygen = Math.min(stats.o2Max, state.oxygen + 30 * dt);
+    state.jetFuel = Math.min(stats.jetFuelMax, state.jetFuel + 40 * dt);
+    state.nearInteract = 'roverExit';
+    state.aimInfo = null;
+    state.miningActive = false;
+    state.jetActive = false;
+    state.sprinting = false;
+    state.onGround = true;
+    jumpQueued = false;
+    audio.setLoop('mine', 0);
+    audio.setLoop('jet', Math.min(0.1, 0.02 + Math.abs(rover.speed) * 0.006));
+    world.setBeam(false); world.setImpact(false);
+    tool.visible = false;
+
+    // chase camera (pulled in when a wall or the station is in the way)
+    const fx = Math.sin(rover.yaw), fz = Math.cos(rover.yaw);
+    chaseTarget(_chase);
+    const k = 1 - Math.exp(-7 * dt);
+    camPos.x += (_chase.x - camPos.x) * k;
+    camPos.y += (_chase.y - camPos.y) * k;
+    camPos.z += (_chase.z - camPos.z) * k;
+    const cy = Math.max(camPos.y, groundAt(camPos.x, camPos.z) + 0.6);
+    camera.position.set(camPos.x, cy, camPos.z);
+    camera.lookAt(rover.pos.x + fx * 2.0, rover.pos.y + 1.45, rover.pos.z + fz * 2.0);
+  };
+
+  // -------------------------------------------------------------------------
   // Update
   // -------------------------------------------------------------------------
   const update = (dt, stats, settings) => {
     if (!state.active) {
       audio.setLoop('mine', 0); audio.setLoop('jet', 0);
+      return;
+    }
+    if (state.inRover) {
+      updateDriving(dt, stats, settings);
       return;
     }
     const locked = state.pointerLocked;
@@ -283,6 +405,7 @@ export function createPlayer(camera, world, hooks) {
         }
       }
       // horizontal
+      const oldX = pos.x, oldZ = pos.z;
       pos.x += vel.x * h;
       pos.z += vel.z * h;
       for (const b of world.colliders) {
@@ -308,6 +431,14 @@ export function createPlayer(camera, world, hooks) {
           else { pos.z = b.maxZ + RADIUS; if (vel.z < 0) vel.z = 0; }
         }
       }
+      // dug walls are too steep to walk up: block the step (slide along instead)
+      if (groundAt(pos.x, pos.z) - pos.y > STEP) {
+        const gx = groundAt(pos.x, oldZ);
+        const gz = groundAt(oldX, pos.z);
+        if (gx - pos.y <= STEP) { pos.z = oldZ; vel.z = 0; }
+        else if (gz - pos.y <= STEP) { pos.x = oldX; vel.x = 0; }
+        else { pos.x = oldX; pos.z = oldZ; vel.x = 0; vel.z = 0; }
+      }
       // terrain / floor / pad
       const gy = groundAt(pos.x, pos.z);
       if (pos.y <= gy) {
@@ -317,7 +448,28 @@ export function createPlayer(camera, world, hooks) {
         state.onGround = true;
       }
     }
+    // settle after horizontal moves (step-up)
+    const gyEnd = groundAt(pos.x, pos.z);
+    if (pos.y < gyEnd) { pos.y = gyEnd; if (vel.y < 0) vel.y = 0; state.onGround = true; }
     if (pos.y < -8) respawn();
+
+    // keep the player out of the rover body
+    {
+      const dx = pos.x - rover.pos.x, dz = pos.z - rover.pos.z;
+      if (Math.abs(pos.y - rover.pos.y) < 2.4 && Math.abs(dx) < 4 && Math.abs(dz) < 4) {
+        const cy = Math.cos(rover.yaw), sy = Math.sin(rover.yaw);
+        const lx = dx * cy - dz * sy;
+        const lz = dx * sy + dz * cy;
+        const hw = 1.32 + RADIUS, hl = 2.05 + RADIUS;
+        if (Math.abs(lx) < hw && Math.abs(lz) < hl) {
+          let nlx = lx, nlz = lz;
+          if (hw - Math.abs(lx) < hl - Math.abs(lz)) nlx = Math.sign(lx || 1) * hw;
+          else nlz = Math.sign(lz || 1) * hl;
+          pos.x = rover.pos.x + nlx * cy + nlz * sy;
+          pos.z = rover.pos.z - nlx * sy + nlz * cy;
+        }
+      }
+    }
 
     if (landImpact > 0) {
       landDip = Math.min(0.22, landImpact * 0.012);
@@ -351,12 +503,14 @@ export function createPlayer(camera, world, hooks) {
     if (!state.respawning) {
       const dTerm = Math.hypot(pos.x - TERMINAL_POINT.x, pos.z - TERMINAL_POINT.z);
       const dRocket = Math.hypot(pos.x - ROCKET_POINT.x, pos.z - ROCKET_POINT.z);
+      const dRover = Math.hypot(pos.x - rover.pos.x, pos.z - rover.pos.z);
       if (dTerm < 2.3 && pos.y < FLOOR_Y + 1.2) state.nearInteract = 'terminal';
       else if (dRocket < 2.7 && pos.y < 2.2) state.nearInteract = 'rocket';
+      else if (dRover < 3.1 && Math.abs(pos.y - rover.pos.y) < 2.6) state.nearInteract = 'rover';
     }
 
     // -----------------------------------------------------------------------
-    // Mining
+    // Digging the ground
     // -----------------------------------------------------------------------
     const wantMine = mouseDown && canControl;
     let miningNow = false;
@@ -364,58 +518,36 @@ export function createPlayer(camera, world, hooks) {
     const toolId = state.toolIndex === 1 ? 'breitstrahl' : 'laser';
     if (wantMine) {
       raycaster.setFromCamera(centerNdc, camera);
-      const res = world.raycast(raycaster, stats.range);
+      const res = world.raycastTerrain(raycaster.ray.origin, raycaster.ray.direction, stats.range);
       if (res) {
-        const target = res.target;
-        const pct = Math.max(0, Math.min(1, target.hp / target.hpMax));
-        aim = { name: target.name, pct, full: false };
+        const vein = res.vein;
+        const pct = vein ? Math.max(0, Math.min(1, vein.remaining / vein.total)) : null;
+        aim = { name: vein ? vein.name : 'Gestein', pct, full: false };
         if (!hooks.canMine()) {
           aim.full = true;
           cargoWarnTimer -= dt;
           if (cargoWarnTimer <= 0) { cargoWarnTimer = 2.4; hooks.onCargoFull(); }
         } else {
           miningNow = true;
-          const power = 24 * stats.mineMul * (toolId === 'breitstrahl' ? 0.85 : 1);
-          target.hp -= power * dt;
-          // secondary target for Breitstrahl
-          if (toolId === 'breitstrahl') {
-            let best = null, bestD = 3.4;
-            for (const t of world.targets) {
-              const tt = t.userData.target;
-              if (!tt || !tt.active || tt === target) continue;
-              const c = tt.kind === 'asteroid' ? tt.mesh.position : tt.pos;
-              const d = c.distanceTo(res.hit.point) - (tt.radius || 0.4);
-              if (d < bestD) { bestD = d; best = tt; }
-            }
-            if (best) {
-              best.hp -= power * 0.55 * dt;
-              if (best.hp <= 0) {
-                const r2 = world.breakTarget(best);
-                audio.rockBreak();
-                hooks.onBreak(r2);
-              }
-            }
-          }
-          hitPoint.copy(res.hit.point);
+          const power = 1.6 * stats.mineMul * (toolId === 'breitstrahl' ? 1.2 : 1);
+          const radius = toolId === 'breitstrahl' ? 1.75 : 1.15;
+          const digRes = world.dig(res.point, dt, power, radius);
+          hitPoint.copy(res.point);
           muzzle.getWorldPosition(muzzlePos);
-          world.setBeam(true, muzzlePos, hitPoint, toolId === 'breitstrahl' ? 'cyan' : 'orange');
-          world.setImpact(true, hitPoint, toolId === 'breitstrahl' ? 'cyan' : 'orange');
+          const beamColor = toolId === 'breitstrahl' ? 'cyan' : 'orange';
+          world.setBeam(true, muzzlePos, hitPoint, beamColor);
+          world.setImpact(true, hitPoint, beamColor);
           mineSparkTimer -= dt;
           if (mineSparkTimer <= 0) {
             mineSparkTimer = 0.055;
-            world.spawnSparks(hitPoint, toolId === 'breitstrahl' ? 0x7fe3ff : 0xffb347, 3, 3.4);
+            const oreKey = vein ? vein.key : null;
+            world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffb347, 3, 3.4);
+            if (oreKey && Math.random() < 0.55) world.spawnChunks(hitPoint, ORE_TYPES[oreKey].chunk, 1);
+            else if (!oreKey && Math.random() < 0.22) world.spawnChunks(hitPoint, 0x9c8b78, 1);
           }
           toolKick = Math.max(toolKick, 0.03);
           if (settings.shake) shake = Math.max(shake, 0.035);
-          if (target.hp <= 0) {
-            const r = world.breakTarget(target);
-            audio.rockBreak();
-            world.setBeam(false);
-            world.setImpact(false);
-            if (settings.shake) shake = Math.max(shake, 0.16);
-            hooks.onBreak(r);
-            aim = null;
-          }
+          if (digRes.dugM3 > 0 || Object.keys(digRes.ore).length > 0) hooks.onDig(digRes);
         }
       }
     }
@@ -456,7 +588,7 @@ export function createPlayer(camera, world, hooks) {
   };
 
   const onMouseMove = (dx, dy, sens) => {
-    if (!state.active || !state.pointerLocked || state.respawning) return;
+    if (!state.active || !state.pointerLocked || state.respawning || state.inRover) return;
     const s = 0.0022 * sens;
     state.yaw -= dx * s;
     state.pitch -= dy * s;
@@ -465,7 +597,7 @@ export function createPlayer(camera, world, hooks) {
 
   const setActive = (on) => {
     state.active = on;
-    tool.visible = on;
+    tool.visible = on && !state.inRover;
     if (!on) {
       keys.clear(); mouseDown = false; jumpQueued = false;
       world.setBeam(false); world.setImpact(false);
@@ -488,8 +620,8 @@ export function createPlayer(camera, world, hooks) {
   };
 
   return {
-    state, pos, vel, tool, camera,
-    update, onMouseMove, setActive, setTool, respawn, resetForNewGame,
+    state, pos, vel, tool, camera, rover,
+    update, onMouseMove, setActive, setTool, respawn, resetForNewGame, enterRover, exitRover,
     get oxygen() { return state.oxygen; },
     set oxygen(v) { state.oxygen = v; },
     get jetFuel() { return state.jetFuel; },

@@ -40,8 +40,11 @@ const SETTINGS_ROWS = {
 const CONTROLS = [
   ['Bewegen', ['W', 'A', 'S', 'D']],
   ['Umsehen', ['Maus']],
-  ['Abbauen', ['LMT']],
+  ['Boden abbauen', ['LMT']],
   ['Benutzen / Verkaufen', ['E']],
+  ['Rover ein-/aussteigen', ['E']],
+  ['Rover fahren', ['W', 'A', 'S', 'D']],
+  ['Rover bremsen', ['Leertaste']],
   ['Springen / Jetpack', ['Leertaste']],
   ['Sprint', ['Shift']],
   ['Werkzeug wechseln', ['1', '2']],
@@ -63,6 +66,8 @@ export function createUI(handlers) {
     compass: { ticks: [], labels: [], markers: [], width: 600, pxPerDeg: 4 },
     hudCache: {},
     respawnTimer: null,
+    menuHoverArmed: false,
+    pauseHoverArmed: false,
   };
 
   // -------------------------------------------------------------------------
@@ -103,6 +108,7 @@ export function createUI(handlers) {
     items.push({ action: 'quit', label: 'Beenden' });
     ui.menuButtons = items;
     ui.menuIndex = 0;
+    ui.menuHoverArmed = false;
     const list = $('menu-list');
     list.innerHTML = items.map((it, i) => `<li><button data-action="${it.action}" data-idx="${i}" class="${i === 0 ? 'selected' : ''}"><span class="arrow">${icon('play')}</span><span>${it.label}</span></button></li>`).join('');
     const card = $('save-card');
@@ -136,7 +142,9 @@ export function createUI(handlers) {
     const btn = e.target.closest('button[data-action]');
     if (btn) activateMenu(btn.dataset.action);
   });
+  $('menu-list').addEventListener('mousemove', () => { ui.menuHoverArmed = true; });
   $('menu-list').addEventListener('mouseover', (e) => {
+    if (!ui.menuHoverArmed) return;
     const btn = e.target.closest('button[data-idx]');
     if (btn && Number(btn.dataset.idx) !== ui.menuIndex) { setMenuIndex(Number(btn.dataset.idx)); audio.hover(); }
   });
@@ -298,13 +306,13 @@ export function createUI(handlers) {
       strip.appendChild(el);
       return { el, dist: el.querySelector('.cm-dist') };
     };
-    ui.compass.markers = [mk('station', 'station'), mk('rocket', 'rocket')];
+    ui.compass.markers = [mk('station', 'station'), mk('rocket', 'rocket'), mk('rover', 'rover')];
     const w = strip.parentElement.clientWidth || 600;
     ui.compass.width = w;
     ui.compass.pxPerDeg = w / 150;
   };
 
-  const updateCompass = (yaw, px, pz) => {
+  const updateCompass = (yaw, px, pz, roverX, roverZ, inRover) => {
     const c = ui.compass;
     const w = c.width;
     const center = w / 2;
@@ -320,14 +328,17 @@ export function createUI(handlers) {
     const targets = [
       { x: 0, z: -16.6, label: 'Station' },
       { x: 10.6, z: -9.2, label: 'Rakete' },
+      { x: roverX, z: roverZ, label: 'Rover' },
     ];
     c.markers.forEach((m, i) => {
       const t = targets[i];
+      if (!t) return;
       const dx = t.x - px, dz = t.z - pz;
       const bearing = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
       const rel = ((bearing - heading + 540) % 360) - 180;
       const dist = Math.hypot(dx, dz);
-      if (Math.abs(rel) > 74 || (i === 0 && dist < 4.5)) { m.el.style.opacity = '0'; return; }
+      const hide = Math.abs(rel) > 74 || (i === 0 && dist < 4.5) || (i === 2 && (inRover || dist < 3.5));
+      if (hide) { m.el.style.opacity = '0'; return; }
       m.el.style.opacity = '';
       m.el.style.left = `${center + rel * c.pxPerDeg}px`;
       m.dist.textContent = `${t.label} ${Math.round(dist)} m`;
@@ -360,7 +371,14 @@ export function createUI(handlers) {
 
   ui.updateHUD = (d) => {
     // compass
-    updateCompass(d.yaw, d.px, d.pz);
+    updateCompass(d.yaw, d.px, d.pz, d.roverX, d.roverZ, d.inRover);
+    // driving mode hides the on-foot HUD parts
+    if (ui.hudCache.driving !== !!d.inRover) {
+      ui.hudCache.driving = !!d.inRover;
+      $('hud').classList.toggle('driving', !!d.inRover);
+    }
+    setText('hud-dug', 'dug', `${fmtKg(d.dug || 0)} m³`);
+    setText('hud-scanner', 'scanner', d.scanner || '');
     // oxygen
     const o2pct = clamp(d.oxygen / d.o2Max, 0, 1);
     const o2bar = $('hud-o2-bar');
@@ -397,8 +415,14 @@ export function createUI(handlers) {
     const fg = $('mine-ring');
     if (d.aimInfo) {
       ring.classList.add('show');
-      fg.style.strokeDashoffset = `${113.1 * clamp(d.aimInfo.pct, 0, 1)}`;
-      setText('hud-target', 'target', d.aimInfo.full ? `${d.aimInfo.name} · Frachtraum voll!` : `${d.aimInfo.name} · ${Math.round(d.aimInfo.pct * 100)} %`);
+      const full = d.aimInfo.full ? `${d.aimInfo.name} · Frachtraum voll!` : null;
+      if (d.aimInfo.pct == null) {
+        fg.style.strokeDashoffset = '113.1';
+        setText('hud-target', 'target', full || d.aimInfo.name);
+      } else {
+        fg.style.strokeDashoffset = `${113.1 * clamp(d.aimInfo.pct, 0, 1)}`;
+        setText('hud-target', 'target', full || `${d.aimInfo.name} · ${Math.round(d.aimInfo.pct * 100)} %`);
+      }
     } else {
       ring.classList.remove('show');
       setText('hud-target', 'target', '');
@@ -407,14 +431,18 @@ export function createUI(handlers) {
     const prompt = $('hud-prompt');
     if (d.nearInteract && !d.aimInfo) {
       prompt.classList.remove('hidden');
-      setText('hud-prompt-text', 'prompt', d.nearInteract === 'terminal' ? 'Upgrade-Terminal öffnen' : 'Handelsrakete – Fracht verkaufen');
+      const ptxt = d.nearInteract === 'terminal' ? 'Upgrade-Terminal öffnen'
+        : d.nearInteract === 'rover' ? 'Rover besteigen'
+        : d.nearInteract === 'roverExit' ? 'Rover verlassen'
+        : 'Handelsrakete – Fracht verkaufen';
+      setText('hud-prompt-text', 'prompt', ptxt);
     } else {
       prompt.classList.add('hidden');
     }
     // low oxygen
-    const low = o2pct <= 0.25;
-    $('hud-vignette').classList.toggle('low', low && !d.inStation);
-    $('hud-warning').classList.toggle('hidden', !(low && !d.inStation));
+    const low = o2pct <= 0.25 && !d.inStation && !d.inRover;
+    $('hud-vignette').classList.toggle('low', low);
+    $('hud-warning').classList.toggle('hidden', !low);
   };
 
   // -------------------------------------------------------------------------
@@ -525,11 +553,11 @@ export function createUI(handlers) {
     $('sell-credits').textContent = fmtInt(st.credits);
     if (owned.length === 0) {
       ui.sSellRow = 0;
-      rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Baue Asteroiden oder Kristalladern ab und komm mit Beute zurück. Die Handelsrakete nimmt dir alles ab.</p></div>`;
+      rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe im Abbaufeld den Boden ab und sammle Erz aus den Adern. Die Handelsrakete nimmt dir alles ab.</p></div>`;
       $('sell-icon').innerHTML = icon('cargo');
       $('sell-cat').textContent = 'Handelsrakete';
       $('sell-name').textContent = 'Noch keine Fracht';
-      $('sell-desc').textContent = 'Sobald du Erz oder Kristalle an Bord hast, siehst du hier den Stückpreis und den Gesamtwert deiner Ladung.';
+      $('sell-desc').textContent = 'Sobald du Erz aus dem Boden geholt hast, siehst du hier den Stückpreis und den Gesamtwert deiner Ladung.';
       $('sell-count').textContent = '0';
       $('sell-weight-one').textContent = '–';
       $('sell-price').textContent = '–';
@@ -608,7 +636,7 @@ export function createUI(handlers) {
   const renderPause = () => {
     $('pause-list').innerHTML = PAUSE_ITEMS.map((it, i) => `<li><button data-action="${it.action}" data-idx="${i}" class="${i === ui.pauseIndex ? 'selected' : ''}"><span class="arrow">${icon('play')}</span><span>${it.label}</span></button></li>`).join('');
     const st = state();
-    $('pause-stats').innerHTML = `SOL ${st.sol} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Abgebaut: ${st.stats.mined} Brocken · Verkauft: ${fmtInt(st.stats.earned)} cr · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
+    $('pause-stats').innerHTML = `SOL ${st.sol} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Abgebaut: ${fmtKg(st.stats.dug || 0)} m³ · Verkauft: ${fmtInt(st.stats.earned)} cr · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
   };
   const setPauseIndex = (i) => {
     ui.pauseIndex = (i + PAUSE_ITEMS.length) % PAUSE_ITEMS.length;
@@ -623,6 +651,7 @@ export function createUI(handlers) {
   ui.openPause = () => {
     ui.mode = 'paused';
     ui.pauseIndex = 0;
+    ui.pauseHoverArmed = false;
     $('pause-modal').classList.remove('hidden');
     renderPause();
   };
@@ -632,7 +661,9 @@ export function createUI(handlers) {
     const btn = e.target.closest('button[data-action]');
     if (btn) activatePause(btn.dataset.action);
   });
+  $('pause-list').addEventListener('mousemove', () => { ui.pauseHoverArmed = true; });
   $('pause-list').addEventListener('mouseover', (e) => {
+    if (!ui.pauseHoverArmed) return;
     const btn = e.target.closest('button[data-idx]');
     if (btn) { const i = Number(btn.dataset.idx); if (i !== ui.pauseIndex) { setPauseIndex(i); audio.hover(); } }
   });
