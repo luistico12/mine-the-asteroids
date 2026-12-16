@@ -19,7 +19,7 @@ jobs:
           ref: main
       - name: Paket laden und entpacken
         run: |
-          curl -fsSL -X POST --retry 3 --retry-delay 2 "https://temp.sh/GKwEa/site-release.tgz" -o /tmp/site-release.tgz
+          curl -fsSL -X POST --retry 3 --retry-delay 2 "https://temp.sh/EFRWy/site-release.tgz" -o /tmp/site-release.tgz
           tar -xzf /tmp/site-release.tgz -C .
           rm -f .github/workflows/import-site.yml
       - name: Stand einchecken
