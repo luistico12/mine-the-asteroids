@@ -96,11 +96,11 @@ export const TOOLS = [
 
 // m³ per second while the guns fire on their own.
 export const GUNS = [
-  { id: 'none', name: 'Keine Bordkanone', price: 0, radius: 0, rate: 0, shots: 0 },
-  { id: 'mk1', name: 'Bordkanone MK I', price: 600, radius: 1.8, rate: 18, shots: 0.9 },
-  { id: 'mk2', name: 'Bordkanone MK II', price: 2400, radius: 2.7, rate: 45, shots: 1.2 },
-  { id: 'mk3', name: 'Bordkanone MK III', price: 8000, radius: 3.6, rate: 100, shots: 1.5 },
-  { id: 'mk4', name: 'Schwere Kanone', price: 26000, radius: 6.2, rate: 220, shots: 0.8 },
+  { id: 'none', name: 'Keine Bordkanone', price: 0, radius: 0, rate: 0, shots: 0, blurb: 'Ohne Kanone. Jeder Brocken wartet auf deinen Schlag.' },
+  { id: 'mk1', name: 'Bordkanone MK I', price: 600, radius: 1.8, rate: 18, shots: 0.9, blurb: 'Feuert selbstständig auf den Fels. Du gräbst weiter.' },
+  { id: 'mk2', name: 'Bordkanone MK II', price: 2400, radius: 2.7, rate: 45, shots: 1.2, blurb: 'Mehr Schuss, mehr Krater. Die Automatik nimmt sich den Rest.' },
+  { id: 'mk3', name: 'Bordkanone MK III', price: 8000, radius: 3.6, rate: 100, shots: 1.5, blurb: 'Durchgehender Beschuss. Der Fels hat keine Pause.' },
+  { id: 'mk4', name: 'Schwere Kanone', price: 26000, radius: 6.2, rate: 220, shots: 0.8, blurb: 'Schwere Geschütze für harten Fels. Laut, grob, wirksam.' },
 ];
 
 // Air tank tiers. `seconds` is the air at the start of each day.

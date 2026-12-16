@@ -19,13 +19,13 @@
       href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="./css/tokens.css" />
-    <link rel="stylesheet" href="./css/app.css" />
+    <link rel="stylesheet" href="./css/tokens.css?v=2.1.0" />
+    <link rel="stylesheet" href="./css/app.css?v=2.1.0" />
     <script type="importmap">
       {
         "imports": {
-          "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
-          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+          "three": "./vendor/three/three.module.min.js",
+          "three/addons/": "./vendor/three/addons/",
           "@supabase/supabase-js": "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm"
         }
       }
@@ -139,7 +139,7 @@
           <p class="menu-save" data-bind="menu-save" hidden></p>
 
           <footer class="menu-foot">
-            <span>Fassung 2.0</span>
+            <span>Fassung 2.1</span>
             <span>three.js · WebGL2</span>
           </footer>
         </div>
@@ -161,7 +161,8 @@
           <button class="btn btn--row" data-action="settings"><span>Einstellungen</span></button>
           <p class="menu-controls">
             WASD laufen · Maus umsehen · Linksklick schlagen · Leertaste springen · Shift Düsen ·
-            E einsteigen · Esc Pause
+            E einsteigen · Esc Pause<br />
+            Touch: links laufen, rechts wischen, Aktionen tippen
           </p>
         </nav>
 
@@ -171,7 +172,7 @@
       <section class="screen screen--panel" data-screen="leaderboard" hidden>
         <header class="panel-head">
           <div class="panel-head-row">
-            <p class="kicker">Aushang · Fassung 2.0</p>
+            <p class="kicker">Aushang · Fassung 2.1</p>
             <span class="sheet-meta">Stand: laufend</span>
           </div>
           <h2>Bestenliste</h2>
@@ -330,7 +331,7 @@
       <section class="screen screen--panel" data-screen="results" hidden>
         <header class="panel-head">
           <div class="panel-head-row">
-            <p class="kicker">Lauf beendet</p>
+            <p class="kicker" data-bind="result-kicker">Lauf beendet</p>
             <span class="sheet-meta">Abschlussbericht</span>
           </div>
           <h2 data-bind="result-headline">Erfolg</h2>
@@ -383,23 +384,35 @@
       </div>
     </div>
 
-    <div id="touch-controls" class="touch-controls" hidden>
-      <div class="touch-zone touch-zone--move" data-zone="move" aria-hidden="true"></div>
-      <div class="touch-zone touch-zone--look" data-zone="look" aria-hidden="true"></div>
+    <div id="touch-controls" class="touch-controls" role="group" aria-label="Touch-Steuerung" hidden>
+      <div class="touch-stage" data-touch-stage aria-hidden="true"></div>
       <div class="stick" data-stick="move" hidden aria-hidden="true">
         <span class="stick-knob"></span>
       </div>
-      <div class="stick stick--look" data-stick="look" hidden aria-hidden="true">
-        <span class="stick-knob"></span>
+      <div class="touch-pad" role="group" aria-label="Laufen">
+        <button type="button" class="pad-btn pad-btn--up" data-pad="up" aria-label="Vorwärts">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" /></svg>
+        </button>
+        <button type="button" class="pad-btn pad-btn--left" data-pad="left" aria-label="Links">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 6l-6 6 6 6" /></svg>
+        </button>
+        <span class="pad-center" aria-hidden="true"></span>
+        <button type="button" class="pad-btn pad-btn--right" data-pad="right" aria-label="Rechts">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6l6 6-6 6" /></svg>
+        </button>
+        <button type="button" class="pad-btn pad-btn--down" data-pad="down" aria-label="Rückwärts">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" /></svg>
+        </button>
       </div>
       <div class="touch-actions">
-        <button class="touch-btn touch-btn--big" data-touch="mine">Schlag</button>
-        <button class="touch-btn" data-touch="jet">Düsen</button>
-        <button class="touch-btn touch-btn--small" data-touch="enter">Lander</button>
-        <button class="touch-btn touch-btn--small" data-touch="pause">Pause</button>
+        <button type="button" class="touch-btn touch-btn--mine" data-touch="mine">Schlag</button>
+        <button type="button" class="touch-btn" data-touch="jump">Sprung</button>
+        <button type="button" class="touch-btn" data-touch="jet">Düsen</button>
+        <button type="button" class="touch-btn touch-btn--lander" data-touch="enter">Lander</button>
+        <button type="button" class="touch-btn touch-btn--small" data-touch="pause">Pause</button>
       </div>
     </div>
 
-    <script type="module" src="./js/main.js"></script>
+    <script type="module" src="./js/main.js?v=2.1.0"></script>
   </body>
 </html>

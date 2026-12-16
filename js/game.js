@@ -23,8 +23,9 @@ import {
   speedTier,
   toolTier,
 } from './core/economy.js';
-import { buildChunkMesh } from './core/voxel.js';
+import { buildSmoothChunkMesh } from './core/smooth.js';
 import { Effects } from './render/effects.js';
+import { createMoonMaterial, createMoonRockGeometry, loadMoonTextures } from './render/moon.js';
 import {
   createBolt,
   createBoulderGeometry,
@@ -93,7 +94,17 @@ export class Game {
     this.pitch = 0;
     this.keys = new Set();
     this.input = { mine: false, jet: false };
-    this.touch = { x: 0, y: 0, lookX: 0, lookY: 0, mine: false, jet: false };
+    this.touch = {
+      x: 0,
+      y: 0,
+      mine: false,
+      jet: false,
+      minePulse: 0,
+      jetPulse: 0,
+      movePulse: 0,
+      movePulseX: 0,
+      movePulseY: 0,
+    };
     this.pointerLocked = false;
     this.mineTimer = 0;
     this.toolSwing = 0;
@@ -101,11 +112,11 @@ export class Game {
     this.deadlineWarned = false;
 
     this.effects = new Effects(this.scene, { reducedMotion: save.settings.reducedMotion });
-    this.terrainMaterial = new THREE.MeshStandardMaterial({
+    this.moonTextures = loadMoonTextures(this.space.renderer);
+    this.terrainMaterial = createMoonMaterial(this.moonTextures, {
       vertexColors: true,
-      roughness: 0.96,
-      metalness: 0.03,
-      flatShading: true,
+      bumpScale: 0.5,
+      triplanar: true,
     });
 
     this.camera.add(this.createToolMount());
@@ -205,7 +216,12 @@ export class Game {
         return;
       }
       this.keys.add(event.code);
-      if (event.code === 'Escape' && this.state === 'playing') this.pause();
+      if (event.code === 'Escape' && this.state === 'playing') {
+        this.pause();
+        // Keep the same keypress from reaching the UI handler, which would
+        // otherwise see the fresh pause state and resume immediately.
+        event.stopImmediatePropagation();
+      }
       if (event.code === 'KeyE' && this.state === 'playing') this.tryEnterLander();
       if (event.code === 'Space' && this.state === 'playing') {
         event.preventDefault();
@@ -225,13 +241,17 @@ export class Game {
       if (event.button !== 0) return;
       this.audio.ensure();
       if (this.state === 'playing') this.input.mine = true;
-      if (!this.pointerLocked && this.save.settings.control !== 'touch') this.lockPointer();
+      if (!this.pointerLocked && !this.ui?.mobile && this.save.settings.control !== 'touch') this.lockPointer();
     });
     window.addEventListener('mouseup', () => {
       this.input.mine = false;
     });
     document.addEventListener('pointerlockchange', () => {
+      const wasLocked = this.pointerLocked;
       this.pointerLocked = document.pointerLockElement === canvas;
+      // Esc releases pointer lock before the key reaches the page, so losing
+      // the lock during play is the desktop pause gesture.
+      if (wasLocked && !this.pointerLocked && this.state === 'playing') this.pause();
     });
     window.addEventListener('mousemove', (event) => {
       if (!this.pointerLocked) return;
@@ -250,7 +270,8 @@ export class Game {
 
   lockPointer() {
     const canvas = this.space.renderer.domElement;
-    canvas.requestPointerLock?.();
+    const request = canvas.requestPointerLock?.();
+    if (request && typeof request.catch === 'function') request.catch(() => {});
   }
 
   applySettings(settings) {
@@ -269,6 +290,34 @@ export class Game {
     if (this.forward.lengthSq() < 1e-6) this.forward.set(0, 0, -1);
     this.forward.normalize();
     this.pitch = clamp(this.pitch - dy, -1.45, 1.4);
+  }
+
+  pressMine(down) {
+    this.touch.mine = Boolean(down);
+    if (down) this.touch.minePulse = Math.max(this.touch.minePulse, 0.36);
+  }
+
+  pressJet(down) {
+    this.touch.jet = Boolean(down);
+    if (down) this.touch.jetPulse = Math.max(this.touch.jetPulse, 0.32);
+  }
+
+  tapDirection(x, y) {
+    this.touch.movePulse = Math.max(this.touch.movePulse, 0.24);
+    this.touch.movePulseX = x;
+    this.touch.movePulseY = y;
+  }
+
+  resetTouch() {
+    this.touch.x = 0;
+    this.touch.y = 0;
+    this.touch.mine = false;
+    this.touch.jet = false;
+    this.touch.minePulse = 0;
+    this.touch.jetPulse = 0;
+    this.touch.movePulse = 0;
+    this.touch.movePulseX = 0;
+    this.touch.movePulseY = 0;
   }
 
   // ---------- world ----------
@@ -394,7 +443,7 @@ export class Game {
   }
 
   buildChunk(key, x, y, z) {
-    const data = buildChunkMesh(this.field, x, y, z);
+    const data = buildSmoothChunkMesh(this.field, x, y, z);
     if (!data) {
       this.chunks.set(key, { mesh: null });
       return;
@@ -402,6 +451,7 @@ export class Game {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+    geometry.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
     geometry.setAttribute('color', new THREE.BufferAttribute(data.colors, 3));
     geometry.computeBoundingSphere();
     const mesh = new THREE.Mesh(geometry, this.terrainMaterial);
@@ -425,12 +475,15 @@ export class Game {
     if (!this.field) return;
     const size = WORLD.chunk;
     const half = this.field.half;
-    const minX = Math.max(0, Math.floor((center.x - radius + half) / size));
-    const maxX = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.x + radius + half) / size));
-    const minY = Math.max(0, Math.floor((center.y - radius + half) / size));
-    const maxY = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.y + radius + half) / size));
-    const minZ = Math.max(0, Math.floor((center.z - radius + half) / size));
-    const maxZ = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.z + radius + half) / size));
+    // The smooth mesh reads one cell of margin on every side, so the
+    // neighbouring chunks have to be rebuilt as well.
+    const reach = radius + 1.05;
+    const minX = Math.max(0, Math.floor((center.x - reach + half) / size));
+    const maxX = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.x + reach + half) / size));
+    const minY = Math.max(0, Math.floor((center.y - reach + half) / size));
+    const maxY = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.y + reach + half) / size));
+    const minZ = Math.max(0, Math.floor((center.z - reach + half) / size));
+    const maxZ = Math.min(this.field.chunksPerAxis - 1, Math.floor((center.z + reach + half) / size));
     for (let z = minZ; z <= maxZ; z += 1) {
       for (let y = minY; y <= maxY; y += 1) {
         for (let x = minX; x <= maxX; x += 1) {
@@ -464,6 +517,7 @@ export class Game {
   }
 
   respawn() {
+    this.resetTouch();
     this.player.pos.set(this.spawn.x, this.spawn.y + 0.4, this.spawn.z);
     this.player.vel.set(0, 0, 0);
     this.player.up.set(0, 1, 0);
@@ -480,6 +534,7 @@ export class Game {
     this.state = 'paused';
     this.input.mine = false;
     this.input.jet = false;
+    this.resetTouch();
     document.exitPointerLock?.();
     this.audio.stopMusic();
     this.saveRun();
@@ -491,10 +546,12 @@ export class Game {
     this.state = 'playing';
     this.audio.startMusic();
     this.ui?.resumeRun();
+    if (!this.ui?.mobile && this.save.settings.control !== 'touch') this.lockPointer();
   }
 
   quitToMenu() {
     this.state = 'menu';
+    this.resetTouch();
     document.exitPointerLock?.();
     this.audio.stopMusic();
     this.clearChunks();
@@ -511,6 +568,7 @@ export class Game {
     this.state = 'lander';
     this.input.mine = false;
     this.input.jet = false;
+    this.resetTouch();
     this.audio.stopMusic();
     document.exitPointerLock?.();
     const sale = saleValue(this.cargo);
@@ -535,8 +593,12 @@ export class Game {
 
   nextDay() {
     const status = campaignStatus({ removed: this.runRemoved, target: CONTRACT.targetVolume, day: this.day });
-    if (status.over) {
-      this.finishRun(status.success, status.reason);
+    if (status.success) {
+      this.finishRun(true, status.reason);
+      return;
+    }
+    if (this.day >= CONTRACT.days) {
+      this.finishRun(false, 'deadline');
       return;
     }
     this.day += 1;
@@ -552,6 +614,8 @@ export class Game {
   finishRun(success, reason) {
     this.state = 'over';
     this.input.mine = false;
+    this.input.jet = false;
+    this.resetTouch();
     this.audio.stopMusic();
     document.exitPointerLock?.();
     const days = this.day;
@@ -619,7 +683,20 @@ export class Game {
     this.runRemoved = saved.removed;
     this.deadlineWarned = false;
     this.respawn();
-    this.air = clamp(saved.air, 1, airTier(this.save.upgrades.air).seconds);
+    if (saved.air <= 0.05) {
+      if (saved.day >= CONTRACT.days) {
+        this.day = saved.day;
+        this.air = 0;
+        this.state = 'playing';
+        const done = this.remaining <= 0;
+        this.finishRun(done, done ? 'cleared' : 'deadline');
+        return;
+      }
+      this.day = saved.day + 1;
+      this.air = airTier(this.save.upgrades.air).seconds;
+    } else {
+      this.air = clamp(saved.air, 1, airTier(this.save.upgrades.air).seconds);
+    }
     this.state = 'playing';
     this.ui?.enterRun();
     this.ui?.banner(`Tag ${this.day}`, 'Weitergraben.');
@@ -687,43 +764,37 @@ export class Game {
       this.menuRock.visible = true;
       return;
     }
-    const geometry = new THREE.IcosahedronGeometry(WORLD.radius, 3);
-    const position = geometry.attributes.position;
-    const colors = new Float32Array(position.count * 3);
-    const vector = new THREE.Vector3();
-    for (let i = 0; i < position.count; i += 1) {
-      vector.fromBufferAttribute(position, i);
-      const n =
-        Math.sin(vector.x * 0.11) * 2.1 +
-        Math.cos(vector.z * 0.09) * 1.6 +
-        Math.sin(vector.y * 0.16) * 1.2;
-      vector.setLength(WORLD.radius + n);
-      position.setXYZ(i, vector.x, vector.y, vector.z);
-      const shade = 0.055 + ((n + 5) / 10) * 0.035;
-      colors[i * 3] = shade;
-      colors[i * 3 + 1] = shade * 0.99;
-      colors[i * 3 + 2] = shade * 0.95;
-    }
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geometry.computeVertexNormals();
-    this.menuRock = new THREE.Mesh(
-      geometry,
-      new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }),
-    );
+    const geometry = createMoonRockGeometry(WORLD.radius, WORLD.seed);
+    const material = createMoonMaterial(this.moonTextures, {
+      vertexColors: false,
+      tint: 0xd2cbc0,
+      bumpScale: 0.65,
+    });
+    this.menuRock = new THREE.Mesh(geometry, material);
     this.menuRock.position.y = -2;
     this.scene.add(this.menuRock);
+    this.menuRockFramed = false;
   }
 
   updateMenu(dt) {
     if (!this.menuRock) return;
-    const angle = this.time * 0.05;
-    this.space.camera.position.set(Math.sin(angle) * 96, 34 + Math.sin(this.time * 0.3) * 3, Math.cos(angle) * 96);
+    const angle = this.time * 0.045;
     const wide = window.innerWidth > 980;
+    const distance = wide ? 118 : 100;
+    this.space.camera.position.set(
+      Math.sin(angle) * distance,
+      34 + Math.sin(this.time * 0.3) * 3,
+      Math.cos(angle) * distance,
+    );
+    if (!this.menuRockFramed) {
+      this.menuRock.rotation.set(0.12, -0.55, -0.08);
+      this.menuRockFramed = true;
+    }
     const forward = new THREE.Vector3(0, 0, 0).sub(this.space.camera.position).normalize();
     const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
-    const target = new THREE.Vector3(0, 0, 0).addScaledVector(right, wide ? -24 : 0);
+    const target = new THREE.Vector3(0, wide ? -9 : 0, 0).addScaledVector(right, wide ? -22 : 0);
     this.space.camera.lookAt(target);
-    this.menuRock.rotation.y += dt * 0.01;
+    this.menuRock.rotation.y += dt * 0.008;
     const sun = this.space.sun;
     sun.target.position.set(0, 0, 0);
     sun.position.set(70, 90, 40);
@@ -731,6 +802,9 @@ export class Game {
 
   updatePlaying(dt) {
     this.playTime += dt;
+    this.touch.minePulse = Math.max(0, this.touch.minePulse - dt);
+    this.touch.jetPulse = Math.max(0, this.touch.jetPulse - dt);
+    this.touch.movePulse = Math.max(0, this.touch.movePulse - dt);
     this.updatePlayer(dt);
     this.updateCamera(dt);
     this.updateMining(dt);
@@ -745,7 +819,7 @@ export class Game {
     this.saveTimer += dt;
     if (this.saveTimer >= 4 && (this.removed > 0 || this.day > 1)) this.saveRun();
 
-    this.nearLander = this.player.pos.distanceTo(this.lander.position) < 5.2;
+    this.nearLander = this.player.pos.distanceTo(this.lander.position) < 6.4;
     this.ui?.updateHud(this.hudData());
     if (this.state !== 'playing') return;
 
@@ -767,12 +841,11 @@ export class Game {
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
-    moveZ += this.touch.y;
-    moveX += this.touch.x;
+    const moving = this.touch.movePulse > 0 ? 1 : 0;
+    moveZ += this.touch.y + this.touch.movePulseY * moving;
+    moveX += this.touch.x + this.touch.movePulseX * moving;
     moveZ = clamp(moveZ, -1, 1);
     moveX = clamp(moveX, -1, 1);
-
-    this.look(this.touch.lookX * dt * 2.2, this.touch.lookY * dt * 1.6);
 
     const wish = new THREE.Vector3()
       .addScaledVector(this.forward, moveZ)
@@ -783,13 +856,21 @@ export class Game {
     const targetSpeed = thruster.speed;
     const blend = 1 - Math.exp(-PLAYER.airControl * dt);
     const wishVel = wish.multiplyScalar(targetSpeed);
-    player.vel.x += (wishVel.x - player.vel.x) * blend;
-    player.vel.z += (wishVel.z - player.vel.z) * blend;
-    player.vel.y += (wishVel.y - player.vel.y) * blend;
+    // Steer only the part of the velocity along the surface. The radial part
+    // belongs to gravity, jumps and jets and must not be damped away.
+    const velUp = player.vel.dot(up);
+    const vx = player.vel.x - up.x * velUp;
+    const vy = player.vel.y - up.y * velUp;
+    const vz = player.vel.z - up.z * velUp;
+    player.vel.set(
+      vx + (wishVel.x - vx) * blend + up.x * velUp,
+      vy + (wishVel.y - vy) * blend + up.y * velUp,
+      vz + (wishVel.z - vz) * blend + up.z * velUp,
+    );
 
     player.vel.addScaledVector(up, -PLAYER.gravity * dt);
 
-    const jet = this.input.jet || this.touch.jet;
+    const jet = this.input.jet || this.touch.jet || this.touch.jetPulse > 0;
     if (jet) {
       player.vel.addScaledVector(up, thruster.jetSpeed * dt * 4.2);
       const speedUp = player.vel.dot(up);
@@ -1015,7 +1096,7 @@ export class Game {
 
   updateMining(dt) {
     this.mineTimer = Math.max(0, this.mineTimer - dt);
-    const active = this.input.mine || this.touch.mine;
+    const active = this.input.mine || this.touch.mine || this.touch.minePulse > 0;
     if (!active || this.mineTimer > 0) return;
 
     const tool = toolTier(this.save.upgrades.tool);
@@ -1026,7 +1107,13 @@ export class Game {
     if (!hit) {
       const base = this.camera.getWorldDirection(new THREE.Vector3());
       const right = new THREE.Vector3().crossVectors(base, radialUp(this.camera.position, new THREE.Vector3())).normalize();
-      for (const [pitch, yaw] of [[-0.16, 0], [0, -0.16], [0, 0.16], [-0.16, -0.16], [-0.16, 0.16], [-0.3, 0]]) {
+      const assists = [[-0.16, 0], [0, -0.16], [0, 0.16], [-0.16, -0.16], [-0.16, 0.16], [-0.3, 0]];
+      // A touch tap has to hit rock even when the view is level, so the tool
+      // also searches the ground inside its reach.
+      if (this.touch.mine || this.touch.minePulse > 0) {
+        assists.push([-0.5, 0], [-0.7, 0], [-0.5, -0.2], [-0.5, 0.2]);
+      }
+      for (const [pitch, yaw] of assists) {
         const dir = base.clone().applyAxisAngle(right, pitch).applyAxisAngle(this.camera.up, yaw).normalize();
         hit = this.raycast(this.toolReach(), dir);
         if (hit) break;
@@ -1355,8 +1442,8 @@ export class Game {
   // ---------- air, radio ----------
 
   updateAir(dt) {
-    const mining = this.input.mine || this.touch.mine;
-    const jet = this.input.jet || this.touch.jet;
+    const mining = this.input.mine || this.touch.mine || this.touch.minePulse > 0;
+    const jet = this.input.jet || this.touch.jet || this.touch.jetPulse > 0;
     this.air = drainAir(this.air, dt, { mining, jetpack: jet });
     if (dayOver({ air: this.air })) this.endDay('air');
   }

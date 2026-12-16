@@ -34,12 +34,12 @@ export class AudioBus {
   setSound(value) {
     this.soundOn = Boolean(value);
     if (!this.soundOn) this.stopMusic();
-    else if (this.musicOn) this.startMusic();
+    else if (this.musicOn && this.ctx) this.startMusic();
   }
 
   setMusic(value) {
     this.musicOn = Boolean(value);
-    if (this.musicOn) this.startMusic();
+    if (this.musicOn && this.ctx) this.startMusic();
     else this.stopMusic();
   }
 
@@ -114,6 +114,17 @@ export class AudioBus {
 
   alarm() {
     this.tone({ type: 'sawtooth', from: 180, to: 90, duration: 0.4, gain: 0.11 });
+  }
+
+  success() {
+    this.tone({ type: 'triangle', from: 392, to: 523, duration: 0.18, gain: 0.08 });
+    this.tone({ type: 'triangle', from: 523, to: 659, duration: 0.18, gain: 0.08, delay: 0.16 });
+    this.tone({ type: 'triangle', from: 659, to: 784, duration: 0.24, gain: 0.07, delay: 0.32 });
+  }
+
+  fail() {
+    this.tone({ type: 'sawtooth', from: 196, to: 82, duration: 0.55, gain: 0.08 });
+    this.tone({ type: 'sine', from: 123, to: 55, duration: 0.65, gain: 0.08, delay: 0.1 });
   }
 
   ui() {

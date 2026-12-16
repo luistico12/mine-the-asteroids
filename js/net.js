@@ -1,8 +1,9 @@
-import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, TUNING } from './config.js';
 
+const CACHE_KEY = 'mta.leaderboard.v1';
+
 // Every network call resolves. A dead connection never throws into the game
-// loop and never writes to the console.
+// loop and never blocks the core game: the Supabase client is loaded lazily.
 //
 // The runs table keeps its columns from the first version:
 //   ore_mined        = mined volume in m³
@@ -33,7 +34,7 @@ export class Net {
     try {
       this.client?.auth.stopAutoRefresh();
     } catch {
-      /* client not ready */
+      // client not ready
     }
   }
 
@@ -41,7 +42,7 @@ export class Net {
     try {
       this.client?.auth.startAutoRefresh();
     } catch {
-      /* client not ready */
+      // client not ready
     }
   }
 
@@ -54,10 +55,14 @@ export class Net {
       this.status = 'offline';
       return this;
     }
+    this.status = 'connecting';
     try {
-      this.client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
-      });
+      if (!this.client) {
+        const { createClient } = await import('@supabase/supabase-js');
+        this.client = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+        });
+      }
       const { data } = await this.client.auth.getSession();
       this.session = data?.session ?? null;
       if (!this.session) {
@@ -68,7 +73,7 @@ export class Net {
       if (!this.session?.user?.id) throw new Error('Keine Sitzung');
       this.status = 'online';
       this.lastError = null;
-      await this.ensureProfile();
+      await this.ensureProfile(this.save.name);
       await this.flushQueue();
     } catch (error) {
       this.status = 'offline';
@@ -107,6 +112,7 @@ export class Net {
         .from('profiles')
         .upsert({ id: this.userId(), display_name: name }, { onConflict: 'id' });
       if (error) throw error;
+      this.status = 'online';
       return { ok: true };
     } catch (error) {
       this.status = 'offline';
@@ -163,10 +169,29 @@ export class Net {
     return { sent, left: this.save.pendingRuns.length };
   }
 
+  readCachedLeaderboard() {
+    if (typeof window === 'undefined' || !window.localStorage) return [];
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(CACHE_KEY) || '[]');
+      return Array.isArray(raw) ? raw.slice(0, TUNING.maxLeaders) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  writeCachedLeaderboard(entries) {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    try {
+      window.localStorage.setItem(CACHE_KEY, JSON.stringify(entries.slice(0, TUNING.maxLeaders)));
+    } catch {
+      // storage full or blocked; the live result is still shown
+    }
+  }
+
   async leaderboard() {
     if (!this.client || !this.reachable) {
       this.status = 'offline';
-      return { ok: false, reason: 'offline', entries: [] };
+      return { ok: false, reason: 'offline', entries: this.readCachedLeaderboard() };
     }
     try {
       const { data, error } = await this.client
@@ -192,23 +217,22 @@ export class Net {
       }
       this.status = 'online';
       if (this.save.pendingRuns.length) this.flushQueue();
-      return {
-        ok: true,
-        entries: runs.map((run) => ({
-          id: run.id,
-          name: names.get(run.user_id) || 'Miner',
-          volume: Number(run.ore_mined) || 0,
-          days: Number(run.wave) || 1,
-          money: Number(run.money) || 0,
-          duration: Number(run.duration_seconds) || 0,
-          createdAt: run.created_at || '',
-          mine: run.user_id === this.userId(),
-        })),
-      };
+      const entries = runs.map((run) => ({
+        id: run.id,
+        name: names.get(run.user_id) || 'Miner',
+        volume: Number(run.ore_mined) || 0,
+        days: Number(run.wave) || 1,
+        money: Number(run.money) || 0,
+        duration: Number(run.duration_seconds) || 0,
+        createdAt: run.created_at || '',
+        mine: run.user_id === this.userId(),
+      }));
+      this.writeCachedLeaderboard(entries);
+      return { ok: true, entries };
     } catch (error) {
       this.status = 'offline';
       this.lastError = error instanceof Error ? error.message : String(error);
-      return { ok: false, reason: 'offline', entries: [] };
+      return { ok: false, reason: 'offline', entries: this.readCachedLeaderboard() };
     }
   }
 }
