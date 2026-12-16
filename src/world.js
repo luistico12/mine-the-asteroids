@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { buildStationAndRocket } from './world-station.js';
+import { createTerrain, DIG } from './terrain.js';
+import { createRover } from './rover.js';
 
 export const FLOOR_Y = 0.14;
 export const STATION = {
@@ -24,14 +26,6 @@ export function terrainHeight(x, z) {
   const d = Math.max(dx, dz);
   return h * smoothstep(0.72, 1.3, d);
 }
-
-export const AST_TYPES = {
-  eisen: { key: 'eisen', name: 'Gesteinsasteroid', tint: 0xdccbb8, hardness: 1.0, hp: 42, loot: [['eisen', 0.72], ['titan', 0.28]], weight: 30, color: 0xc9b59c, metal: 0.08 },
-  titan: { key: 'titan', name: 'Titanasteroid', tint: 0xb6d2e4, hardness: 1.25, hp: 52, loot: [['titan', 0.7], ['eisen', 0.3]], weight: 28, color: 0x7fb7c9, metal: 0.35 },
-  gold: { key: 'gold', name: 'Goldasteroid', tint: 0xe9cb8c, hardness: 1.5, hp: 62, loot: [['gold', 0.55], ['eisen', 0.45]], weight: 20, color: 0xf4b41a, metal: 0.3 },
-  kryo: { key: 'kryo', name: 'Kryoasteroid', tint: 0xffffff, hardness: 1.7, hp: 70, loot: [['kryo', 0.6], ['titan', 0.4]], weight: 14, color: 0x7fe3ff, metal: 0.1 },
-  iridium: { key: 'iridium', name: 'Iridiumasteroid', tint: 0xd2c2f0, hardness: 2.0, hp: 82, loot: [['iridium', 0.5], ['titan', 0.5]], weight: 8, color: 0xd9c2ff, metal: 0.5 },
-};
 
 function makeRng(seed) {
   let s = seed >>> 0;
@@ -59,15 +53,38 @@ function ringTexture() {
   return t;
 }
 
+const rayBox = (o, d, b) => {
+  let tmin = 0, tmax = Infinity, t1, t2, tt;
+  if (Math.abs(d.x) < 1e-8) { if (o.x < b.minX || o.x > b.maxX) return null; }
+  else {
+    t1 = (b.minX - o.x) / d.x; t2 = (b.maxX - o.x) / d.x;
+    if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
+    if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return null;
+  }
+  if (Math.abs(d.y) < 1e-8) { if (o.y < b.minY || o.y > b.maxY) return null; }
+  else {
+    t1 = (b.minY - o.y) / d.y; t2 = (b.maxY - o.y) / d.y;
+    if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
+    if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return null;
+  }
+  if (Math.abs(d.z) < 1e-8) { if (o.z < b.minZ || o.z > b.maxZ) return null; }
+  else {
+    t1 = (b.minZ - o.z) / d.z; t2 = (b.maxZ - o.z) / d.z;
+    if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
+    if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return null;
+  }
+  return tmin;
+};
+
 export function createWorld(renderer, T) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x070912);
   scene.fog = new THREE.FogExp2(0x1a1322, 0.0068);
 
   const colliders = [];
-  const targets = [];
-  const asteroids = [];
-  const crystals = [];
   const textureList = [];
   const rnd = makeRng(20261216);
 
@@ -172,30 +189,48 @@ export function createWorld(renderer, T) {
   scene.add(fill);
 
   // -------------------------------------------------------------------------
-  // Terrain
+  // Terrain: editable heightfield in the play area + far background strips
   // -------------------------------------------------------------------------
-  const groundGeo = new THREE.PlaneGeometry(260, 260, 170, 170);
-  groundGeo.rotateX(-Math.PI / 2);
-  const gp = groundGeo.attributes.position;
-  for (let i = 0; i < gp.count; i++) gp.setY(i, terrainHeight(gp.getX(i), gp.getZ(i)));
-  groundGeo.computeVertexNormals();
-  const groundMat = new THREE.MeshStandardMaterial({
-    map: cloneTex(T.ground.map, 22, 22),
-    normalMap: cloneTex(T.ground.normalMap, 22, 22),
+  const terrain = createTerrain({ T, cloneTex, scene, terrainHeight });
+
+  const bgMat = new THREE.MeshStandardMaterial({
+    map: cloneTex(T.ground.map, 1, 1),
+    normalMap: cloneTex(T.ground.normalMap, 1, 1),
     normalScale: new THREE.Vector2(1.5, 1.5),
     roughness: 0.94, metalness: 0.02,
   });
-  const ground = new THREE.Mesh(groundGeo, groundMat);
-  ground.receiveShadow = true;
-  scene.add(ground);
+  const makeStrip = (xa, xb, za, zb, segX, segZ) => {
+    const geo = new THREE.PlaneGeometry(xb - xa, zb - za, segX, segZ);
+    geo.rotateX(-Math.PI / 2);
+    const p = geo.attributes.position;
+    const u = geo.attributes.uv;
+    const cx = (xa + xb) / 2, cz = (za + zb) / 2;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) + cx, z = p.getZ(i) + cz;
+      p.setX(i, x); p.setZ(i, z);
+      p.setY(i, terrainHeight(x, z) - 0.12);
+      u.setXY(i, x / 11.8, z / 11.8);
+    }
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, bgMat);
+    m.receiveShadow = true;
+    scene.add(m);
+  };
+  makeStrip(-130, 130, -130, DIG.z0, 104, 39);
+  makeStrip(-130, 130, DIG.z1, 130, 104, 8);
+  makeStrip(-130, DIG.x0, DIG.z0, DIG.z1, 33, 58);
+  makeStrip(DIG.x1, 130, DIG.z0, DIG.z1, 33, 58);
 
-  // Distant rock spires
+  // Distant rock spires (north-east and north-west arcs, away from the dig field)
   const spireMat = new THREE.MeshStandardMaterial({ map: cloneTex(T.rock.map, 2, 2), normalMap: cloneTex(T.rock.normalMap, 2, 2), color: 0x8f7a6a, roughness: 0.95 });
   for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + rnd() * 0.25;
-    const r = 82 + rnd() * 26;
+    const half = i < 8 ? 0 : Math.PI;
+    const a = ((i % 8) / 7 - 0.5) * 1.1 + half + (rnd() - 0.5) * 0.12;
+    const r = 100 + rnd() * 18;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r - 8;
     const h = 9 + rnd() * 20;
-    const geo = new THREE.ConeGeometry(7 + rnd() * 9, h, 7, 3);
+    const baseR = 7 + rnd() * 9;
+    const geo = new THREE.ConeGeometry(baseR, h, 7, 3);
     const pos = geo.attributes.position;
     for (let k = 0; k < pos.count; k++) {
       pos.setX(k, pos.getX(k) * (0.8 + rnd() * 0.4));
@@ -203,209 +238,37 @@ export function createWorld(renderer, T) {
     }
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, spireMat);
-    m.position.set(Math.cos(a) * r, h / 2 - 1.5, Math.sin(a) * r - 8);
+    m.position.set(x, terrainHeight(x, z) + h / 2 - 1.5, z);
     m.rotation.y = rnd() * 6;
+    m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
+    addCollider(x, terrainHeight(x, z) + h / 2 - 1.5, z, baseR * 1.3, h, baseR * 1.3);
   }
 
   const { beaconGlow, beaconMat, mascot, rocket, rocketBeaconGlow, rocketBeaconMat, rocketMarker, station, termMarker } = buildStationAndRocket({ T, FLOOR_Y, PAD, ROCKET_POINT, addCollider, cloneTex, regTex, scene, terrainHeight });
+
   // -------------------------------------------------------------------------
-  // Asteroids + surface crystals + boulders
+  // Ground height (terrain + station floor + rocket pad) and rover
   // -------------------------------------------------------------------------
-  const rockMatCache = {};
-  const getRockMat = (type) => {
-    if (rockMatCache[type.key]) return rockMatCache[type.key];
-    let mat;
-    if (type.key === 'kryo') {
-      mat = new THREE.MeshStandardMaterial({
-        map: cloneTex(T.rockCrystal.map, 2, 2), normalMap: cloneTex(T.rockCrystal.normalMap, 2, 2),
-        emissiveMap: cloneTex(T.rockCrystal.emissiveMap, 2, 2), emissive: 0x7fe3ff, emissiveIntensity: 1.15,
-        roughness: 0.72, metalness: 0.2,
-      });
-    } else {
-      mat = new THREE.MeshStandardMaterial({
-        map: cloneTex(T.rock.map, 2, 2), normalMap: cloneTex(T.rock.normalMap, 2, 2),
-        normalScale: new THREE.Vector2(1.5, 1.5), color: type.tint, roughness: 0.86, metalness: type.metal,
-      });
-    }
-    rockMatCache[type.key] = mat;
-    return mat;
-  };
-  const goldNuggetMat = new THREE.MeshStandardMaterial({ color: 0xf5b51f, roughness: 0.28, metalness: 0.85, emissive: 0x6b4200, emissiveIntensity: 0.55 });
-  const iridCrystalMat = new THREE.MeshStandardMaterial({ color: 0xcbb4ff, roughness: 0.25, metalness: 0.3, emissive: 0x7a4fff, emissiveIntensity: 1.1 });
-  const kryoCrystalMat = new THREE.MeshStandardMaterial({ color: 0x7fdcf8, roughness: 0.2, metalness: 0.2, emissive: 0x2fb4f0, emissiveIntensity: 1.05 });
-
-  const pickType = () => {
-    const total = Object.values(AST_TYPES).reduce((s, t) => s + t.weight, 0);
-    let r = rnd() * total;
-    for (const t of Object.values(AST_TYPES)) { r -= t.weight; if (r <= 0) return t; }
-    return AST_TYPES.eisen;
+  const groundAt = (x, z) => {
+    let g = terrain.heightAt(x, z);
+    if (x >= -6.3 && x <= 6.3 && z >= -21.9 && z <= -11.3) g = Math.max(g, FLOOR_Y);
+    if (Math.hypot(x - PAD.x, z - PAD.z) <= PAD.r) g = Math.max(g, PAD.top);
+    return g;
   };
 
-  const makeRockGeo = (radius, seed) => {
-    const geo = new THREE.IcosahedronGeometry(radius, 3);
-    const pos = geo.attributes.position;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      const n = v.clone().normalize();
-      const d = 1
-        + 0.16 * Math.sin(n.x * 3.1 + seed) * Math.sin(n.y * 2.7 + seed * 1.7)
-        + 0.1 * Math.sin(n.z * 4.3 + seed * 0.6)
-        + 0.07 * Math.sin((n.x + n.y + n.z) * 6.1 + seed * 2.3);
-      v.multiplyScalar(d);
-      v.y *= 0.88;
-      pos.setXYZ(i, v.x, v.y, v.z);
-    }
-    geo.computeVertexNormals();
-    return geo;
-  };
-
-  const validAsteroidPos = (minDistFromCenter = 11) => {
-    for (let tries = 0; tries < 40; tries++) {
-      const x = (rnd() * 2 - 1) * 36;
-      const z = -3 + rnd() * 42;
-      if (Math.abs(x) < 5.5 && z < 3) continue;
-      if (Math.hypot(x - PAD.x, z - PAD.z) < 8) continue;
-      if (Math.hypot(x, z + 12) < minDistFromCenter) continue;
-      let ok = true;
-      for (const a of asteroids) if (a.active && Math.hypot(a.basePos.x - x, a.basePos.z - z) < 5.2) { ok = false; break; }
-      if (ok) return { x, z };
-    }
-    return { x: (rnd() * 2 - 1) * 30, z: 10 + rnd() * 24 };
-  };
-
-  const makeAsteroid = (type, radius, x, y, z) => {
-    const seed = rnd() * 20;
-    const geo = makeRockGeo(radius, seed);
-    const mesh = new THREE.Mesh(geo, getRockMat(type));
-    mesh.castShadow = true; mesh.receiveShadow = true;
-    mesh.position.set(x, y, z);
-    mesh.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6);
-    scene.add(mesh);
-    // embedded ore details
-    if (type.key === 'gold' || type.key === 'iridium' || type.key === 'kryo') {
-      const mat = type.key === 'gold' ? goldNuggetMat : type.key === 'iridium' ? iridCrystalMat : kryoCrystalMat;
-      const count = type.key === 'gold' ? 6 : 5;
-      for (let i = 0; i < count; i++) {
-        const dir = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize();
-        const g = type.key === 'gold'
-          ? new THREE.DodecahedronGeometry(0.1 + rnd() * 0.1, 0)
-          : new THREE.OctahedronGeometry(0.1 + rnd() * 0.12, 0);
-        const nug = new THREE.Mesh(g, mat);
-        nug.position.copy(dir).multiplyScalar(radius * 0.86);
-        nug.scale.set(1, 1.5, 1);
-        nug.rotation.set(rnd() * 6, rnd() * 6, rnd() * 6);
-        nug.castShadow = true;
-        mesh.add(nug);
-      }
-    }
-    const hpMax = type.hp * radius;
-    const target = {
-      kind: 'asteroid', type, mesh, radius, hp: hpMax, hpMax,
-      name: type.name, active: true, respawnAt: 0,
-      basePos: new THREE.Vector3(x, y, z), phase: rnd() * 6.28, rotSpeed: (rnd() - 0.5) * 0.24,
-      bobAmp: 0.18 + rnd() * 0.2,
-    };
-    mesh.userData.target = target;
-    targets.push(mesh);
-    asteroids.push(target);
-    return target;
-  };
-
-  // three starter asteroids close to the station exit so the first haul is quick
-  const starters = [
-    [AST_TYPES.eisen, 1.25, -5.4, 3.3, -3.4],
-    [AST_TYPES.titan, 1.35, 5.9, 3.8, -2.4],
-    [AST_TYPES.gold, 1.15, 0.9, 4.4, 2.4],
-  ];
-  for (const [type, radius, x, y, z] of starters) makeAsteroid(type, radius, x, y, z);
-  for (let i = 0; i < 15; i++) {
-    const type = pickType();
-    const radius = 0.95 + rnd() * 1.65;
-    const p = validAsteroidPos();
-    const y = 2.4 + Math.pow(rnd(), 1.35) * 11.5 + radius * 0.4;
-    makeAsteroid(type, radius, p.x, y, p.z);
-  }
-
-  // surface crystal clusters
-  const makeCrystalCluster = (kind, x, z) => {
-    const group = new THREE.Group();
-    const baseY = terrainHeight(x, z);
-    group.position.set(x, baseY, z);
-    const mat = kind === 'kryo' ? kryoCrystalMat : goldNuggetMat;
-    const n = 3 + Math.floor(rnd() * 3);
-    const meshes = [];
-    for (let i = 0; i < n; i++) {
-      const h = 0.55 + rnd() * 0.85;
-      const r = 0.13 + rnd() * 0.12;
-      const geo = new THREE.ConeGeometry(r, h, 5);
-      const m = new THREE.Mesh(geo, mat);
-      const a = rnd() * Math.PI * 2;
-      const d = i === 0 ? 0 : 0.18 + rnd() * 0.3;
-      m.position.set(Math.cos(a) * d, h * 0.42, Math.sin(a) * d);
-      m.rotation.set((rnd() - 0.5) * 0.7, rnd() * 3, (rnd() - 0.5) * 0.7);
-      m.castShadow = true;
-      group.add(m);
-      meshes.push(m);
-    }
-    // base rock
-    const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.42, 0), getRockMat(AST_TYPES.eisen));
-    base.scale.set(1.2, 0.5, 1.1);
-    base.position.y = 0.08;
-    base.castShadow = true; base.receiveShadow = true;
-    group.add(base);
-    scene.add(group);
-    const target = {
-      kind: 'crystal', crystalKind: kind, group, meshes, hp: 34, hpMax: 34,
-      name: kind === 'kryo' ? 'Kryoader' : 'Goldader', active: true, respawnAt: 0,
-      pos: new THREE.Vector3(x, baseY + 0.5, z),
-      loot: kind === 'kryo' ? { kryo: 2, titan: 1 } : { gold: 2, eisen: 1 },
-    };
-    for (const m of meshes) { m.userData.target = target; targets.push(m); }
-    crystals.push(target);
-  };
-  const crystalSpots = [];
-  for (let i = 0; i < 18; i++) {
-    for (let tries = 0; tries < 30; tries++) {
-      const a = rnd() * Math.PI * 2;
-      const r = 11 + rnd() * 34;
-      const x = Math.cos(a) * r + 1, z = Math.sin(a) * r + 6;
-      if (Math.abs(x) < 7 && z < -3) continue;
-      if (Math.hypot(x - PAD.x, z - PAD.z) < 6.5) continue;
-      if (Math.hypot(x, z + 12) < 9) continue;
-      if (crystalSpots.some((s) => Math.hypot(s.x - x, s.z - z) < 4)) continue;
-      crystalSpots.push({ x, z });
-      makeCrystalCluster(i % 2 === 0 ? 'kryo' : 'gold', x, z);
-      break;
-    }
-  }
-
-  // decorative boulders
-  for (let i = 0; i < 22; i++) {
-    const a = rnd() * Math.PI * 2;
-    const r = 15 + rnd() * 46;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r + 4;
-    if (Math.abs(x) < 8 && z < -2) continue;
-    if (Math.hypot(x - PAD.x, z - PAD.z) < 7) continue;
-    const rad = 0.6 + rnd() * 1.5;
-    const m = new THREE.Mesh(makeRockGeo(rad, rnd() * 20), getRockMat(AST_TYPES.eisen));
-    m.position.set(x, terrainHeight(x, z) + rad * 0.35, z);
-    m.rotation.set(rnd() * 3, rnd() * 6, rnd() * 3);
-    m.castShadow = true; m.receiveShadow = true;
-    scene.add(m);
-  }
+  const rover = createRover({ T, scene, cloneTex, regTex, groundAt, colliders });
 
   // -------------------------------------------------------------------------
   // Dust, beam, sparks, chunks
   // -------------------------------------------------------------------------
-  const dustCount = 520;
+  const dustCount = 620;
   const dustGeo = new THREE.BufferGeometry();
   const dustPos = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
-    dustPos[i * 3] = (rnd() * 2 - 1) * 42;
+    dustPos[i * 3] = (rnd() * 2 - 1) * 50;
     dustPos[i * 3 + 1] = 0.5 + rnd() * 16;
-    dustPos[i * 3 + 2] = -18 + rnd() * 52;
+    dustPos[i * 3 + 2] = -20 + rnd() * 120;
   }
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffd9b0, size: 0.075, transparent: true, opacity: 0.55, depthWrite: false }));
@@ -516,42 +379,26 @@ export function createWorld(renderer, T) {
   };
 
   // -------------------------------------------------------------------------
-  // Target helpers
+  // Digging helpers
   // -------------------------------------------------------------------------
-  const raycast = (raycaster, far) => {
-    raycaster.far = far;
-    const hits = raycaster.intersectObjects(targets, false);
-    for (const h of hits) {
-      const t = h.object.userData.target;
-      if (t && t.active) return { hit: h, target: t };
+  const _hitPoint = new THREE.Vector3();
+  const raycastTerrain = (origin, dir, far) => {
+    let blockDist = far;
+    for (const b of colliders) {
+      const t = rayBox(origin, dir, b);
+      if (t !== null && t < blockDist) blockDist = t;
     }
-    return null;
+    const hit = terrain.raycast(origin, dir, Math.min(far, blockDist));
+    if (!hit) return null;
+    if (hit.dist >= blockDist - 0.01) return null;
+    if (terrain.isProtected(hit.x, hit.z)) return null;
+    const rdx = hit.x - rover.pos.x, rdz = hit.z - rover.pos.z;
+    if (rdx * rdx + rdz * rdz < 3.0 * 3.0) return null;
+    const vein = terrain.oreAt(hit.x, hit.y, hit.z);
+    return { point: _hitPoint.set(hit.x, hit.y, hit.z), vein };
   };
 
-  const breakTarget = (target) => {
-    target.active = false;
-    target.respawnAt = elapsed + 20 + Math.random() * 12;
-    let loot = {};
-    let pos = new THREE.Vector3();
-    if (target.kind === 'asteroid') {
-      target.mesh.visible = false;
-      pos.copy(target.mesh.position);
-      const count = Math.max(2, Math.round(2.6 + target.radius * 1.9));
-      const [p, s] = target.type.loot;
-      const primary = Math.max(1, Math.round(count * p[1]));
-      loot[p[0]] = primary;
-      if (count - primary > 0) loot[s[0]] = count - primary;
-      spawnChunks(pos, target.type.tint, 7);
-      spawnSparks(pos, target.type.color, 26, 5.5);
-    } else {
-      target.group.visible = false;
-      pos.copy(target.pos);
-      loot = { ...target.loot };
-      spawnChunks(pos, target.crystalKind === 'kryo' ? 0x7fe3ff : 0xf5b51f, 5);
-      spawnSparks(pos, target.crystalKind === 'kryo' ? 0x7fe3ff : 0xffc233, 18, 4.2);
-    }
-    return { loot, name: target.name, pos };
-  };
+  const dig = (point, dt, power, radius) => terrain.dig(point, dt, power, radius);
 
   // -------------------------------------------------------------------------
   // Update + quality
@@ -560,34 +407,11 @@ export function createWorld(renderer, T) {
 
   const update = (dt, t, playerPos, mode) => {
     elapsed = t;
-    // asteroids
-    for (const a of asteroids) {
-      if (a.active) {
-        a.mesh.position.y = a.basePos.y + Math.sin(t * 0.55 + a.phase) * a.bobAmp;
-        a.mesh.rotation.y += a.rotSpeed * dt;
-        a.mesh.rotation.x += a.rotSpeed * 0.35 * dt;
-      } else if (t >= a.respawnAt) {
-        // respawn away from the player
-        for (let tries = 0; tries < 30; tries++) {
-          const p = validAsteroidPos();
-          const y = 2.6 + Math.pow(Math.random(), 1.3) * 11;
-          if (playerPos && Math.hypot(p.x - playerPos.x, p.z - playerPos.z) < 12) continue;
-          a.basePos.set(p.x, y, p.z);
-          a.mesh.position.copy(a.basePos);
-          a.hp = a.hpMax;
-          a.active = true;
-          a.mesh.visible = true;
-          break;
-        }
-      }
-    }
-    // crystals
-    for (const c of crystals) {
-      if (c.active) {
-        c.group.rotation.y += dt * 0.08;
-      } else if (t >= c.respawnAt) {
-        c.hp = c.hpMax; c.active = true; c.group.visible = true;
-      }
+    terrain.update(dt, t);
+    // keep the sun shadow frustum around the player
+    if (playerPos) {
+      sun.target.position.set(playerPos.x, 0, playerPos.z);
+      sun.position.set(playerPos.x + 58, 78, playerPos.z + 76);
     }
     // pulsing glows
     const pulse = 0.5 + 0.5 * Math.sin(t * 4.2);
@@ -600,7 +424,6 @@ export function createWorld(renderer, T) {
     termMarker.scale.setScalar(0.94 + mp * 0.1);
     rocketMarker.material.opacity = 0.35 + (1 - mp) * 0.45;
     rocketMarker.scale.setScalar(0.94 + (1 - mp) * 0.1);
-    kryoCrystalMat.emissiveIntensity = 1.25 + Math.sin(t * 2.2) * 0.35;
     // planet
     planet.rotation.y += dt * 0.004;
     // dust
@@ -666,9 +489,10 @@ export function createWorld(renderer, T) {
   };
 
   return {
-    scene, sun, hemi, stars, dust, planet, station, rocket, mascot,
-    colliders, targets, asteroids, crystals,
-    raycast, breakTarget, setBeam, setImpact, spawnSparks, spawnChunks, update, setQuality,
+    scene, sun, hemi, stars, dust, planet, station, rocket, mascot, rover, terrain,
+    colliders, veins: terrain.veins,
+    groundAt, heightAt: terrain.heightAt, raycastTerrain, dig, nearestVein: terrain.nearestVein,
+    setBeam, setImpact, spawnSparks, spawnChunks, update, setQuality,
     get elapsed() { return elapsed; },
   };
 }
