@@ -50,6 +50,12 @@ const CONTROLS = [
   ['Werkzeug wechseln', ['1', '2']],
   ['Lampe', ['F']],
   ['Pause', ['Esc']],
+  ['Mobil: Laufen / Fahren', ['Joystick']],
+  ['Mobil: Sprint', ['Joystick ganz vor']],
+  ['Mobil: Umsehen', ['Wischen']],
+  ['Mobil: Graben', ['Knopf halten']],
+  ['Mobil: Springen / Jetpack', ['Sprung halten']],
+  ['Mobil: Benutzen / Rover', ['Benutzen']],
 ];
 
 const COMPASS_LABELS = { 0: 'N', 45: 'NO', 90: 'O', 135: 'SO', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
@@ -541,6 +547,7 @@ export function createUI(handlers) {
     if (i !== ui.tRow) { ui.tRow = i; renderTerminal(); }
   });
   $('detail-buy').addEventListener('click', () => buySelected());
+  $('terminal-close').addEventListener('click', () => { audio.click(); ui.closeTerminal(); });
 
   // -------------------------------------------------------------------------
   // Sell (trade rocket)
@@ -623,6 +630,7 @@ export function createUI(handlers) {
   });
   $('sell-one').addEventListener('click', () => sellSelected(false));
   $('sell-all').addEventListener('click', () => sellSelected(true));
+  $('sell-close').addEventListener('click', () => { audio.click(); ui.closeSell(); });
 
   // -------------------------------------------------------------------------
   // Pause

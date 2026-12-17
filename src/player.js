@@ -29,12 +29,14 @@ export function createPlayer(camera, world, hooks) {
     oxygen: 100, jetFuel: 100, toolIndex: 0, flashlightOn: false,
     active: false, pointerLocked: false, respawning: false,
     nearInteract: null, aimInfo: null, jetActive: false, miningActive: false,
-    inStation: true, inRover: false, sprinting: false,
+    inStation: true, inRover: false, sprinting: false, touchMode: false,
   };
 
   const keys = new Set();
   let jumpQueued = false;
   let mouseDown = false;
+  const touch = { x: 0, y: 0, mine: false, jet: false, brake: false };
+  const resetTouch = () => { touch.x = 0; touch.y = 0; touch.mine = false; touch.jet = false; touch.brake = false; };
   let bobPhase = 0, bobAmp = 0, shake = 0, landDip = 0, stepDist = 0;
   let mineSparkTimer = 0, cargoWarnTimer = 0;
   let toolSwayX = 0, toolSwayY = 0, toolKick = 0;
@@ -117,6 +119,7 @@ export function createPlayer(camera, world, hooks) {
   const centerNdc = new THREE.Vector2(0, 0);
   const muzzlePos = new THREE.Vector3();
   const hitPoint = new THREE.Vector3();
+  const aimAssistDir = new THREE.Vector3();
 
   const overlapXZ = (b) => {
     const cx = clamp(pos.x, b.minX, b.maxX);
@@ -184,6 +187,7 @@ export function createPlayer(camera, world, hooks) {
     mouseDown = false;
     keys.clear();
     jumpQueued = false;
+    touch.mine = false; touch.jet = false; touch.brake = false;
     tool.visible = false;
     state.aimInfo = null;
     state.miningActive = false;
@@ -199,6 +203,7 @@ export function createPlayer(camera, world, hooks) {
     rover.stop();
     keys.clear();
     mouseDown = false;
+    touch.mine = false; touch.jet = false; touch.brake = false;
     const cy = Math.cos(rover.yaw), sy = Math.sin(rover.yaw);
     const candidates = [[-2.1, 0], [2.1, 0], [0, -2.9], [0, 2.9]];
     let px = rover.pos.x - cy * 2.1, pz = rover.pos.z + sy * 2.1;
@@ -215,6 +220,19 @@ export function createPlayer(camera, world, hooks) {
     tool.visible = state.active;
     audio.click();
     hooks.onRover(false);
+  };
+
+  const interact = () => {
+    if (!state.active || state.respawning) return;
+    if (state.inRover) exitRover();
+    else if (state.nearInteract === 'rover') enterRover();
+    else if (state.nearInteract) hooks.onInteract(state.nearInteract);
+  };
+
+  const toggleFlashlight = () => {
+    state.flashlightOn = !state.flashlightOn;
+    flashlight.intensity = state.flashlightOn ? 60 : 0;
+    audio.click();
   };
 
   const setTool = (i) => {
@@ -244,19 +262,11 @@ export function createPlayer(camera, world, hooks) {
     if (e.repeat) return;
     keys.add(code);
     if (code === 'Space') jumpQueued = true;
-    if (code === 'KeyF') {
-      state.flashlightOn = !state.flashlightOn;
-      flashlight.intensity = state.flashlightOn ? 60 : 0;
-      audio.click();
-    }
+    if (code === 'KeyF') toggleFlashlight();
     if (code === 'Digit1') setTool(0);
     if (code === 'Digit2') setTool(1);
     if (code === 'Digit3' || code === 'Digit4') hooks.onToolDenied(code === 'Digit3' ? 2 : 3);
-    if (code === 'KeyE' && state.pointerLocked) {
-      if (state.inRover) exitRover();
-      else if (state.nearInteract === 'rover') enterRover();
-      else if (state.nearInteract) hooks.onInteract(state.nearInteract);
-    }
+    if (code === 'KeyE' && (state.pointerLocked || state.touchMode)) interact();
   };
   const onKeyUp = (e) => { keys.delete(e.code); };
   const onMouseDown = (e) => {
@@ -264,7 +274,7 @@ export function createPlayer(camera, world, hooks) {
     if (state.active && state.pointerLocked) mouseDown = true;
   };
   const onMouseUp = (e) => { if (e.button === 0) mouseDown = false; };
-  const onBlur = () => { keys.clear(); mouseDown = false; };
+  const onBlur = () => { keys.clear(); mouseDown = false; resetTouch(); };
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -276,15 +286,17 @@ export function createPlayer(camera, world, hooks) {
   // Driving
   // -------------------------------------------------------------------------
   const updateDriving = (dt, stats, settings) => {
-    const canControl = state.pointerLocked && !state.respawning;
+    const canControl = (state.pointerLocked || state.touchMode) && !state.respawning;
     let fwd = 0, steer = 0;
     if (canControl) {
       if (keys.has('KeyW') || keys.has('ArrowUp')) fwd += 1;
       if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) steer += 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) steer -= 1;
+      fwd = clamp(fwd + touch.y, -1, 1);
+      steer = clamp(steer + touch.x, -1, 1);
     }
-    rover.update(dt, { fwd, steer, brake: canControl && keys.has('Space') });
+    rover.update(dt, { fwd, steer, brake: canControl && (keys.has('Space') || touch.brake) });
 
     // the cabin refills air and jetpack fuel
     state.inStation = false;
@@ -326,7 +338,7 @@ export function createPlayer(camera, world, hooks) {
       updateDriving(dt, stats, settings);
       return;
     }
-    const locked = state.pointerLocked;
+    const locked = state.pointerLocked || state.touchMode;
     const canControl = locked && !state.respawning;
 
     // look
@@ -339,14 +351,16 @@ export function createPlayer(camera, world, hooks) {
       if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
       if (keys.has('KeyD') || keys.has('ArrowRight')) strafe += 1;
       if (keys.has('KeyA') || keys.has('ArrowLeft')) strafe -= 1;
+      fwd = clamp(fwd + touch.y, -1, 1);
+      strafe = clamp(strafe + touch.x, -1, 1);
     }
-    const sprintKey = canControl && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && fwd > 0;
+    const sprintKey = canControl && ((keys.has('ShiftLeft') || keys.has('ShiftRight')) || (state.touchMode && touch.y > 0.85)) && fwd > 0;
     const sinY = Math.sin(state.yaw), cosY = Math.cos(state.yaw);
     // forward = (-sin, 0, -cos), right = (cos, 0, -sin)
     let wx = -sinY * fwd + cosY * strafe;
     let wz = -cosY * fwd - sinY * strafe;
     const wl = Math.hypot(wx, wz);
-    if (wl > 0) { wx /= wl; wz /= wl; }
+    if (wl > 1) { wx /= wl; wz /= wl; }
     const maxSpeed = (sprintKey ? SPRINT : WALK) * stats.speedMul;
     state.sprinting = sprintKey && wl > 0;
 
@@ -364,7 +378,7 @@ export function createPlayer(camera, world, hooks) {
       audio.jump();
     }
     jumpQueued = false;
-    const spaceHeld = canControl && keys.has('Space');
+    const spaceHeld = canControl && (keys.has('Space') || touch.jet);
     if (!state.onGround) {
       state.airTime += dt;
       if (spaceHeld && state.airTime > 0.2 && state.jetFuel > 0 && vel.y < 5.4) {
@@ -512,13 +526,20 @@ export function createPlayer(camera, world, hooks) {
     // -----------------------------------------------------------------------
     // Digging the ground
     // -----------------------------------------------------------------------
-    const wantMine = mouseDown && canControl;
+    const wantMine = (mouseDown || touch.mine) && canControl;
     let miningNow = false;
     let aim = null;
     const toolId = state.toolIndex === 1 ? 'breitstrahl' : 'laser';
     if (wantMine) {
       raycaster.setFromCamera(centerNdc, camera);
-      const res = world.raycastTerrain(raycaster.ray.origin, raycaster.ray.direction, stats.range);
+      let res = world.raycastTerrain(raycaster.ray.origin, raycaster.ray.direction, stats.range);
+      if (!res && state.touchMode) {
+        // touch helper: when the crosshair points at nothing, dig the ground ahead
+        const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
+        const ax = pos.x + fx * 3.0, az = pos.z + fz * 3.0;
+        aimAssistDir.set(ax - camera.position.x, groundAt(ax, az) + 0.4 - camera.position.y, az - camera.position.z).normalize();
+        res = world.raycastTerrain(camera.position, aimAssistDir, stats.range);
+      }
       if (res) {
         const vein = res.vein;
         const pct = vein ? Math.max(0, Math.min(1, vein.remaining / vein.total)) : null;
@@ -588,7 +609,7 @@ export function createPlayer(camera, world, hooks) {
   };
 
   const onMouseMove = (dx, dy, sens) => {
-    if (!state.active || !state.pointerLocked || state.respawning || state.inRover) return;
+    if (!state.active || !(state.pointerLocked || state.touchMode) || state.respawning || state.inRover) return;
     const s = 0.0022 * sens;
     state.yaw -= dx * s;
     state.pitch -= dy * s;
@@ -599,7 +620,7 @@ export function createPlayer(camera, world, hooks) {
     state.active = on;
     tool.visible = on && !state.inRover;
     if (!on) {
-      keys.clear(); mouseDown = false; jumpQueued = false;
+      keys.clear(); mouseDown = false; jumpQueued = false; resetTouch();
       world.setBeam(false); world.setImpact(false);
       audio.setLoop('mine', 0); audio.setLoop('jet', 0);
       state.nearInteract = null; state.aimInfo = null;
@@ -619,9 +640,16 @@ export function createPlayer(camera, world, hooks) {
     camera.rotation.set(state.pitch, state.yaw, 0);
   };
 
+  const setTouchMode = (on) => { state.touchMode = !!on; if (!on) resetTouch(); };
+  const touchMove = (x, y) => { touch.x = clamp(x, -1, 1); touch.y = clamp(y, -1, 1); };
+  const touchMine = (on) => { touch.mine = !!on; };
+  const touchJump = (on) => { if (on) jumpQueued = true; touch.jet = !!on; };
+  const touchBrake = (on) => { touch.brake = !!on; };
+
   return {
     state, pos, vel, tool, camera, rover,
     update, onMouseMove, setActive, setTool, respawn, resetForNewGame, enterRover, exitRover,
+    setTouchMode, touchMove, touchMine, touchJump, touchBrake, touchReset: resetTouch, interact, toggleFlashlight,
     get oxygen() { return state.oxygen; },
     set oxygen(v) { state.oxygen = v; },
     get jetFuel() { return state.jetFuel; },
