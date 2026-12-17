@@ -4,7 +4,7 @@
 
 **Spielen:** https://luistico12.github.io/mine-the-asteroids/
 
-Läuft im Desktop-Browser mit Tastatur und Maus.
+Läuft im Desktop-Browser mit Tastatur und Maus und auf Handys und Tablets mit Touch-Steuerung.
 
 ## Steuerung
 
@@ -18,6 +18,12 @@ Läuft im Desktop-Browser mit Tastatur und Maus.
 - `1` / `2` – Werkzeug wechseln
 - `F` – Lampe
 - `Esc` – Pause
+
+### Touch (Handy / Tablet)
+
+- Linke Bildschirmhälfte: bewegbarer Joystick – touch irgendwo links, der Joystick erscheint dort. Laufen bzw. im Rover Gas geben und lenken. Ganz nach vorn gedrückt wird gesprintet.
+- Rechte Bildschirmhälfte wischen – umsehen. Beim Graben zielt der Laser automatisch auf den Boden vor dir, wenn das Fadenkreuz nichts trifft.
+- Knöpfe rechts: **Graben** (halten), **Sprung** (halten für Jetpack), **Benutzen** (Rover, Terminal, Handelsrakete, Aussteigen), **Werkzeug**, **Lampe**, **Bremse** (im Rover) und **Pause** oben rechts.
 
 Im Rover füllen sich Sauerstoff und Jetpack-Treibstoff wieder auf. Ist die Luft draußen leer, verlierst du die Hälfte der Fracht und wachst in der Station wieder auf.
 
