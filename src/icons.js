@@ -36,6 +36,7 @@ export const ICONS = {
   sun: S(`<circle cx="12" cy="12" r="4.5" fill="${Y}"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/>`),
   warning: S(`<path d="M12 3l10 17H2L12 3z" fill="${Y}"/><path d="M12 9v5" stroke-width="2.4"/><circle cx="12" cy="17" r="1.2" fill="${INK}" stroke="none"/>`),
   ice: S(`<path d="M12 3l7 5v8l-7 5-7-5V8l7-5z" fill="${C}"/><path d="M12 3v18M5 8l7 5 7-5M5 16l7-5 7 5" stroke-width="1.5"/>`),
+  rock: S(`<path d="M4 16l3-8 7-4 6 5-1 8-8 3-7-4z" fill="${G}"/><path d="M7 8l5 4 8-3M12 12l1 8" stroke-width="1.6"/><path d="M9.5 14.5l2 2" stroke-width="1.6"/>`),
   pickaxe: S(`<path d="M4 20L16 8" stroke-width="2.6"/><path d="M8 6c4-3 9-3 12 0-3 1-5 2-7 4" fill="${G}"/><path d="M12 10l4 4" stroke-width="1.8"/>`),
   sledge: S(`<path d="M5 19L15 9" stroke="${O}" stroke-width="2.8"/><rect x="11" y="5" width="11" height="7" rx="1.6" transform="rotate(45 16.5 8.5)" fill="${G}"/>`),
   hammer: S(`<path d="M12 12v9" stroke="${O}" stroke-width="2.6"/><path d="M6 4h12l2 4-2 4H6L4 8z" fill="${Y}"/><path d="M9 8h6" stroke-width="1.6"/>`),
