@@ -66,9 +66,9 @@ export function createUI(handlers) {
     mode: 'loading',
     settingsFrom: 'menu',
     sTab: 0, sRow: 0,
-    tCat: 0, tRow: 0, tLocked: false,
+    tCat: 0, tRow: 0,
     menuIndex: 0, menuButtons: [],
-    pauseIndex: 0,
+    pauseIndex: 0, pauseOpenedAt: 0,
     hudCache: {},
     respawnTimer: null,
     menuHoverArmed: false,
@@ -575,16 +575,13 @@ export function createUI(handlers) {
     const st = state();
     const stats = handlers.getStats();
     const cat = CATEGORIES[ui.tCat];
-    const locked = cat.id === 'schiff';
-    ui.tLocked = locked;
+    // Each terminal only opens its own category: no tabs, no switching.
     const tabsEl = $('terminal-tabs');
-    tabsEl.classList.toggle('locked', locked);
-    tabsEl.innerHTML = locked ? '' : CATEGORIES.map((c, i) => `<button class="tab tab-${c.color} clickable ${i === ui.tCat ? 'active' : ''}" data-cat="${i}">${c.name}</button>`).join('');
+    tabsEl.classList.add('locked');
+    tabsEl.innerHTML = '';
     const hints = $('term-hints');
     if (hints) {
-      hints.innerHTML = locked
-        ? '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> kaufen / anbauen</span><span><span class="key">Esc</span> schließen</span>'
-        : '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">A</span><span class="key">D</span> Reiter</span><span><span class="key">Enter</span> kaufen</span><span><span class="key">Esc</span> schließen</span>';
+      hints.innerHTML = '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> kaufen / starten</span><span><span class="key">Esc</span> schließen</span>';
     }
     $('term-title').textContent = CATEGORY_TITLES[cat.id] || cat.name.toUpperCase();
     $('term-credits').textContent = fmtInt(st.credits);
@@ -696,7 +693,6 @@ export function createUI(handlers) {
     ui.mode = 'station';
     const idx = CATEGORIES.findIndex((c) => c.id === tab);
     ui.tCat = idx >= 0 ? idx : 0; ui.tRow = 0;
-    ui.tLocked = CATEGORIES[ui.tCat].id === 'schiff';
     $('hud').classList.add('hidden');
     $('terminal-modal').classList.remove('hidden');
     renderStation();
@@ -704,19 +700,12 @@ export function createUI(handlers) {
   ui.closeStation = () => {
     $('terminal-modal').classList.add('hidden');
     $('hud').classList.remove('hidden');
-    ui.tLocked = false;
     ui.hudCache = {};
     ui.mode = 'playing';
     audio.close();
     handlers.onCloseStation();
   };
 
-  $('terminal-tabs').addEventListener('click', (e) => {
-    if (ui.tLocked) return;
-    const tab = e.target.closest('[data-cat]');
-    if (!tab) return;
-    ui.tCat = Number(tab.dataset.cat); ui.tRow = 0; audio.click(); renderStation();
-  });
   $('upgrade-rows').addEventListener('click', (e) => {
     const row = e.target.closest('.up-row, .sell-row');
     if (!row) return;
@@ -763,6 +752,7 @@ export function createUI(handlers) {
     ui.mode = 'paused';
     ui.pauseIndex = 0;
     ui.pauseHoverArmed = false;
+    ui.pauseOpenedAt = performance.now();
     $('pause-modal').classList.remove('hidden');
     renderPause();
   };
@@ -841,7 +831,11 @@ export function createUI(handlers) {
       if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); setPauseIndex(ui.pauseIndex - 1); audio.hover(); }
       else if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); setPauseIndex(ui.pauseIndex + 1); audio.hover(); }
       else if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); activatePause(PAUSE_ITEMS[ui.pauseIndex].action); }
-      else if (code === 'Escape') { e.preventDefault(); audio.close(); handlers.onPauseAction('resume'); }
+      else if (code === 'Escape') {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (e.repeat || performance.now() - ui.pauseOpenedAt < 300) return;
+        audio.close(); handlers.onPauseAction('resume');
+      }
       return;
     }
     if (ui.mode === 'settings') {
@@ -864,10 +858,6 @@ export function createUI(handlers) {
       if (code === 'Escape') { e.preventDefault(); ui.closeStation(); return; }
       if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); ui.tRow = (ui.tRow + count - 1) % count; audio.hover(); renderStation(); return; }
       if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); ui.tRow = (ui.tRow + 1) % count; audio.hover(); renderStation(); return; }
-      if (!ui.tLocked) {
-        if (code === 'KeyA' || code === 'ArrowLeft' || code === 'KeyQ') { e.preventDefault(); ui.tCat = (ui.tCat + CATEGORIES.length - 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderStation(); return; }
-        if (code === 'KeyD' || code === 'ArrowRight' || code === 'KeyE') { e.preventDefault(); ui.tCat = (ui.tCat + 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderStation(); return; }
-      }
       if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); buySelected(); return; }
       return;
     }

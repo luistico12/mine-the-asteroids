@@ -433,53 +433,6 @@ export function createWorld(renderer, T) {
     }
   };
 
-  // big rock pieces that break off and float away from the asteroid
-  const debrisGeo = new THREE.DodecahedronGeometry(0.42, 1);
-  {
-    const p = debrisGeo.attributes.position;
-    const rr = makeRng(4242);
-    for (let i = 0; i < p.count; i++) {
-      const k = 0.8 + rr() * 0.4;
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k);
-    }
-    debrisGeo.computeVertexNormals();
-  }
-  const debrisMat = new THREE.MeshStandardMaterial({
-    map: cloneTex(T.rock.map, 1, 1), color: 0xa9a399, roughness: 0.95, metalness: 0.02,
-  });
-  const debris = [];
-  for (let i = 0; i < 16; i++) {
-    const m = new THREE.Mesh(debrisGeo, debrisMat);
-    m.visible = false; m.castShadow = true;
-    scene.add(m);
-    debris.push({ mesh: m, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, max: 7 });
-  }
-  let debrisCursor = 0;
-  const spawnDebris = (pos, count = 1, force = 1) => {
-    const nx = pos.x - AST_CENTER.x, ny = pos.y - AST_CENTER.y, nz = pos.z - AST_CENTER.z;
-    const nl = Math.hypot(nx, ny, nz) || 1;
-    const ux = nx / nl, uy = ny / nl, uz = nz / nl;
-    for (let k = 0; k < count; k++) {
-      const d = debris[debrisCursor];
-      debrisCursor = (debrisCursor + 1) % debris.length;
-      d.mesh.visible = true;
-      d.mesh.position.copy(pos);
-      d.mesh.position.x += (Math.random() - 0.5) * 0.6;
-      d.mesh.position.y += (Math.random() - 0.5) * 0.6;
-      d.mesh.position.z += (Math.random() - 0.5) * 0.6;
-      const s = (0.45 + Math.random() * 0.8) * (0.7 + force * 0.4);
-      d.mesh.scale.set(s * (0.8 + Math.random() * 0.4), s * (0.7 + Math.random() * 0.4), s * (0.8 + Math.random() * 0.4));
-      const out = (2.2 + Math.random() * 2.4) * force;
-      d.vel.set(
-        ux * out + (Math.random() - 0.5) * 2.2 * force,
-        uy * out + (Math.random() - 0.5) * 2.2 * force,
-        uz * out + (Math.random() - 0.5) * 2.2 * force
-      );
-      d.spin.set((Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5);
-      d.life = 0; d.max = 6 + Math.random() * 3;
-    }
-  };
-
   const flashes = [];
   for (let i = 0; i < 8; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -504,7 +457,6 @@ export function createWorld(renderer, T) {
     spawnSparks(pos, color, 24, 8 + radius * 1.5);
     spawnChunks(pos, 0x8d8880, chunkCount, 1.2 + radius * 0.35);
     spawnDust(pos, Math.min(4, 1 + Math.ceil(radius)), 0xb5aea3);
-    if (radius >= 1.2) spawnDebris(pos, Math.min(4, Math.round(radius)), 0.9 + radius * 0.2);
     boomLight.position.copy(pos);
     boomLight.position.y += 1.2;
     boomLight.color.setHex(color);
@@ -632,7 +584,7 @@ export function createWorld(renderer, T) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
     lander.beaconMat.emissiveIntensity = 1.1 + pulse * 2.6;
     lander.hatchRingMat.opacity = 0.45 + pulse * 0.35;
-    lander.hatchRing.rotation.z = t * 0.6;
+    for (const ring of lander.hatchRings) ring.rotation.z = t * 0.6;
     lander.light.intensity = 24 + Math.sin(t * 5.3) * 2;
     // dust drift
     if (dust.visible) {
@@ -688,20 +640,6 @@ export function createWorld(renderer, T) {
       if (k2 >= 1) { d.sprite.visible = false; continue; }
       d.sprite.material.opacity = (1 - k2) * (1 - k2) * 0.5;
       d.sprite.scale.setScalar(d.base * (1 + k2 * 1.9));
-    }
-    // big debris chunks: they pop out, tumble, and drift off slowly
-    for (const d of debris) {
-      if (!d.mesh.visible) continue;
-      d.life += dt;
-      const gx = d.mesh.position.x - AST_CENTER.x, gy = d.mesh.position.y - AST_CENTER.y, gz = d.mesh.position.z - AST_CENTER.z;
-      const gl = Math.hypot(gx, gy, gz) || 1;
-      const gk = (2.4 * dt) / gl;
-      d.vel.x -= gx * gk; d.vel.y -= gy * gk; d.vel.z -= gz * gk;
-      d.mesh.position.addScaledVector(d.vel, dt);
-      d.mesh.rotation.x += d.spin.x * dt; d.mesh.rotation.y += d.spin.y * dt; d.mesh.rotation.z += d.spin.z * dt;
-      const k2 = d.life / d.max;
-      if (k2 > 0.85) d.mesh.scale.multiplyScalar(Math.max(0.1, 1 - dt * 2.4));
-      if (d.life > d.max) d.mesh.visible = false;
     }
     // explosion flashes
     for (const f of flashes) {
@@ -779,7 +717,7 @@ export function createWorld(renderer, T) {
     raycastTerrain, dig, nearestVein: terrain.nearestVein,
     shipTarget: terrain.shipTarget,
     serializeTerrain: terrain.serialize, restoreTerrain: terrain.restore, resetTerrain: terrain.reset,
-    setBeam, setImpact, spawnSparks, spawnChunks, spawnDust, spawnDebris, explode, launchMissile, fireShipShot, stationMuzzle,
+    setBeam, setImpact, spawnSparks, spawnChunks, spawnDust, explode, launchMissile, fireShipShot, stationMuzzle,
     update, setQuality,
     oreTypes: ORE_TYPES,
     get elapsed() { return elapsed; },

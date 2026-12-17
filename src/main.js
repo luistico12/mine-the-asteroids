@@ -58,6 +58,9 @@ let touchOn = false;
 // Set while the game itself releases the mouse (station terminal); the unlock
 // event must not open the pause menu then.
 let suppressUnlock = false;
+// Short guard after resuming from pause: key repeats or a late unlock event must
+// not reopen the pause menu that was just closed with Esc.
+let pauseGuardUntil = 0;
 const shipTimers = { kanone: 1.2, raketen: 2.0, railgun: 2.6 };
 
 // ---------------------------------------------------------------------------
@@ -272,6 +275,7 @@ function showClickHintIfNeeded() {
 
 function openPause() {
   if (state.mode !== 'playing' && state.mode !== 'inside') return;
+  if (performance.now() < pauseGuardUntil) return;
   clearLockRetry();
   state.mode = 'paused';
   player.setActive(false);
@@ -283,6 +287,7 @@ function openPause() {
 }
 
 function resumeFromPause() {
+  pauseGuardUntil = performance.now() + 400;
   state.mode = state.inside ? 'inside' : 'playing';
   ui.mode = 'playing';
   ui.closePause();
@@ -437,7 +442,7 @@ function startGame() {
   if (state.progress >= ASTEROID_TOTAL) { winGame(); return; }
   ui.toast('Willkommen auf Asteroid 2037 XK', 'good', 'rocket');
   setTimeout(() => {
-    if (state.mode === 'playing') ui.toast('Grabe Gestein und Erz ab. Mit E an der Lander-Luke fliegst du zur Raumstation.', '', 'pickaxe');
+    if (state.mode === 'playing') ui.toast('Grabe Gestein und Erz ab. Mit E an einer Lander-Luke fliegst du zur Raumstation.', '', 'pickaxe');
   }, 1600);
 }
 
@@ -926,14 +931,14 @@ async function boot() {
 
   ui = createUI(handlers);
   const tips = [
-    'Tipp: Mit E an der Lander-Luke fliegst du zur Raumstation NA-1. Dort läufst du durch den Hangar zu den Terminals.',
+    'Tipp: Mit E an einer der vier Lander-Luken fliegst du zur Raumstation NA-1. Dort läufst du durch den Hangar zu den Terminals.',
     'Tipp: Die Luft geht überall auf dem Asteroiden aus – nur an Bord der Raumstation wird sie wieder aufgefüllt.',
     'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst am Lander auf.',
     'Tipp: An Bord der Station verkauft die Handelsrakete deine ganze Fracht – Gestein und Erz.',
     'Tipp: Die Geschütze der Raumstation feuern von allein auf den Asteroiden, sobald du sie kaufst.',
-    'Tipp: Große Felsbrocken brechen beim Graben los und treiben davon. Der Bohrer frisst sich ohne Pause in den Fels.',
+    'Tipp: Beim Graben fliegen nur Gesteinsplitter und Staub. Der Bohrer frisst sich ohne Pause in den Fels.',
     'Tipp: Am Holo-Tisch im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein.',
-    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt und den Erzadern. Die Wendeltreppe führt zu den Fenstern im Obergeschoss.',
+    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt und den Erzadern. In der Schlafkabine und im Maschinenraum kannst du kurz durchatmen.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Schwerkraft zieht dich immer zur Mitte.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
@@ -1012,6 +1017,7 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
     if (e.code === 'Escape' && (state.mode === 'playing' || state.mode === 'inside') && !player.state.pointerLocked) {
+      if (e.repeat || performance.now() < pauseGuardUntil) return;
       e.preventDefault();
       openPause();
     }
