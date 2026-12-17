@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { buildLander, LANDER_POS } from './lander.js';
-import { createTerrain, DIG, ORE_TYPES } from './terrain.js';
+import { createTerrain, ORE_TYPES, AST_CENTER, ASTEROID_R, dirFromTop, topWorld } from './terrain.js';
+import { buildStation } from './station.js';
 import { audio } from './audio.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ---------------------------------------------------------------------------
-// Height of the asteroid surface. Rolling rock, impact craters, a flat pad
-// for the lander and a high rim that frames the horizon against space.
+// Local height of the asteroid surface above the sphere around the lander:
+// rolling rock, impact craters and a flat pad for the lander. The curvature
+// of the asteroid itself comes from the spherical mapping in terrain.js.
 // ---------------------------------------------------------------------------
 const CRATERS = [
   { x: 7.5, z: 9.5, r: 5.4, d: 1.9 },
@@ -21,8 +23,6 @@ const CRATERS = [
 ];
 
 export function terrainHeight(x, z) {
-  const r = Math.hypot(x, z);
-  const a = Math.atan2(z, x);
   let h = 0.48 * Math.sin(x * 0.19 + 0.5) * Math.cos(z * 0.17)
     + 0.3 * Math.sin(x * 0.41 + 1.3) * Math.sin(z * 0.33 + 0.4)
     + 0.15 * Math.sin(x * 0.85) * Math.cos(z * 0.79 + 2.0);
@@ -37,14 +37,20 @@ export function terrainHeight(x, z) {
   }
   h += 1.5 * Math.exp(-(Math.pow(x - 15, 2) + Math.pow(z - 14, 2)) / 34)
     + 1.2 * Math.exp(-(Math.pow(x + 15, 2) + Math.pow(z - 15, 2)) / 30);
-  const rimWave = 5.6 + 1.8 * Math.sin(a * 3 + 0.8) + 1.0 * Math.sin(a * 7 + 2.1) + 0.5 * Math.sin(a * 13 + 0.3);
-  h += smoothstep(25, 37, r) * rimWave;
-  h += smoothstep(37, 70, r) * (2.4 * Math.sin(x * 0.07 + 0.4) * Math.cos(z * 0.065 + 1.0) + 1.2 * Math.sin(x * 0.15) * Math.sin(z * 0.13));
-  h -= smoothstep(85, 130, r) * 14;
   const drL = Math.hypot(x - LANDER_POS.x, z - LANDER_POS.z);
   h *= smoothstep(5.0, 11.5, drL);
   return h;
 }
+
+const raySphere = (o, d, s) => {
+  const ox = o.x - s.x, oy = o.y - s.y, oz = o.z - s.z;
+  const b = ox * d.x + oy * d.y + oz * d.z;
+  const c = ox * ox + oy * oy + oz * oz - s.r * s.r;
+  const disc = b * b - c;
+  if (disc < 0) return null;
+  const t = -b - Math.sqrt(disc);
+  return t > 0 ? t : null;
+};
 
 function makeRng(seed) {
   let s = seed >>> 0;
@@ -80,7 +86,8 @@ const rayBox = (o, d, b) => {
   return tmin;
 };
 
-const EARTH_POS = new THREE.Vector3(-52, 74, 152);
+const EARTH_POS = new THREE.Vector3(-72, 102, 214);
+const UP = new THREE.Vector3(0, 1, 0);
 
 export function createWorld(renderer, T) {
   const scene = new THREE.Scene();
@@ -92,7 +99,10 @@ export function createWorld(renderer, T) {
   const rnd = makeRng(20371216);
 
   const addCollider = (cx, cy, cz, w, h, d) => {
-    colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minY: cy - h / 2, maxY: cy + h / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+    colliders.push({ kind: 'box', minX: cx - w / 2, maxX: cx + w / 2, minY: cy - h / 2, maxY: cy + h / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+  };
+  const addSphereCollider = (x, y, z, r) => {
+    colliders.push({ kind: 'sphere', x, y, z, r });
   };
   const cloneTex = (t, rx = 1, ry = 1) => {
     if (!t) return null;
@@ -194,37 +204,9 @@ export function createWorld(renderer, T) {
   scene.add(fill);
 
   // -------------------------------------------------------------------------
-  // Terrain + far background strips (same height function, no visible edge)
+  // Spherical, diggable asteroid (six face grids)
   // -------------------------------------------------------------------------
   const terrain = createTerrain({ T, cloneTex, scene, terrainHeight });
-
-  const bgMat = new THREE.MeshStandardMaterial({
-    map: cloneTex(T.ground.map, 1, 1),
-    normalMap: cloneTex(T.ground.normalMap, 1, 1),
-    normalScale: new THREE.Vector2(1.6, 1.6),
-    roughness: 0.96, metalness: 0.02,
-  });
-  const makeStrip = (xa, xb, za, zb, segX, segZ) => {
-    const geo = new THREE.PlaneGeometry(xb - xa, zb - za, segX, segZ);
-    geo.rotateX(-Math.PI / 2);
-    const p = geo.attributes.position;
-    const u = geo.attributes.uv;
-    const cx = (xa + xb) / 2, cz = (za + zb) / 2;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) + cx, z = p.getZ(i) + cz;
-      p.setX(i, x); p.setZ(i, z);
-      p.setY(i, terrainHeight(x, z) - 0.12);
-      u.setXY(i, x / 11.8, z / 11.8);
-    }
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, bgMat);
-    m.receiveShadow = true;
-    scene.add(m);
-  };
-  makeStrip(-130, 130, -130, DIG.z0 + 0.4, 104, 40);
-  makeStrip(-130, 130, DIG.z1 - 0.4, 130, 104, 8);
-  makeStrip(-130, DIG.x0 + 0.4, DIG.z0 + 0.4, DIG.z1 - 0.4, 33, 60);
-  makeStrip(DIG.x1 - 0.4, 130, DIG.z0 + 0.4, DIG.z1 - 0.4, 33, 60);
 
   // -------------------------------------------------------------------------
   // Boulders
@@ -245,38 +227,47 @@ export function createWorld(renderer, T) {
     g.computeVertexNormals();
     boulderGeos.push(g);
   }
-  const placeBoulder = (x, z, size) => {
+  const placeBoulderAt = (pos, normal, size, collide) => {
     const geo = boulderGeos[Math.floor(rnd() * boulderGeos.length)];
     const m = new THREE.Mesh(geo, rockMat);
-    const y = terrainHeight(x, z);
-    m.position.set(x, y + size * 0.22, z);
+    m.position.copy(pos).addScaledVector(normal, size * 0.22);
+    m.quaternion.setFromUnitVectors(UP, normal);
+    m.rotateY(rnd() * 6.28);
     m.scale.set(size, size * (0.75 + rnd() * 0.3), size);
-    m.rotation.set(rnd() * 0.6 - 0.3, rnd() * 6.28, rnd() * 0.6 - 0.3);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
-    if (size >= 0.8) addCollider(x, y + size * 0.35, z, size * 1.5, size * 0.95, size * 1.5);
+    if (collide && size >= 0.8) {
+      addSphereCollider(pos.x + normal.x * size * 0.3, pos.y + normal.y * size * 0.3, pos.z + normal.z * size * 0.3, size * 0.7);
+    }
   };
   const nearSpot = (x, z, px, pz, d) => Math.hypot(x - px, z - pz) < d;
-  // small and medium boulders in the field
+  // small and medium boulders in the field around the lander
   for (let i = 0; i < 110; i++) {
     const a = rnd() * Math.PI * 2, d = 7 + Math.sqrt(rnd()) * 24;
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     if (nearSpot(x, z, LANDER_POS.x, LANDER_POS.z, 8)) continue;
     if (nearSpot(x, z, 0, 1.5, 4.5)) continue;
     const size = 0.22 + Math.pow(rnd(), 1.8) * 0.95;
-    placeBoulder(x, z, size);
+    const n = dirFromTop(x, z).clone();
+    placeBoulderAt(topWorld(x, z, terrainHeight(x, z)), n, size, true);
   }
-  // large boulders on the rim
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2 + rnd() * 0.25;
-    const d = 27 + rnd() * 6;
-    placeBoulder(Math.cos(a) * d, Math.sin(a) * d, 1.3 + rnd() * 1.5);
+  // boulders all around the rest of the asteroid
+  for (let i = 0; i < 130; i++) {
+    const a = rnd() * Math.PI * 2, y = rnd() * 1.7 - 0.85;
+    const rr = Math.sqrt(Math.max(0, 1 - y * y));
+    const n = new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
+    const surfP = new THREE.Vector3().copy(AST_CENTER).addScaledVector(n, terrain.surfaceRadius(n.x, n.y, n.z));
+    const tc = terrain.topCoords(surfP);
+    if (tc && (nearSpot(tc.x, tc.z, LANDER_POS.x, LANDER_POS.z, 9) || nearSpot(tc.x, tc.z, 0, 1.5, 5))) continue;
+    const size = 0.3 + Math.pow(rnd(), 1.7) * 1.9;
+    placeBoulderAt(surfP, n, size, true);
   }
 
   // -------------------------------------------------------------------------
-  // Lander
+  // Lander, orbiting station
   // -------------------------------------------------------------------------
   const lander = buildLander({ regTex, scene, addCollider });
+  const station = buildStation({ scene, T, earthPos: EARTH_POS });
 
   // -------------------------------------------------------------------------
   // Dust motes, beam, impact, sparks, chunks
@@ -285,9 +276,9 @@ export function createWorld(renderer, T) {
   const dustGeo = new THREE.BufferGeometry();
   const dustPos = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
-    dustPos[i * 3] = (rnd() * 2 - 1) * 34;
-    dustPos[i * 3 + 1] = 0.6 + rnd() * 12;
-    dustPos[i * 3 + 2] = (rnd() * 2 - 1) * 34;
+    dustPos[i * 3] = (rnd() * 2 - 1) * 24;
+    dustPos[i * 3 + 1] = rnd() * 11;
+    dustPos[i * 3 + 2] = (rnd() * 2 - 1) * 24;
   }
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xd6dce8, size: 0.055, transparent: true, opacity: 0.5, depthWrite: false }));
@@ -486,23 +477,20 @@ export function createWorld(renderer, T) {
     shots.push({ mesh, mat, active: false, from: new THREE.Vector3(), to: new THREE.Vector3(), t: 0, dur: 0.2, kind: 'kanone', radius: 1.5, onHit: null, arc: 0, len: 1.4, rail: false });
   }
   let shotCursor = 0;
-  let turretCursor = 0;
   const SHOT_STYLE = {
     kanone: { color: 0xfff2b8, thick: 0.085, len: 1.6, speed: 90, arc: 0.25 },
     raketen: { color: 0xffa040, thick: 0.16, len: 2.1, speed: 46, arc: 0.9 },
     railgun: { color: 0x9fe8ff, thick: 0.07, len: 1, speed: 340, arc: 0, rail: true },
   };
-  const fireShipShot = (kind, target, radius, onHit) => {
+  const fireShipShot = (kind, from, target, radius, onHit) => {
     const st = SHOT_STYLE[kind] || SHOT_STYLE.kanone;
     const s = shots[shotCursor];
     shotCursor = (shotCursor + 1) % shots.length;
-    const from = lander.turrets[turretCursor % lander.turrets.length];
-    turretCursor += 1;
     s.active = true;
     s.kind = kind;
     s.from.copy(from); s.to.copy(target);
     s.t = 0;
-    const dist = from.distanceTo(target);
+    const dist = s.from.distanceTo(s.to);
     s.dur = clamp(dist / st.speed, 0.06, 0.7);
     s.radius = radius;
     s.onHit = onHit;
@@ -514,11 +502,11 @@ export function createWorld(renderer, T) {
     s.mesh.visible = true;
     s.mesh.scale.set(st.thick, st.thick, s.rail ? dist : st.len);
     if (s.rail) {
-      s.mesh.position.copy(from).add(target).multiplyScalar(0.5);
-      s.mesh.lookAt(target);
+      s.mesh.position.copy(s.from).add(s.to).multiplyScalar(0.5);
+      s.mesh.lookAt(s.to);
     } else {
-      s.mesh.position.copy(from);
-      s.mesh.lookAt(target);
+      s.mesh.position.copy(s.from);
+      s.mesh.lookAt(s.to);
     }
   };
 
@@ -529,19 +517,21 @@ export function createWorld(renderer, T) {
   const raycastTerrain = (origin, dir, far) => {
     let blockDist = far;
     for (const b of colliders) {
-      const t = rayBox(origin, dir, b);
+      const t = b.kind === 'sphere' ? raySphere(origin, dir, b) : rayBox(origin, dir, b);
       if (t !== null && t < blockDist) blockDist = t;
     }
     const hit = terrain.raycast(origin, dir, Math.min(far, blockDist));
     if (!hit) return null;
     if (hit.dist >= blockDist - 0.01) return null;
-    if (terrain.isProtected(hit.x, hit.z)) return null;
-    const vein = terrain.oreAt(hit.x, hit.y, hit.z);
-    return { point: _hitPoint.set(hit.x, hit.y, hit.z), vein };
+    _hitPoint.set(hit.x, hit.y, hit.z);
+    const tc = terrain.topCoords(_hitPoint);
+    if (tc && terrain.isProtected(tc.x, tc.z)) return null;
+    const vein = tc ? terrain.oreAt(tc.x, terrain.heightAt(tc.x, tc.z), tc.z) : null;
+    return { point: _hitPoint.clone(), vein };
   };
 
   const dig = (point, dt, power, radius) => terrain.dig(point, dt, power, radius);
-  const groundAt = (x, z) => terrain.heightAt(x, z);
+  const groundPointTop = (x, z) => terrain.topWorld(x, z, terrain.heightAt(x, z));
 
   // -------------------------------------------------------------------------
   // Update + quality
@@ -551,9 +541,11 @@ export function createWorld(renderer, T) {
   const update = (dt, t, playerPos, mode) => {
     elapsed = t;
     terrain.update(dt, t);
+    station.update(dt, t, mode);
     if (playerPos) {
-      sun.target.position.set(playerPos.x, 0, playerPos.z);
-      sun.position.set(playerPos.x + 48, 64, playerPos.z + 44);
+      sun.target.position.set(playerPos.x, playerPos.y, playerPos.z);
+      sun.position.set(playerPos.x + 48, playerPos.y + 64, playerPos.z + 44);
+      dust.position.set(playerPos.x, playerPos.y - 2, playerPos.z);
     }
     // Earth + nebula drift
     earth.rotation.y += dt * 0.0035;
@@ -562,27 +554,28 @@ export function createWorld(renderer, T) {
     const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
     lander.beaconMat.emissiveIntensity = 1.1 + pulse * 2.6;
     lander.hatchRingMat.opacity = 0.45 + pulse * 0.35;
-    lander.cargoRingMat.opacity = 0.45 + (1 - pulse) * 0.35;
     lander.hatchRing.rotation.z = t * 0.6;
-    lander.cargoRing.rotation.z = -t * 0.6;
     lander.light.intensity = 24 + Math.sin(t * 5.3) * 2;
     // dust drift
     if (dust.visible) {
       const dp = dustGeo.attributes.position;
       for (let i = 0; i < dustCount; i++) {
         let y = dp.getY(i) + dt * 0.12;
-        if (y > 13) y = 0.5;
+        if (y > 12) y = 0.5;
         dp.setY(i, y);
         dp.setX(i, dp.getX(i) + Math.sin(t * 0.3 + i) * dt * 0.1);
       }
       dp.needsUpdate = true;
     }
-    // sparks
+    // sparks (pulled toward the asteroid centre)
     let sparkDirty = false;
     for (let i = 0; i < SPARK_N; i++) {
       if (sparkLife[i] > 0) {
         sparkLife[i] -= dt;
-        sparkVel[i * 3 + 1] -= 6 * dt;
+        const gx = sparkPos[i * 3] - AST_CENTER.x, gy = sparkPos[i * 3 + 1] - AST_CENTER.y, gz = sparkPos[i * 3 + 2] - AST_CENTER.z;
+        const gl = Math.hypot(gx, gy, gz) || 1;
+        const gk = (6 * dt) / gl;
+        sparkVel[i * 3] -= gx * gk; sparkVel[i * 3 + 1] -= gy * gk; sparkVel[i * 3 + 2] -= gz * gk;
         sparkPos[i * 3] += sparkVel[i * 3] * dt;
         sparkPos[i * 3 + 1] += sparkVel[i * 3 + 1] * dt;
         sparkPos[i * 3 + 2] += sparkVel[i * 3 + 2] * dt;
@@ -591,11 +584,14 @@ export function createWorld(renderer, T) {
       }
     }
     if (sparkDirty) sparkGeo.attributes.position.needsUpdate = true;
-    // chunks
+    // chunks (pulled toward the asteroid centre)
     for (const c of chunks) {
       if (!c.mesh.visible) continue;
       c.life += dt;
-      c.vel.y -= 5.5 * dt;
+      const gx = c.mesh.position.x - AST_CENTER.x, gy = c.mesh.position.y - AST_CENTER.y, gz = c.mesh.position.z - AST_CENTER.z;
+      const gl = Math.hypot(gx, gy, gz) || 1;
+      const gk = (5.5 * dt) / gl;
+      c.vel.x -= gx * gk; c.vel.y -= gy * gk; c.vel.z -= gz * gk;
       c.mesh.position.addScaledVector(c.vel, dt);
       c.mesh.rotation.x += c.spin.x * dt; c.mesh.rotation.y += c.spin.y * dt; c.mesh.rotation.z += c.spin.z * dt;
       if (c.life > c.max) c.mesh.visible = false;
@@ -672,12 +668,17 @@ export function createWorld(renderer, T) {
     sun.castShadow = q >= 1;
   };
 
+  const stationMuzzle = (kind, index) => station.muzzleAt(kind, index);
+
   return {
-    scene, sun, hemi, stars, dust, earth, nebula, lander, terrain, colliders, veins: terrain.veins,
-    groundAt, heightAt: terrain.heightAt, raycastTerrain, dig, nearestVein: terrain.nearestVein,
+    scene, sun, hemi, stars, dust, earth, nebula, lander, station, terrain, colliders, veins: terrain.veins,
+    center: AST_CENTER, radius: ASTEROID_R,
+    groundPointTop, heightAt: terrain.heightAt, topCoords: terrain.topCoords, topWorld: terrain.topWorld,
+    radiusAt: terrain.radiusAt, surfaceRadius: terrain.surfaceRadius,
+    raycastTerrain, dig, nearestVein: terrain.nearestVein,
     shipTarget: terrain.shipTarget,
     serializeTerrain: terrain.serialize, restoreTerrain: terrain.restore, resetTerrain: terrain.reset,
-    setBeam, setImpact, spawnSparks, spawnChunks, explode, launchMissile, fireShipShot,
+    setBeam, setImpact, spawnSparks, spawnChunks, explode, launchMissile, fireShipShot, stationMuzzle,
     update, setQuality,
     oreTypes: ORE_TYPES,
     get elapsed() { return elapsed; },

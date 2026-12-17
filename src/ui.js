@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import {
-  ITEMS, ITEM_ORDER, CATEGORIES, UPGRADES, TOTAL_UPGRADE_LEVELS,
+  ITEMS, ITEM_ORDER, CATEGORIES, CATEGORY_TITLES, UPGRADES, TOTAL_UPGRADE_LEVELS,
   ASTEROID_TOTAL, upgradeCost, asteroidClock, DEFAULT_SETTINGS, QUALITY_NAMES, FPS_OPTIONS,
   SCALE_OPTIONS, cargoWeight, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace, fmtTime,
 } from './data.js';
@@ -45,7 +45,7 @@ const CONTROLS = [
   ['Gestein abbauen', ['LMT']],
   ['Werkzeug wählen', ['1', '2', '3', '4', '5']],
   ['Werkzeug wechseln', ['Q', 'Mausrad']],
-  ['Benutzen (Werkstatt / Frachtklammer)', ['E']],
+  ['Benutzen (Lander-Luke → Raumstation)', ['E']],
   ['Springen / Jetpack', ['Leertaste']],
   ['Sprint', ['Shift']],
   ['Helmlampe', ['F']],
@@ -56,7 +56,7 @@ const CONTROLS = [
   ['Mobil: Abbauen', ['Knopf halten']],
   ['Mobil: Springen / Jetpack', ['Sprung halten']],
   ['Mobil: Werkzeug wechseln', ['Werkzeug']],
-  ['Mobil: Benutzen', ['Knopf am Lander']],
+  ['Mobil: Benutzen', ['Knopf »Station«']],
 ];
 
 const RADAR_RANGE = 23;
@@ -67,7 +67,6 @@ export function createUI(handlers) {
     settingsFrom: 'menu',
     sTab: 0, sRow: 0,
     tCat: 0, tRow: 0,
-    sSellRow: 0,
     menuIndex: 0, menuButtons: [],
     pauseIndex: 0,
     hudCache: {},
@@ -90,7 +89,6 @@ export function createUI(handlers) {
   // Static icons
   // -------------------------------------------------------------------------
   $('term-coin').innerHTML = icon('coin');
-  $('sell-coin').innerHTML = icon('coin');
   $('click-icon').innerHTML = icon('mouse');
   $('respawn-icon').innerHTML = icon('o2');
   $('confirm-icon').innerHTML = icon('warning');
@@ -318,22 +316,15 @@ export function createUI(handlers) {
     grad.addColorStop(0, 'rgba(120,200,255,0.20)'); grad.addColorStop(1, 'rgba(120,200,255,0)');
     c.fillStyle = grad;
     c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, ang, ang + 0.8); c.closePath(); c.fill();
-    // map: forward = up
-    const sinY = Math.sin(r.yaw), cosY = Math.cos(r.yaw);
-    const map = (x, z) => {
-      const dx = x - r.px, dz = z - r.pz;
-      const sx = dx * cosY - dz * sinY;
-      const fw = -dx * sinY - dz * cosY;
-      return [cx + (sx / RADAR_RANGE) * R, cy - (fw / RADAR_RANGE) * R];
-    };
+    // blips are already in the miner's tangent frame: forward = up
+    const map = (x, z) => [cx + (x / RADAR_RANGE) * R, cy - (z / RADAR_RANGE) * R];
     // ore veins
     for (const v of r.veins) {
-      if (v.remaining <= 0.01) continue;
-      const [x, y] = map(v.cx, v.cz);
+      const [x, y] = map(v.x, v.z);
       if (Math.hypot(x - cx, y - cy) > R - 3) continue;
       const rad = Math.max(2.2, (v.r * 0.5 / RADAR_RANGE) * R);
       c.globalAlpha = 0.28;
-      c.fillStyle = hex(v.type.glow);
+      c.fillStyle = hex(v.glow);
       c.beginPath(); c.arc(x, y, rad * 1.9, 0, Math.PI * 2); c.fill();
       c.globalAlpha = 1;
       c.beginPath(); c.arc(x, y, rad, 0, Math.PI * 2); c.fill();
@@ -345,6 +336,18 @@ export function createUI(handlers) {
       c.fillStyle = '#ffb14a'; c.fillRect(-4.5, -4.5, 9, 9);
       c.strokeStyle = '#14171d'; c.lineWidth = 1.5; c.strokeRect(-4.5, -4.5, 9, 9);
       c.restore();
+    }
+    // station (docked on the radar rim when it is out of range)
+    if (r.station) {
+      let sx = r.station.x, sz = r.station.z;
+      const sd = Math.hypot(sx, sz) || 1;
+      const lim = RADAR_RANGE * 0.94;
+      if (sd > lim) { sx = (sx / sd) * lim; sz = (sz / sd) * lim; }
+      const [stx, sty] = map(sx, sz);
+      c.strokeStyle = '#7fe3ff'; c.lineWidth = 2;
+      c.beginPath(); c.arc(stx, sty, 4.4, 0, Math.PI * 2); c.stroke();
+      c.fillStyle = '#7fe3ff';
+      c.beginPath(); c.arc(stx, sty, 1.5, 0, Math.PI * 2); c.fill();
     }
     // player arrow
     c.fillStyle = '#eaf6ff';
@@ -446,7 +449,7 @@ export function createUI(handlers) {
       cross.classList.toggle('full', !!a.full);
       $('hud-target-dot').style.background = a.color;
       setText('hud-target-name', 'tName', a.name);
-      setText('hud-target-pct', 'tPct', a.full ? 'FRACHTRAUM VOLL' : a.pct == null ? 'FELS' : `${Math.round(a.pct * 100)} %`);
+      setText('hud-target-pct', 'tPct', a.full ? 'FRACHTRAUM VOLL' : a.pct == null ? 'GESTEIN' : `${Math.round(a.pct * 100)} %`);
       const fill = $('hud-target-fill');
       if (ui.hudCache.tColor !== a.color) { ui.hudCache.tColor = a.color; fill.style.background = a.color; }
       const w = a.full ? 100 : a.pct == null ? 100 : Math.round(clamp(a.pct, 0, 1) * 100);
@@ -463,13 +466,13 @@ export function createUI(handlers) {
     const prompt = $('hud-prompt');
     if (d.nearInteract && !d.aimInfo) {
       prompt.classList.remove('hidden');
-      setText('hud-prompt-text', 'prompt', d.nearInteract === 'werkstatt' ? 'Lander-Werkstatt öffnen' : 'Fracht am Lander verkaufen');
+      setText('hud-prompt-text', 'prompt', d.nearInteract === 'lander' ? 'Lander besteigen · Zur Raumstation' : 'Benutzen');
     } else {
       prompt.classList.add('hidden');
     }
 
     // low air
-    const low = airPct <= 0.25 && !d.atLander;
+    const low = airPct <= 0.25;
     if (ui.hudCache.low !== low) {
       ui.hudCache.low = low;
       $('hud-vignette').classList.toggle('low', low);
@@ -503,26 +506,72 @@ export function createUI(handlers) {
   };
 
   // -------------------------------------------------------------------------
-  // Lander workshop (upgrades + tools + ship guns)
+  // Space station NA-1: trade rocket, ship guns, ship upgrades, tools, suit
   // -------------------------------------------------------------------------
   const state = () => handlers.getState();
+  const ownedCargo = (st) => ITEM_ORDER.filter((id) => (st.cargo[id] || 0) > 0);
+  const stationList = () => UPGRADES.filter((u) => u.cat === CATEGORIES[ui.tCat].id);
+  const stationRows = () => (CATEGORIES[ui.tCat].id === 'handel' ? Math.max(1, ownedCargo(state()).length) : stationList().length);
 
-  const renderTerminal = () => {
+  const setStatsRows = (rows) => {
+    $('detail-stats').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
+  };
+
+  const renderStation = () => {
     const st = state();
+    const stats = handlers.getStats();
     const cat = CATEGORIES[ui.tCat];
     $('terminal-tabs').innerHTML = CATEGORIES.map((c, i) => `<button class="tab tab-${c.color} clickable ${i === ui.tCat ? 'active' : ''}" data-cat="${i}">${c.name}</button>`).join('');
-    const list = UPGRADES.filter((u) => u.cat === cat.id);
+    $('term-title').textContent = CATEGORY_TITLES[cat.id] || cat.name.toUpperCase();
+    $('term-credits').textContent = fmtInt(st.credits);
+    const installed = UPGRADES.reduce((s, u) => s + (st.upgrades[u.id] || 0), 0);
+    const rowsEl = $('upgrade-rows');
+    const buy = $('detail-buy');
+
+    if (cat.id === 'handel') {
+      const owned = ownedCargo(st);
+      const total = owned.reduce((s, id) => s + st.cargo[id], 0);
+      const value = owned.reduce((s, id) => s + st.cargo[id] * ITEMS[id].value, 0);
+      $('term-installed-label').textContent = 'GEWICHT';
+      $('term-installed').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(stats.cargoMax)} kg`;
+      if (owned.length === 0) {
+        ui.tRow = 0;
+        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt deine ganze Ladung zur Erde.</p></div>`;
+      } else {
+        ui.tRow = clamp(ui.tRow, 0, owned.length - 1);
+        rowsEl.innerHTML = owned.map((id, i) => {
+          const it = ITEMS[id];
+          const n = st.cargo[id];
+          return `<div class="sell-row ${i === ui.tRow ? 'selected' : ''}" data-row="${i}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-count">× ${n}</span><span class="sell-line">${fmtInt(it.value)} cr · <b>${fmtInt(it.value * n)} cr</b></span></div>`;
+        }).join('');
+      }
+      $('detail-icon').innerHTML = icon('rocket');
+      $('detail-cat').textContent = 'Fracht zur Erde';
+      $('detail-name').textContent = 'Handelsrakete';
+      $('detail-desc').textContent = owned.length
+        ? 'Die Handelsrakete bringt deine gesamte Fracht – Gestein und Erz – zur Erde und zahlt den vollen Wert sofort aus.'
+        : 'Sobald du Gestein oder Erz an Bord hast, bringt die Handelsrakete deine Ladung zur Erde.';
+      setStatsRows([
+        ['FRACHT', `${fmtSpace(total)} Stück`],
+        ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} kg`],
+        ['ERLÖS', `${fmtInt(value)} cr`],
+      ]);
+      buy.disabled = value <= 0;
+      buy.innerHTML = value > 0 ? `Handelsrakete starten<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Handelsrakete starten';
+      return;
+    }
+
+    const list = stationList();
     ui.tRow = clamp(ui.tRow, 0, list.length - 1);
-    $('upgrade-rows').innerHTML = list.map((u, i) => {
+    $('term-installed-label').textContent = 'MONTIERT';
+    $('term-installed').textContent = `${installed} / ${TOTAL_UPGRADE_LEVELS}`;
+    rowsEl.innerHTML = list.map((u, i) => {
       const lv = st.upgrades[u.id] || 0;
       const maxed = lv >= u.max;
       const pips = Array.from({ length: u.max }, (_, k) => `<span class="pip ${k < lv ? 'on' : ''}"></span>`).join('');
       const status = u.tool ? (maxed ? 'Im Besitz' : 'Nicht gekauft') : (maxed ? 'Max. Stufe' : `Stufe ${lv}/${u.max}`);
       return `<div class="up-row ${i === ui.tRow ? 'selected' : ''} ${u.tool ? 'tool-row' : ''}" data-row="${i}"><span class="up-icon">${icon(u.icon)}</span><span class="up-name">${u.name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''}">${status}</span></span></div>`;
     }).join('');
-    const installed = UPGRADES.reduce((s, u) => s + (st.upgrades[u.id] || 0), 0);
-    $('term-installed').textContent = `${installed} / ${TOTAL_UPGRADE_LEVELS}`;
-    $('term-credits').textContent = fmtInt(st.credits);
     const u = list[ui.tRow];
     const lv = st.upgrades[u.id] || 0;
     const maxed = lv >= u.max;
@@ -532,140 +581,71 @@ export function createUI(handlers) {
     $('detail-cat').textContent = cat.name;
     $('detail-name').textContent = u.name;
     $('detail-desc').textContent = u.desc;
-    $('detail-level').textContent = `${lv} / ${u.max}`;
-    $('detail-now').textContent = u.now(lv);
-    $('detail-next').textContent = maxed ? '–' : u.next(lv);
-    $('detail-cost').textContent = maxed ? '–' : `${fmtInt(cost)} cr`;
-    const buy = $('detail-buy');
+    setStatsRows([
+      ['STUFE', `${lv} / ${u.max}`],
+      ['JETZT', u.now(lv)],
+      ['DANACH', maxed ? '–' : u.next(lv)],
+      ['KOSTEN', maxed ? '–' : `${fmtInt(cost)} cr`],
+    ]);
     if (maxed) { buy.textContent = u.tool ? 'Im Besitz' : 'Max. Stufe'; buy.disabled = true; }
     else if (!afford) { buy.textContent = 'Zu wenig Credits'; buy.disabled = true; }
     else { buy.textContent = u.tool ? 'Kaufen' : 'Installieren'; buy.disabled = false; }
   };
 
+  const tradeSelected = () => {
+    const st = state();
+    if (ownedCargo(st).length === 0) { audio.deny(); return; }
+    handlers.onSendTrade();
+    renderStation();
+  };
+
   const buySelected = () => {
     const cat = CATEGORIES[ui.tCat];
-    const list = UPGRADES.filter((u) => u.cat === cat.id);
+    if (cat.id === 'handel') { tradeSelected(); return; }
+    const list = stationList();
     const u = list[ui.tRow];
     if (!u) return;
     const ok = handlers.onBuyUpgrade(u.id);
     if (!ok) audio.deny();
-    renderTerminal();
+    renderStation();
   };
 
-  ui.openTerminal = () => {
-    ui.mode = 'terminal';
+  ui.openStation = () => {
+    ui.mode = 'station';
     ui.tCat = 0; ui.tRow = 0;
+    $('hud').classList.add('hidden');
     $('terminal-modal').classList.remove('hidden');
-    renderTerminal();
+    renderStation();
   };
-  ui.closeTerminal = () => {
+  ui.closeStation = () => {
     $('terminal-modal').classList.add('hidden');
+    $('hud').classList.remove('hidden');
+    ui.hudCache = {};
     ui.mode = 'playing';
     audio.close();
-    handlers.onModalClose('terminal');
+    handlers.onCloseStation();
   };
 
   $('terminal-tabs').addEventListener('click', (e) => {
     const tab = e.target.closest('[data-cat]');
     if (!tab) return;
-    ui.tCat = Number(tab.dataset.cat); ui.tRow = 0; audio.click(); renderTerminal();
+    ui.tCat = Number(tab.dataset.cat); ui.tRow = 0; audio.click(); renderStation();
   });
   $('upgrade-rows').addEventListener('click', (e) => {
-    const row = e.target.closest('.up-row');
+    const row = e.target.closest('.up-row, .sell-row');
     if (!row) return;
-    ui.tRow = Number(row.dataset.row); audio.click(); renderTerminal();
+    ui.tRow = Number(row.dataset.row); audio.click(); renderStation();
   });
   $('upgrade-rows').addEventListener('mouseover', (e) => {
-    const row = e.target.closest('.up-row');
+    const row = e.target.closest('.up-row, .sell-row');
     if (!row) return;
     const i = Number(row.dataset.row);
-    if (i !== ui.tRow) { ui.tRow = i; renderTerminal(); }
+    if (i !== ui.tRow) { ui.tRow = i; renderStation(); }
   });
   $('detail-buy').addEventListener('click', () => buySelected());
-  $('terminal-close').addEventListener('click', () => { audio.click(); ui.closeTerminal(); });
+  $('terminal-close').addEventListener('click', () => { audio.click(); ui.closeStation(); });
+  ui.refreshStation = () => { if (ui.mode === 'station') renderStation(); };
 
-  // -------------------------------------------------------------------------
-  // Lander cargo sale
-  // -------------------------------------------------------------------------
-  const renderSell = () => {
-    const st = state();
-    const owned = ITEM_ORDER.filter((id) => (st.cargo[id] || 0) > 0);
-    const rowsEl = $('sell-rows');
-    $('sell-weight').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(handlers.getStats().cargoMax)} kg`;
-    $('sell-credits').textContent = fmtInt(st.credits);
-    if (owned.length === 0) {
-      ui.sSellRow = 0;
-      rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein ab und sammle Erz aus den Adern. Der Lander nimmt dir alles ab.</p></div>`;
-      $('sell-icon').innerHTML = icon('cargo');
-      $('sell-cat').textContent = 'Lander';
-      $('sell-name').textContent = 'Noch keine Fracht';
-      $('sell-desc').textContent = 'Sobald du Erz aus dem Asteroiden geholt hast, siehst du hier den Stückpreis und den Gesamtwert deiner Ladung.';
-      $('sell-count').textContent = '0';
-      $('sell-weight-one').textContent = '–';
-      $('sell-price').textContent = '–';
-      $('sell-total').textContent = '0 cr';
-      $('sell-one').disabled = true;
-      $('sell-all').disabled = true;
-      return;
-    }
-    ui.sSellRow = clamp(ui.sSellRow, 0, owned.length - 1);
-    rowsEl.innerHTML = owned.map((id, i) => {
-      const it = ITEMS[id];
-      const n = st.cargo[id];
-      return `<div class="sell-row ${i === ui.sSellRow ? 'selected' : ''}" data-row="${i}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-count">× ${n}</span><span class="sell-line">${fmtInt(it.value)} cr · <b>${fmtInt(it.value * n)} cr</b></span></div>`;
-    }).join('');
-    const id = owned[ui.sSellRow];
-    const it = ITEMS[id];
-    const n = st.cargo[id];
-    $('sell-icon').innerHTML = icon(it.icon);
-    $('sell-cat').textContent = 'Rohstoff';
-    $('sell-name').textContent = it.name;
-    $('sell-desc').textContent = it.desc;
-    $('sell-count').textContent = `${n} Stück`;
-    $('sell-weight-one').textContent = `${fmtKg(it.weight)} kg`;
-    $('sell-price').textContent = `${fmtInt(it.value)} cr`;
-    $('sell-total').textContent = `${fmtInt(it.value * n)} cr`;
-    $('sell-one').disabled = false;
-    $('sell-all').disabled = false;
-  };
-
-  const sellSelected = (all) => {
-    const st = state();
-    const owned = ITEM_ORDER.filter((id) => (st.cargo[id] || 0) > 0);
-    if (!owned.length) return;
-    const id = owned[clamp(ui.sSellRow, 0, owned.length - 1)];
-    const count = all ? st.cargo[id] : 1;
-    handlers.onSell(id, count);
-    renderSell();
-  };
-
-  ui.openSell = () => {
-    ui.mode = 'sell';
-    ui.sSellRow = 0;
-    $('sell-modal').classList.remove('hidden');
-    renderSell();
-  };
-  ui.closeSell = () => {
-    $('sell-modal').classList.add('hidden');
-    ui.mode = 'playing';
-    audio.close();
-    handlers.onModalClose('sell');
-  };
-
-  $('sell-rows').addEventListener('click', (e) => {
-    const row = e.target.closest('.sell-row');
-    if (!row) return;
-    ui.sSellRow = Number(row.dataset.row); audio.hover(); renderSell();
-  });
-  $('sell-rows').addEventListener('mouseover', (e) => {
-    const row = e.target.closest('.sell-row');
-    if (!row) return;
-    const i = Number(row.dataset.row);
-    if (i !== ui.sSellRow) { ui.sSellRow = i; renderSell(); }
-  });
-  $('sell-one').addEventListener('click', () => sellSelected(false));
-  $('sell-all').addEventListener('click', () => sellSelected(true));
-  $('sell-close').addEventListener('click', () => { audio.click(); ui.closeSell(); });
 
   // -------------------------------------------------------------------------
   // Pause
@@ -751,7 +731,7 @@ export function createUI(handlers) {
   $('win-menu').addEventListener('click', () => { audio.click(); handlers.onWinAction('menu'); });
 
   ui.closeAllModals = () => {
-    for (const id of ['settings-modal', 'terminal-modal', 'sell-modal', 'pause-modal', 'quit-overlay', 'respawn-overlay', 'click-overlay', 'confirm-overlay', 'win-overlay']) {
+    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'quit-overlay', 'respawn-overlay', 'click-overlay', 'confirm-overlay', 'win-overlay']) {
       $(id).classList.add('hidden');
     }
   };
@@ -793,25 +773,14 @@ export function createUI(handlers) {
       }
       return;
     }
-    if (ui.mode === 'terminal') {
-      const cat = CATEGORIES[ui.tCat];
-      const list = UPGRADES.filter((u) => u.cat === cat.id);
-      if (code === 'Escape') { e.preventDefault(); ui.closeTerminal(); return; }
-      if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); ui.tRow = (ui.tRow + list.length - 1) % list.length; audio.hover(); renderTerminal(); return; }
-      if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); ui.tRow = (ui.tRow + 1) % list.length; audio.hover(); renderTerminal(); return; }
-      if (code === 'KeyA' || code === 'ArrowLeft' || code === 'KeyQ') { e.preventDefault(); ui.tCat = (ui.tCat + CATEGORIES.length - 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderTerminal(); return; }
-      if (code === 'KeyD' || code === 'ArrowRight' || code === 'KeyE') { e.preventDefault(); ui.tCat = (ui.tCat + 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderTerminal(); return; }
+    if (ui.mode === 'station') {
+      const count = stationRows();
+      if (code === 'Escape') { e.preventDefault(); ui.closeStation(); return; }
+      if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); ui.tRow = (ui.tRow + count - 1) % count; audio.hover(); renderStation(); return; }
+      if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); ui.tRow = (ui.tRow + 1) % count; audio.hover(); renderStation(); return; }
+      if (code === 'KeyA' || code === 'ArrowLeft' || code === 'KeyQ') { e.preventDefault(); ui.tCat = (ui.tCat + CATEGORIES.length - 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderStation(); return; }
+      if (code === 'KeyD' || code === 'ArrowRight' || code === 'KeyE') { e.preventDefault(); ui.tCat = (ui.tCat + 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderStation(); return; }
       if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); buySelected(); return; }
-      return;
-    }
-    if (ui.mode === 'sell') {
-      const st = state();
-      const owned = ITEM_ORDER.filter((id) => (st.cargo[id] || 0) > 0);
-      if (code === 'Escape') { e.preventDefault(); ui.closeSell(); return; }
-      if (!owned.length) return;
-      if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); ui.sSellRow = (ui.sSellRow + owned.length - 1) % owned.length; audio.hover(); renderSell(); return; }
-      if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); ui.sSellRow = (ui.sSellRow + 1) % owned.length; audio.hover(); renderSell(); return; }
-      if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); sellSelected(true); return; }
       return;
     }
     if (ui.mode === 'won') {

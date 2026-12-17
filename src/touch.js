@@ -191,7 +191,7 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
       last.use = use;
       btnUse.classList.toggle('hidden', !use);
       if (use) {
-        btnUse.querySelector('.tbtn-label').textContent = use === 'werkstatt' ? 'Werkstatt' : 'Verkaufen';
+        btnUse.querySelector('.tbtn-label').textContent = 'Station';
       }
     }
     const ownedCount = TOOLS.filter((t) => stats.tools[t.id]).length;

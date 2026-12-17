@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { TOOLS, toolStats } from './data.js';
-import { ORE_TYPES, PLAY_RADIUS } from './terrain.js';
-import { LANDER_POS } from './lander.js';
+import { ORE_TYPES } from './terrain.js';
 import { audio } from './audio.js';
 
 const GRAVITY = 17.5;
@@ -21,15 +20,25 @@ const SPAWN = { x: 0, z: -6.7, yaw: Math.PI };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 export function createPlayer(camera, world, hooks) {
-  const groundAt = (x, z) => world.groundAt(x, z);
-  const pos = new THREE.Vector3(SPAWN.x, groundAt(SPAWN.x, SPAWN.z), SPAWN.z);
+  // The asteroid is a sphere: gravity and the walking frame follow its centre.
+  const CENTER = world.center;
+  const UP = new THREE.Vector3(0, 1, 0);
+  const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
+  const qBase = new THREE.Quaternion(), qYaw = new THREE.Quaternion();
+  const qPitch = new THREE.Quaternion(), qRoll = new THREE.Quaternion();
+  const qLook = new THREE.Quaternion(), qDelta = new THREE.Quaternion();
+  const lastUp = new THREE.Vector3(0, 1, 0);
+  const frameRight = new THREE.Vector3(1, 0, 0), frameFwd = new THREE.Vector3(0, 0, -1);
+  const nCur = new THREE.Vector3(), wishDir = new THREE.Vector3();
+  const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3();
+  const pos = world.groundPointTop(SPAWN.x, SPAWN.z);
   const vel = new THREE.Vector3();
   const state = {
     yaw: SPAWN.yaw, pitch: -0.03, onGround: true, airTime: 0,
     oxygen: 100, jetFuel: 100, toolIndex: 0, flashlightOn: false,
     active: false, pointerLocked: false, respawning: false,
     nearInteract: null, aimInfo: null, jetActive: false, miningActive: false,
-    sprinting: false, touchMode: false, atLander: false,
+    sprinting: false, touchMode: false,
   };
 
   const keys = new Set();
@@ -200,10 +209,24 @@ export function createPlayer(camera, world, hooks) {
   // Helpers
   // -------------------------------------------------------------------------
   const raycaster = new THREE.Raycaster();
-  const centerNdc = new THREE.Vector2(0, 0);
   const muzzlePos = new THREE.Vector3();
   const hitPoint = new THREE.Vector3();
   const aimAssistDir = new THREE.Vector3();
+  const TP = { right: new THREE.Vector3(1, 0, 0), fwd: new THREE.Vector3(0, 0, -1) };
+
+  const setAimRay = () => {
+    raycaster.ray.origin.copy(camera.position);
+    raycaster.ray.direction.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  };
+
+  // Touch helper: when the crosshair points at nothing, dig the ground ahead.
+  const assistRay = (range) => {
+    tmpB.copy(pos).addScaledVector(frameFwd, 1.9);
+    const sr = world.radiusAt(tmpB);
+    tmpC.copy(tmpB).sub(CENTER).normalize().multiplyScalar(sr + 0.35).add(CENTER);
+    aimAssistDir.copy(tmpC).sub(camera.position).normalize();
+    return world.raycastTerrain(camera.position, aimAssistDir, range);
+  };
 
   const overlapXZ = (b) => {
     const cx = clamp(pos.x, b.minX, b.maxX);
@@ -212,9 +235,25 @@ export function createPlayer(camera, world, hooks) {
     return dx * dx + dz * dz < RADIUS * RADIUS;
   };
 
+  // Keep the walking frame parallel transported while the miner moves over the sphere.
+  const alignToSurface = () => {
+    nCur.copy(pos).sub(CENTER).normalize();
+    qDelta.setFromUnitVectors(lastUp, nCur);
+    qBase.premultiply(qDelta).normalize();
+    lastUp.copy(nCur);
+  };
+
   const respawn = () => {
-    pos.set(SPAWN.x, groundAt(SPAWN.x, SPAWN.z), SPAWN.z);
+    pos.copy(world.groundPointTop(SPAWN.x, SPAWN.z));
     vel.set(0, 0, 0);
+    nCur.copy(pos).sub(CENTER).normalize();
+    qBase.setFromUnitVectors(UP, nCur);
+    lastUp.copy(nCur);
+    qYaw.setFromAxisAngle(AY, SPAWN.yaw);
+    qLook.copy(qBase).multiply(qYaw);
+    frameRight.set(1, 0, 0).applyQuaternion(qLook);
+    frameFwd.set(0, 0, -1).applyQuaternion(qLook);
+    TP.right.copy(frameRight); TP.fwd.copy(frameFwd);
     state.yaw = SPAWN.yaw; state.pitch = -0.03;
     state.onGround = true; state.airTime = 0;
     mouseDown = false;
@@ -309,7 +348,13 @@ export function createPlayer(camera, world, hooks) {
     const locked = state.pointerLocked || state.touchMode;
     const canControl = locked && !state.respawning;
 
-    camera.rotation.order = 'YXZ';
+    // tangent frame at the current up; yaw turns it, the base follows the sphere
+    qYaw.setFromAxisAngle(AY, state.yaw);
+    qLook.copy(qBase).multiply(qYaw);
+    frameFwd.set(0, 0, -1).applyQuaternion(qLook);
+    frameRight.set(1, 0, 0).applyQuaternion(qLook);
+    TP.fwd.copy(frameFwd); TP.right.copy(frameRight);
+    nCur.copy(pos).sub(CENTER).normalize();
 
     // wish direction
     let fwd = 0, strafe = 0;
@@ -322,23 +367,22 @@ export function createPlayer(camera, world, hooks) {
       strafe = clamp(strafe + touch.x, -1, 1);
     }
     const sprintKey = canControl && ((keys.has('ShiftLeft') || keys.has('ShiftRight')) || (state.touchMode && touch.y > 0.85)) && fwd > 0;
-    const sinY = Math.sin(state.yaw), cosY = Math.cos(state.yaw);
-    let wx = -sinY * fwd + cosY * strafe;
-    let wz = -cosY * fwd - sinY * strafe;
-    const wl = Math.hypot(wx, wz);
-    if (wl > 1) { wx /= wl; wz /= wl; }
+    wishDir.set(0, 0, 0).addScaledVector(frameFwd, fwd).addScaledVector(frameRight, strafe);
+    const wl = wishDir.length();
+    if (wl > 1) wishDir.divideScalar(wl);
     const maxSpeed = (sprintKey ? SPRINT : WALK) * stats.speedMul;
-    state.sprinting = sprintKey && wl > 0;
+    state.sprinting = sprintKey && wl > 0.1;
 
     const accel = state.onGround ? 16 : 5.5;
     const k = 1 - Math.exp(-accel * dt);
-    vel.x += (wx * maxSpeed - vel.x) * k;
-    vel.z += (wz * maxSpeed - vel.z) * k;
+    vel.x += (wishDir.x * maxSpeed - vel.x) * k;
+    vel.y += (wishDir.y * maxSpeed - vel.y) * k;
+    vel.z += (wishDir.z * maxSpeed - vel.z) * k;
 
-    // jump + jetpack
+    // jump + jetpack (along the local up)
     state.jetActive = false;
     if (jumpQueued && canControl && state.onGround) {
-      vel.y = JUMP * stats.jumpMul;
+      vel.addScaledVector(nCur, JUMP * stats.jumpMul);
       state.onGround = false;
       state.airTime = 0;
       audio.jump();
@@ -347,9 +391,11 @@ export function createPlayer(camera, world, hooks) {
     const spaceHeld = canControl && (keys.has('Space') || touch.jet);
     if (!state.onGround) {
       state.airTime += dt;
-      if (spaceHeld && state.airTime > 0.2 && state.jetFuel > 0 && vel.y < 5.4) {
-        vel.y += JET_THRUST * stats.jetThrustMul * dt;
-        if (vel.y > 5.4) vel.y = 5.4;
+      const vr = vel.dot(nCur);
+      if (spaceHeld && state.airTime > 0.2 && state.jetFuel > 0 && vr < 5.4) {
+        vel.addScaledVector(nCur, JET_THRUST * stats.jetThrustMul * dt);
+        const vr2 = vel.dot(nCur);
+        if (vr2 > 5.4) vel.addScaledVector(nCur, 5.4 - vr2);
         state.jetFuel = Math.max(0, state.jetFuel - JET_DRAIN * dt);
         state.jetActive = true;
       }
@@ -358,9 +404,10 @@ export function createPlayer(camera, world, hooks) {
     }
     audio.setLoop('jet', state.jetActive ? 0.16 : 0);
 
-    // gravity
-    vel.y -= GRAVITY * dt;
-    if (vel.y < -30) vel.y = -30;
+    // gravity pulls toward the asteroid centre
+    vel.addScaledVector(nCur, -GRAVITY * dt);
+    const vr0 = vel.dot(nCur);
+    if (vr0 < -32) vel.addScaledVector(nCur, -32 - vr0);
 
     // physics substeps
     const wasGround = state.onGround;
@@ -369,10 +416,12 @@ export function createPlayer(camera, world, hooks) {
     const steps = Math.max(1, Math.ceil(dt / 0.012));
     const h = dt / steps;
     for (let s = 0; s < steps; s++) {
-      const prevY = pos.y;
-      pos.y += vel.y * h;
+      pos.addScaledVector(vel, h);
+      // lander hull boxes (right at the pole, so world axes line up with up)
       for (const b of world.colliders) {
+        if (b.kind !== 'box') continue;
         if (!overlapXZ(b)) continue;
+        const prevY = pos.y - vel.y * h;
         if (vel.y <= 0) {
           if (prevY >= b.maxY - STEP - 0.03 && pos.y < b.maxY) {
             pos.y = b.maxY;
@@ -383,62 +432,73 @@ export function createPlayer(camera, world, hooks) {
           pos.y = b.minY - HEIGHT; vel.y = 0;
         }
       }
-      const oldX = pos.x, oldZ = pos.z;
-      pos.x += vel.x * h;
-      pos.z += vel.z * h;
+      // boulders: push the miner out along the surface
       for (const b of world.colliders) {
-        const bottom = pos.y, top = pos.y + HEIGHT;
-        if (top <= b.minY + 0.001 || bottom >= b.maxY - 0.001) continue;
-        if (b.maxY - bottom <= STEP && vel.y <= 0.5) continue;
-        const cx = clamp(pos.x, b.minX, b.maxX), cz = clamp(pos.z, b.minZ, b.maxZ);
-        const dx = pos.x - cx, dz = pos.z - cz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 >= RADIUS * RADIUS) continue;
-        if (d2 > 1e-8) {
-          const d = Math.sqrt(d2), push = RADIUS - d;
-          const nx = dx / d, nz = dz / d;
-          pos.x += nx * push; pos.z += nz * push;
-          const vn = vel.x * nx + vel.z * nz;
-          if (vn < 0) { vel.x -= vn * nx; vel.z -= vn * nz; }
-        } else {
-          const l = pos.x - b.minX, r = b.maxX - pos.x, f = pos.z - b.minZ, bk = b.maxZ - pos.z;
-          const m = Math.min(l, r, f, bk);
-          if (m === l) { pos.x = b.minX - RADIUS; if (vel.x > 0) vel.x = 0; }
-          else if (m === r) { pos.x = b.maxX + RADIUS; if (vel.x < 0) vel.x = 0; }
-          else if (m === f) { pos.z = b.minZ - RADIUS; if (vel.z > 0) vel.z = 0; }
-          else { pos.z = b.maxZ + RADIUS; if (vel.z < 0) vel.z = 0; }
+        if (b.kind !== 'sphere') continue;
+        const dx = pos.x - b.x, dy = pos.y + 0.9 - b.y, dz = pos.z - b.z;
+        const d = Math.hypot(dx, dy, dz);
+        const minD = b.r + RADIUS;
+        if (d >= minD || d < 1e-5) continue;
+        const nx = dx / d, ny = dy / d, nz = dz / d;
+        const tn = nx * nCur.x + ny * nCur.y + nz * nCur.z;
+        let tx = nx - nCur.x * tn, ty = ny - nCur.y * tn, tz = nz - nCur.z * tn;
+        const tl = Math.hypot(tx, ty, tz);
+        if (tl < 1e-4) continue;
+        const push = minD - d;
+        pos.x += (tx / tl) * push; pos.y += (ty / tl) * push; pos.z += (tz / tl) * push;
+        const vn = vel.x * (tx / tl) + vel.y * (ty / tl) + vel.z * (tz / tl);
+        if (vn < 0) { vel.x -= vn * (tx / tl); vel.y -= vn * (ty / tl); vel.z -= vn * (tz / tl); }
+      }
+      // spherical ground, dug walls and the pull toward the centre
+      tmpA.copy(pos).sub(CENTER);
+      let rr = tmpA.length();
+      nCur.copy(tmpA).divideScalar(rr || 1);
+      let surfR = world.radiusAt(pos);
+      if (surfR - rr > STEP) {
+        // too steep to step up: slide along the tangent instead
+        const oldPos = tmpB.copy(pos).addScaledVector(vel, -h);
+        const dx = pos.x - oldPos.x, dy = pos.y - oldPos.y, dz = pos.z - oldPos.z;
+        const dr = dx * frameRight.x + dy * frameRight.y + dz * frameRight.z;
+        const df = dx * frameFwd.x + dy * frameFwd.y + dz * frameFwd.z;
+        let slid = false;
+        for (const [a, b2] of [[dr, 0], [0, df], [0, 0]]) {
+          tmpC.copy(oldPos).addScaledVector(frameRight, a).addScaledVector(frameFwd, b2);
+          const r2 = tmpC.distanceTo(CENTER) || 1;
+          if (world.radiusAt(tmpC) - r2 <= STEP) {
+            pos.copy(tmpC);
+            if (b2 === 0) { const vf = vel.dot(frameFwd); vel.addScaledVector(frameFwd, -vf); }
+            if (a === 0) { const vr = vel.dot(frameRight); vel.addScaledVector(frameRight, -vr); }
+            slid = true;
+            break;
+          }
         }
+        if (!slid) { pos.copy(oldPos); vel.set(0, 0, 0); }
+        tmpA.copy(pos).sub(CENTER);
+        rr = tmpA.length();
+        nCur.copy(tmpA).divideScalar(rr || 1);
+        surfR = world.radiusAt(pos);
       }
-      // dug walls are too steep to walk up: block the step (slide along instead)
-      if (groundAt(pos.x, pos.z) - pos.y > STEP) {
-        const gx = groundAt(pos.x, oldZ);
-        const gz = groundAt(oldX, pos.z);
-        if (gx - pos.y <= STEP) { pos.z = oldZ; vel.z = 0; }
-        else if (gz - pos.y <= STEP) { pos.x = oldX; vel.x = 0; }
-        else { pos.x = oldX; pos.z = oldZ; vel.x = 0; vel.z = 0; }
-      }
-      const gy = groundAt(pos.x, pos.z);
-      if (pos.y <= gy) {
-        if (vel.y < -9) landImpact = Math.max(landImpact, -vel.y);
-        pos.y = gy;
-        if (vel.y < 0) vel.y = 0;
+      if (rr <= surfR) {
+        const vn = vel.dot(nCur);
+        if (vn < -9) landImpact = Math.max(landImpact, -vn);
+        pos.copy(CENTER).addScaledVector(nCur, surfR);
+        if (vn < 0) vel.addScaledVector(nCur, -vn);
         state.onGround = true;
       }
     }
-    // keep the miner on the asteroid (rim)
+    // final settle + parallel transport of the walking frame
     {
-      const rr = Math.hypot(pos.x, pos.z);
-      if (rr > PLAY_RADIUS) {
-        const nx = pos.x / rr, nz = pos.z / rr;
-        pos.x = nx * PLAY_RADIUS; pos.z = nz * PLAY_RADIUS;
-        const vn = vel.x * nx + vel.z * nz;
-        if (vn > 0) { vel.x -= vn * nx; vel.z -= vn * nz; }
+      const rr = pos.distanceTo(CENTER);
+      const sr = world.radiusAt(pos);
+      if (rr <= sr + 0.002) {
+        tmpA.copy(pos).sub(CENTER).divideScalar(rr || 1);
+        pos.copy(CENTER).addScaledVector(tmpA, sr);
+        const vn = vel.dot(tmpA);
+        if (vn < 0) vel.addScaledVector(tmpA, -vn);
+        state.onGround = true;
       }
+      alignToSurface();
     }
-    // settle after horizontal moves (step-up)
-    const gyEnd = groundAt(pos.x, pos.z);
-    if (pos.y < gyEnd) { pos.y = gyEnd; if (vel.y < 0) vel.y = 0; state.onGround = true; }
-    if (pos.y < -12) respawn();
 
     if (landImpact > 0) {
       landDip = Math.min(0.22, landImpact * 0.012);
@@ -451,34 +511,23 @@ export function createPlayer(camera, world, hooks) {
     if (state.onGround && !wasGround) state.airTime = 0;
 
     // footsteps
-    const hSpeed = Math.hypot(vel.x, vel.z);
+    const hSpeed = vel.length();
     if (state.onGround && hSpeed > 1.2) {
       stepDist += hSpeed * dt;
       if (stepDist > (state.sprinting ? 2.6 : 2.1)) { stepDist = 0; audio.step(); }
     }
 
-    // air: refills at the lander, drains outside
-    state.atLander = Math.hypot(pos.x - LANDER_POS.x, pos.z - LANDER_POS.z) < 5.6;
-    if (state.atLander) {
-      state.oxygen = Math.min(stats.o2Max, state.oxygen + 32 * dt);
-      state.jetFuel = Math.min(stats.jetFuelMax, state.jetFuel + 24 * dt);
-    } else if (!state.respawning) {
+    // air: drains everywhere on the asteroid, including next to the lander.
+    // Only the space station refills the tanks.
+    if (!state.respawning) {
       const drain = (1.0 + (state.sprinting ? 0.35 : 0)) * stats.o2DrainMul;
       state.oxygen = Math.max(0, state.oxygen - drain * dt);
       if (state.oxygen <= 0) hooks.onOxygenEmpty();
     }
 
-    // interaction proximity
+    // interaction proximity: the lander hatch takes the miner back to the station
     state.nearInteract = null;
-    if (!state.respawning) {
-      const hatch = world.lander.hatch, cargoP = world.lander.cargo;
-      const dh = Math.hypot(pos.x - hatch.x, pos.z - hatch.z);
-      const dc = Math.hypot(pos.x - cargoP.x, pos.z - cargoP.z);
-      if (Math.abs(pos.y - hatch.y) < 2.4) {
-        if (dh < 2.2) state.nearInteract = 'werkstatt';
-        else if (dc < 2.2) state.nearInteract = 'cargo';
-      }
-    }
+    if (!state.respawning && pos.distanceTo(world.lander.board) < 2.9) state.nearInteract = 'lander';
 
     // -----------------------------------------------------------------------
     // Mining with the active tool
@@ -489,19 +538,13 @@ export function createPlayer(camera, world, hooks) {
     let miningNow = false;
     let aim = null;
     if (wantMine) {
-      raycaster.setFromCamera(centerNdc, camera);
+      setAimRay();
       let res = world.raycastTerrain(raycaster.ray.origin, raycaster.ray.direction, ts.range);
-      if (!res && state.touchMode) {
-        // touch helper: when the crosshair points at nothing, dig the ground ahead
-        const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
-        const ax = pos.x + fx * 1.9, az = pos.z + fz * 1.9;
-        aimAssistDir.set(ax - camera.position.x, groundAt(ax, az) + 0.3 - camera.position.y, az - camera.position.z).normalize();
-        res = world.raycastTerrain(camera.position, aimAssistDir, ts.range);
-      }
+      if (!res && state.touchMode) res = assistRay(ts.range);
       if (res) {
         const vein = res.vein;
         const pct = vein ? Math.max(0, Math.min(1, vein.remaining / vein.total)) : null;
-        aim = { name: vein ? vein.name : 'Gestein', color: vein ? `#${vein.type.glow.toString(16).padStart(6, '0')}` : '#cfcac0', pct, full: false };
+        aim = { name: vein ? vein.name : 'Gestein', color: vein ? `#${vein.type.glow.toString(16).padStart(6, '0')}` : '#b3ada3', pct, full: false };
         if (!hooks.canMine()) {
           aim.full = true;
           cargoWarnTimer -= dt;
@@ -564,14 +607,9 @@ export function createPlayer(camera, world, hooks) {
       const s = Math.min(1, swing.t / swing.dur);
       if (!swing.hitDone && s >= swing.hitAt) {
         swing.hitDone = true;
-        raycaster.setFromCamera(centerNdc, camera);
+        setAimRay();
         let fresh = world.raycastTerrain(raycaster.ray.origin, raycaster.ray.direction, ts.range);
-        if (!fresh && state.touchMode) {
-          const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
-          const ax = pos.x + fx * 1.9, az = pos.z + fz * 1.9;
-          aimAssistDir.set(ax - camera.position.x, groundAt(ax, az) + 0.3 - camera.position.y, az - camera.position.z).normalize();
-          fresh = world.raycastTerrain(camera.position, aimAssistDir, ts.range);
-        }
+        if (!fresh && state.touchMode) fresh = assistRay(ts.range);
         if (fresh) {
           hitPoint.copy(fresh.point);
           const dr = world.dig(hitPoint, 1, ts.power, ts.radius);
@@ -607,9 +645,16 @@ export function createPlayer(camera, world, hooks) {
     shake = Math.max(0, shake - dt * 1.4);
     const sh = settings.shake ? shake : 0;
     const shX = (Math.random() - 0.5) * sh * 0.25, shY = (Math.random() - 0.5) * sh * 0.25;
-    camera.position.set(pos.x + bobX * 0.4 + shX, pos.y + EYE + bobY - landDip + shY, pos.z);
+    tmpA.copy(pos).sub(CENTER).normalize();
+    camera.position.copy(pos)
+      .addScaledVector(tmpA, EYE + bobY - landDip + shY)
+      .addScaledVector(frameRight, bobX * 0.4 + shX);
     const strafeTilt = clamp(-strafe * 0.012 * speedFactor, -0.02, 0.02);
-    camera.rotation.set(state.pitch + shY * 0.4, state.yaw + shX * 0.4, strafeTilt + (Math.random() - 0.5) * sh * 0.05);
+    qYaw.setFromAxisAngle(AY, state.yaw + shX * 0.4);
+    qPitch.setFromAxisAngle(AX, state.pitch + shY * 0.4);
+    qRoll.setFromAxisAngle(AZ, strafeTilt + (Math.random() - 0.5) * sh * 0.05);
+    camera.quaternion.copy(qBase).multiply(qYaw).multiply(qPitch).multiply(qRoll);
+    camera.updateMatrixWorld();
 
     // tool sway + bob + swing animation
     toolSwayX += (clamp(-strafe * 0.03, -0.04, 0.04) - toolSwayX) * (1 - Math.exp(-8 * dt));
@@ -676,8 +721,12 @@ export function createPlayer(camera, world, hooks) {
     state.flashlightOn = false;
     flashlight.intensity = 0;
     swarmTimer = 0;
-    camera.position.set(pos.x, pos.y + EYE, pos.z);
-    camera.rotation.set(state.pitch, state.yaw, 0);
+    qYaw.setFromAxisAngle(AY, state.yaw);
+    qPitch.setFromAxisAngle(AX, state.pitch);
+    qRoll.identity();
+    camera.position.copy(pos).addScaledVector(lastUp, EYE);
+    camera.quaternion.copy(qBase).multiply(qYaw).multiply(qPitch);
+    camera.updateMatrixWorld();
     showToolView();
   };
 
@@ -687,7 +736,7 @@ export function createPlayer(camera, world, hooks) {
   const touchJump = (on) => { if (on) jumpQueued = true; touch.jet = !!on; };
 
   return {
-    state, pos, vel, camera,
+    state, pos, vel, camera, frame: TP,
     update, onMouseMove, setActive, setTool, cycleTool, respawn, resetForNewGame, beginRespawn, endRespawn,
     setTouchMode, touchMove, touchMine, touchJump, touchReset: resetTouch, interact, toggleFlashlight,
     get oxygen() { return state.oxygen; },

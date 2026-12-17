@@ -107,6 +107,11 @@ class AudioSys {
     this.noise(0.26, { vol: 0.16, freq: 1400, q: 0.9, slide: -950 });
     this.tone(320, 0.2, { type: 'sawtooth', vol: 0.07, slide: -200 });
   }
+  rocket() {
+    this.noise(1.5, { vol: 0.2, freq: 420, q: 0.6, type: 'lowpass', slide: 900 });
+    this.tone(90, 1.1, { type: 'sawtooth', vol: 0.1, slide: 160 });
+    this.tone(180, 0.9, { type: 'sine', vol: 0.08, slide: 260, delay: 0.1 });
+  }
   jump() { this.tone(240, 0.12, { type: 'sine', vol: 0.1, slide: 180 }); }
   land() { this.noise(0.12, { vol: 0.14, freq: 240, q: 0.7, type: 'lowpass' }); }
   step() { this.noise(0.05, { vol: 0.045, freq: 380 + Math.random() * 160, q: 1.2, type: 'lowpass' }); }
