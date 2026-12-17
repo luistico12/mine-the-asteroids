@@ -1,16 +1,18 @@
 import * as THREE from 'three';
 
 // ---------------------------------------------------------------------------
-// Editable heightfield of the asteroid surface. The rock can be dug away with
-// every tool; ore veins are spheres embedded in the rock. Digging through them
-// yields ore.
+// Spherical, editable asteroid. The rock is a box-projected sphere around
+// AST_CENTER with six face grids: a high-resolution top face (the old dig
+// field around the lander, same local x/z coordinates) and five coarser faces
+// that wrap the rest of the body, so the miner can walk all the way around.
 // ---------------------------------------------------------------------------
 export const DIG = { x0: -40, x1: 40, z0: -40, z1: 40, cs: 0.8, maxDepth: 14 };
 export const FIELD = { x: 0, z: 4, r: 25 };
 export const LANDER = { x: 0, z: -13, flatR: 5.6 };
-export const PLAY_RADIUS = 31.5;
-export const DIG_RADIUS = 33;
+export const ASTEROID_R = 58;
 export const ORE_UNITS_PER_M3 = 1.1;
+export const ROCK_UNITS_PER_M3 = 0.75;
+export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
 
 export const ORE_TYPES = {
   eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, weight: 34, rMin: 1.9, rMax: 3.0 },
@@ -20,6 +22,13 @@ export const ORE_TYPES = {
   plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, weight: 7, rMin: 1.2, rMax: 1.9 },
 };
 
+const R = ASTEROID_R;
+const CS = DIG.cs;
+const TOP_W0 = DIG.z0 - LANDER.z;
+const TOP_W1 = DIG.z1 - LANDER.z;
+const OUT_CELLS = 48;
+const UP = new THREE.Vector3(0, 1, 0);
+
 function makeRng(seed) {
   let s = seed >>> 0;
   return () => {
@@ -28,54 +37,42 @@ function makeRng(seed) {
   };
 }
 
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// Digging is blocked on the lander pad and outside the old field radius.
 export function isProtected(x, z) {
   const dx = x - LANDER.x, dz = z - LANDER.z;
   if (dx * dx + dz * dz < LANDER.flatR * LANDER.flatR) return true;
-  return x * x + z * z > DIG_RADIUS * DIG_RADIUS;
+  return x * x + z * z > 33 * 33;
+}
+
+// --- Top-face coordinate helpers (local x/z around the lander) --------------
+const _h = new THREE.Vector3();
+
+export function dirFromTop(x, z, out = _h) {
+  const w = z - LANDER.z;
+  const l = Math.hypot(x, R, w) || 1;
+  return out.set(x / l, R / l, w / l);
+}
+
+export function topWorld(x, z, hval, out = new THREE.Vector3()) {
+  dirFromTop(x, z, _h);
+  return out.copy(AST_CENTER).addScaledVector(_h, R + hval);
+}
+
+export function topCoords(p) {
+  const dx = p.x - AST_CENTER.x, dy = p.y - AST_CENTER.y, dz = p.z - AST_CENTER.z;
+  if (dy <= 0.02) return null;
+  const k = R / dy;
+  const x = dx * k, z = dz * k + LANDER.z;
+  if (x < DIG.x0 || x > DIG.x1 || z < DIG.z0 || z > DIG.z1) return null;
+  return { x, z };
 }
 
 export function createTerrain(ctx) {
   const { T, cloneTex, scene, terrainHeight } = ctx;
-  const { x0, x1, z0, z1, cs, maxDepth } = DIG;
-  const nx = Math.round((x1 - x0) / cs);
-  const nz = Math.round((z1 - z0) / cs);
-  const vx = nx + 1, vz = nz + 1;
-  const count = vx * vz;
-  const h = new Float32Array(count);
-  const orig = new Float32Array(count);
-  const pos = new Float32Array(count * 3);
-  const nor = new Float32Array(count * 3);
-  const col = new Float32Array(count * 3);
-  const uv = new Float32Array(count * 2);
-
-  for (let j = 0; j < vz; j++) {
-    for (let i = 0; i < vx; i++) {
-      const k = j * vx + i;
-      const x = x0 + i * cs, z = z0 + j * cs;
-      const y = terrainHeight(x, z);
-      h[k] = y; orig[k] = y;
-      pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
-      uv[k * 2] = x / 11.8; uv[k * 2 + 1] = z / 11.8;
-      col[k * 3] = 1; col[k * 3 + 1] = 1; col[k * 3 + 2] = 1;
-    }
-  }
-
-  const index = new Uint32Array(nx * nz * 6);
-  let ii = 0;
-  for (let j = 0; j < nz; j++) {
-    for (let i = 0; i < nx; i++) {
-      const a = j * vx + i, b = a + 1, c = a + vx, d = c + 1;
-      index[ii++] = a; index[ii++] = c; index[ii++] = b;
-      index[ii++] = b; index[ii++] = c; index[ii++] = d;
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  const maxDepth = DIG.maxDepth;
 
   const mat = new THREE.MeshStandardMaterial({
     map: cloneTex(T.ground.map, 1, 1),
@@ -84,18 +81,162 @@ export function createTerrain(ctx) {
     vertexColors: true,
     roughness: 0.96, metalness: 0.02,
   });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.castShadow = true;
-  mesh.frustumCulled = false;
-  scene.add(mesh);
 
-  const posAttr = geo.attributes.position;
-  const norAttr = geo.attributes.normal;
-  const colAttr = geo.attributes.color;
+  // Smooth procedural rock for the five faces outside the dig field.
+  const proc = (x, y, z) => 1.9 * Math.sin(x * 6.3 + 0.8) * Math.cos(y * 5.1 + 0.4) * Math.sin(z * 5.9 + 1.3)
+    + 1.0 * Math.sin(x * 12.7 + z * 10.3 + 2.1)
+    + 0.55 * Math.cos(y * 16.3 + x * 8.9 + 0.6);
+
+  const outerHeight = (x, y, z) => {
+    if (y > 0.02) {
+      const k = R / y;
+      const lx = x * k, lz = z * k + LANDER.z;
+      const ex = Math.max(0, Math.abs(lx) - 40), ez = Math.max(0, Math.abs(lz) - 40);
+      const dOut = Math.hypot(ex, ez);
+      if (dOut < 9) {
+        const t = smoothstep(0, 9, dOut);
+        return terrainHeight(clamp(lx, -40, 40), clamp(lz, -40, 40)) * (1 - t) + proc(x, y, z) * t;
+      }
+    }
+    return proc(x, y, z);
+  };
 
   // -------------------------------------------------------------------------
-  // Ore veins
+  // Faces
+  // -------------------------------------------------------------------------
+  const U0 = DIG.x0, U1 = DIG.x1, V0 = TOP_W0, V1 = TOP_W1;
+  const DEFS = [
+    { id: 'top', top: true, u0: U0, u1: U1, v0: V0, v1: V1, n: 100 },
+    { id: 'px', u0: V0, u1: V1, v0: -R, v1: R, n: OUT_CELLS },
+    { id: 'nx', u0: V0, u1: V1, v0: -R, v1: R, n: OUT_CELLS },
+    { id: 'pz', u0: U0, u1: U1, v0: -R, v1: R, n: OUT_CELLS },
+    { id: 'nz', u0: U0, u1: U1, v0: -R, v1: R, n: OUT_CELLS },
+    { id: 'ny', u0: U0, u1: U1, v0: V0, v1: V1, n: OUT_CELLS },
+  ];
+  const faceById = {};
+  const faces = [];
+
+  const dirOf = (f, u, v, out) => {
+    let x, y, z;
+    switch (f.id) {
+      case 'top': x = u; y = R; z = v; break;
+      case 'ny': x = u; y = -R; z = v; break;
+      case 'px': x = U1; y = v; z = u; break;
+      case 'nx': x = U0; y = v; z = u; break;
+      case 'pz': x = u; y = v; z = V1; break;
+      default: x = u; y = v; z = V0; break; // nz
+    }
+    const l = Math.hypot(x, y, z) || 1;
+    return out.set(x / l, y / l, z / l);
+  };
+
+  // Unfolded cube-net UVs: the rock texture continues across every face edge.
+  const uvOf = (f, u, v, out) => {
+    switch (f.id) {
+      case 'top': out[0] = u; out[1] = v + LANDER.z; break;
+      case 'px': out[0] = U1 + R - v; out[1] = u + LANDER.z; break;
+      case 'nx': out[0] = -(Math.abs(U0) + R - v); out[1] = u + LANDER.z; break;
+      case 'pz': out[0] = u; out[1] = U1 + R - v; break;
+      case 'nz': out[0] = u; out[1] = -(Math.abs(U0) + R - v); break;
+      default: out[0] = 2 * U1 + 2 * R - u; out[1] = v + LANDER.z; break; // ny
+    }
+    out[0] /= 11.8; out[1] /= 11.8;
+  };
+
+  const solidTri = (ax, ay, az, bx, by, bz, cx, cy, cz) => {
+    const num = Math.abs(ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx));
+    const den = 1 + (ax * bx + ay * by + az * bz) + (bx * cx + by * cy + bz * cz) + (cx * ax + cy * ay + cz * az);
+    return 2 * Math.atan2(num, den);
+  };
+
+  for (const def of DEFS) {
+    const f = {
+      id: def.id, top: !!def.top,
+      u0: def.u0, v0: def.v0, na: def.n, nb: def.n,
+      du: (def.u1 - def.u0) / def.n, dv: (def.v1 - def.v0) / def.n,
+    };
+    const vx = f.na + 1, vz = f.nb + 1, count = vx * vz;
+    f.vx = vx; f.count = count;
+    f.h = new Float32Array(count);
+    f.orig = new Float32Array(count);
+    f.dirs = new Float32Array(count * 3);
+    f.pos = new Float32Array(count * 3);
+    f.nor = new Float32Array(count * 3);
+    f.col = new Float32Array(count * 3);
+    f.uv = new Float32Array(count * 2);
+    f.baseArea = new Float32Array(count);
+    f.dMinI = f.na; f.dMaxI = 0; f.dMinJ = f.nb; f.dMaxJ = 0;
+    const uv2 = [0, 0];
+    for (let j = 0; j < vz; j++) {
+      for (let i = 0; i < vx; i++) {
+        const k = j * vx + i;
+        const u = f.u0 + i * f.du, v = f.v0 + j * f.dv;
+        dirOf(f, u, v, _h);
+        f.dirs[k * 3] = _h.x; f.dirs[k * 3 + 1] = _h.y; f.dirs[k * 3 + 2] = _h.z;
+        const baseH = f.top ? terrainHeight(u, v + LANDER.z) : outerHeight(_h.x, _h.y, _h.z);
+        f.h[k] = baseH; f.orig[k] = baseH;
+        f.pos[k * 3] = AST_CENTER.x + _h.x * (R + baseH);
+        f.pos[k * 3 + 1] = AST_CENTER.y + _h.y * (R + baseH);
+        f.pos[k * 3 + 2] = AST_CENTER.z + _h.z * (R + baseH);
+        uvOf(f, u, v, uv2);
+        f.uv[k * 2] = uv2[0]; f.uv[k * 2 + 1] = uv2[1];
+        if (f.top) {
+          f.col[k * 3] = 1; f.col[k * 3 + 1] = 1; f.col[k * 3 + 2] = 1;
+        } else {
+          const s = 0.9 + 0.1 * (0.5 + 0.5 * Math.sin(_h.x * 13 + _h.y * 9 + _h.z * 15));
+          f.col[k * 3] = s; f.col[k * 3 + 1] = s * 0.985; f.col[k * 3 + 2] = s * 0.955;
+        }
+      }
+    }
+    // cell area at radius R for every vertex
+    for (let j = 0; j < vz; j++) {
+      for (let i = 0; i < vx; i++) {
+        const ci = Math.min(i, f.na - 1), cj = Math.min(j, f.nb - 1);
+        const i00 = (cj * vx + ci) * 3, i10 = (cj * vx + ci + 1) * 3;
+        const i11 = ((cj + 1) * vx + ci + 1) * 3, i01 = ((cj + 1) * vx + ci) * 3;
+        const d = f.dirs;
+        const om = solidTri(d[i00], d[i00 + 1], d[i00 + 2], d[i10], d[i10 + 1], d[i10 + 2], d[i11], d[i11 + 1], d[i11 + 2])
+          + solidTri(d[i00], d[i00 + 1], d[i00 + 2], d[i11], d[i11 + 1], d[i11 + 2], d[i01], d[i01 + 1], d[i01 + 2]);
+        f.baseArea[j * vx + i] = R * R * om;
+      }
+    }
+    // indices (winding checked against the outward direction)
+    const index = new Uint32Array(f.na * f.nb * 6);
+    let ii = 0;
+    for (let j = 0; j < f.nb; j++) {
+      for (let i = 0; i < f.na; i++) {
+        const a = j * vx + i, b = a + 1, c = a + vx, d = c + 1;
+        const ax = f.pos[a * 3], ay = f.pos[a * 3 + 1], az = f.pos[a * 3 + 2];
+        const e1x = f.pos[b * 3] - ax, e1y = f.pos[b * 3 + 1] - ay, e1z = f.pos[b * 3 + 2] - az;
+        const e2x = f.pos[c * 3] - ax, e2y = f.pos[c * 3 + 1] - ay, e2z = f.pos[c * 3 + 2] - az;
+        const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+        const out = nx * f.dirs[a * 3] + ny * f.dirs[a * 3 + 1] + nz * f.dirs[a * 3 + 2] >= 0;
+        if (out) { index[ii++] = a; index[ii++] = b; index[ii++] = c; index[ii++] = b; index[ii++] = d; index[ii++] = c; }
+        else { index[ii++] = a; index[ii++] = c; index[ii++] = b; index[ii++] = b; index[ii++] = c; index[ii++] = d; }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(f.pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(f.nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(f.col, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(f.uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    f.geo = geo; f.mesh = mesh;
+    f.posAttr = geo.attributes.position;
+    f.norAttr = geo.attributes.normal;
+    f.colAttr = geo.attributes.color;
+    faceById[f.id] = f;
+    faces.push(f);
+  }
+  const topFace = faceById.top;
+
+  // -------------------------------------------------------------------------
+  // Ore veins (top face only)
   // -------------------------------------------------------------------------
   const veins = [];
   const rnd = makeRng(77123);
@@ -112,9 +253,11 @@ export function createTerrain(ctx) {
     const surf = terrainHeight(x, z);
     const cy = surf - depth;
     const total = (4 / 3) * Math.PI * r * r * r;
+    const wp = topWorld(x, z, surf);
     const v = {
       id: veins.length, key, type, name: type.name,
       cx: x, cy, cz: z, r, top: cy + r, bottom: cy - r,
+      wx: wp.x, wy: wp.y, wz: wp.z,
       total, remaining: total, markers: [], glow: null, phase: rnd() * 6.28,
     };
     veins.push(v);
@@ -163,7 +306,8 @@ export function createTerrain(ctx) {
     return best;
   };
 
-  const oreRemovedAt = (x, z, newH, oldH, out) => {
+  const oreRemovedAt = (x, z, newH, oldH, stretch, out) => {
+    let oreVol = 0;
     for (const v of veins) {
       if (v.remaining <= 0.01) continue;
       const half = veinHalf(v, x, z);
@@ -171,37 +315,76 @@ export function createTerrain(ctx) {
       const top = v.cy + half, bot = v.cy - half;
       const lo = Math.max(newH, bot), hi = Math.min(oldH, top);
       if (hi <= lo) continue;
-      const vol = (hi - lo) * cs * cs;
+      const vol = (hi - lo) * CS * CS * stretch;
       out[v.key] = (out[v.key] || 0) + vol;
+      oreVol += vol;
       v.remaining = Math.max(0, v.remaining - vol);
     }
+    return oreVol;
   };
 
   // -------------------------------------------------------------------------
-  // Normals + vertex colours (ore tint)
+  // Vertex updates: positions, normals, top-face ore colours
   // -------------------------------------------------------------------------
-  const updateVertex = (i, j) => {
-    const k = j * vx + i;
-    const hl = h[j * vx + Math.max(i - 1, 0)];
-    const hr = h[j * vx + Math.min(i + 1, nx)];
-    const hd = h[Math.max(j - 1, 0) * vx + i];
-    const hu = h[Math.min(j + 1, nz) * vx + i];
-    let nx_ = -(hr - hl) / (2 * cs), ny_ = 1, nz_ = -(hu - hd) / (2 * cs);
-    const len = Math.hypot(nx_, ny_, nz_) || 1;
-    nor[k * 3] = nx_ / len; nor[k * 3 + 1] = ny_ / len; nor[k * 3 + 2] = nz_ / len;
-    pos[k * 3 + 1] = h[k];
-    const x = x0 + i * cs, z = z0 + j * cs;
-    const v = oreAt(x, h[k], z);
+  const updatePos = (f, k) => {
+    const rr = R + f.h[k];
+    f.pos[k * 3] = AST_CENTER.x + f.dirs[k * 3] * rr;
+    f.pos[k * 3 + 1] = AST_CENTER.y + f.dirs[k * 3 + 1] * rr;
+    f.pos[k * 3 + 2] = AST_CENTER.z + f.dirs[k * 3 + 2] * rr;
+  };
+
+  const updateColorTop = (f, i, j) => {
+    const k = j * f.vx + i;
+    const x = f.u0 + i * f.du, z = f.v0 + j * f.dv + LANDER.z;
+    const v = oreAt(x, f.h[k], z);
     if (v) {
       const t = v.type.tint;
-      col[k * 3] = t[0]; col[k * 3 + 1] = t[1]; col[k * 3 + 2] = t[2];
+      f.col[k * 3] = t[0]; f.col[k * 3 + 1] = t[1]; f.col[k * 3 + 2] = t[2];
     } else {
-      col[k * 3] = 1; col[k * 3 + 1] = 1; col[k * 3 + 2] = 1;
+      f.col[k * 3] = 1; f.col[k * 3 + 1] = 1; f.col[k * 3 + 2] = 1;
     }
   };
 
-  for (let j = 0; j < vz; j++) for (let i = 0; i < vx; i++) updateVertex(i, j);
-  posAttr.needsUpdate = true; norAttr.needsUpdate = true; colAttr.needsUpdate = true;
+  const updateNormalsRect = (f, i0, i1, j0, j1) => {
+    const vx = f.vx, na = f.na, nb = f.nb, p = f.pos, d = f.dirs, n = f.nor;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = j * vx + i;
+        const ia = Math.max(i - 1, 0), ib = Math.min(i + 1, na);
+        const ja = Math.max(j - 1, 0), jb = Math.min(j + 1, nb);
+        const a0 = (j * vx + ia) * 3, a1 = (j * vx + ib) * 3;
+        const b0 = (ja * vx + i) * 3, b1 = (jb * vx + i) * 3;
+        const ax = p[a1] - p[a0], ay = p[a1 + 1] - p[a0 + 1], az = p[a1 + 2] - p[a0 + 2];
+        const bx = p[b1] - p[b0], by = p[b1 + 1] - p[b0 + 1], bz = p[b1 + 2] - p[b0 + 2];
+        let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        if (nx * d[k * 3] + ny * d[k * 3 + 1] + nz * d[k * 3 + 2] < 0) { nx = -nx; ny = -ny; nz = -nz; }
+        const l = Math.hypot(nx, ny, nz) || 1;
+        n[k * 3] = nx / l; n[k * 3 + 1] = ny / l; n[k * 3 + 2] = nz / l;
+      }
+    }
+  };
+
+  // initial colours (ore tint) + normals
+  for (let j = 0; j <= topFace.nb; j++) for (let i = 0; i <= topFace.na; i++) updateColorTop(topFace, i, j);
+  for (const f of faces) updateNormalsRect(f, 0, f.na, 0, f.nb);
+  for (const f of faces) { f.norAttr.needsUpdate = true; f.colAttr.needsUpdate = true; }
+
+  const flushDirty = (f) => {
+    if (f.dMinI > f.dMaxI) return;
+    const i0 = Math.max(0, f.dMinI - 1), i1 = Math.min(f.na, f.dMaxI + 1);
+    const j0 = Math.max(0, f.dMinJ - 1), j1 = Math.min(f.nb, f.dMaxJ + 1);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = j * f.vx + i;
+        updatePos(f, k);
+        if (f.top) updateColorTop(f, i, j);
+      }
+    }
+    updateNormalsRect(f, i0, i1, j0, j1);
+    f.posAttr.needsUpdate = true; f.norAttr.needsUpdate = true;
+    if (f.top) f.colAttr.needsUpdate = true;
+    f.dMinI = f.na; f.dMaxI = 0; f.dMinJ = f.nb; f.dMaxJ = 0;
+  };
 
   // -------------------------------------------------------------------------
   // Surface markers + glow for shallow veins
@@ -218,6 +401,7 @@ export function createTerrain(ctx) {
   const crystalGeo = new THREE.OctahedronGeometry(1, 0);
   const nuggetGeo = new THREE.DodecahedronGeometry(1, 0);
   const markers = [];
+  const mPos = new THREE.Vector3();
   for (const v of veins) {
     const surf = terrainHeight(v.cx, v.cz);
     if (v.top > surf - 0.7 && v.top < surf + 4) {
@@ -225,7 +409,7 @@ export function createTerrain(ctx) {
         map: T.glow.map, color: v.type.glow, transparent: true, opacity: 0.2,
         blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
       }));
-      sprite.position.set(v.cx, Math.min(v.top, surf + 0.3), v.cz);
+      topWorld(v.cx, v.cz, Math.min(v.top, surf + 0.3), sprite.position);
       sprite.scale.set(v.r * 2.6, v.r * 1.3, 1);
       scene.add(sprite);
       v.glow = sprite;
@@ -243,7 +427,9 @@ export function createTerrain(ctx) {
       const s = 0.16 + rnd() * 0.16;
       mesh.scale.set(s, s * (crystal ? 2.2 : 1.2), s);
       mesh.rotation.set(rnd() * 0.9 - 0.45, rnd() * 6, rnd() * 0.9 - 0.45);
-      mesh.position.set(x, terrainHeight(x, z) + s * 0.3, z);
+      dirFromTop(x, z, _h);
+      mesh.quaternion.setFromUnitVectors(UP, _h);
+      topWorld(x, z, terrainHeight(x, z) + s * 0.3, mesh.position);
       mesh.castShadow = true;
       scene.add(mesh);
       const marker = { mesh, x, z, vein: v, lift: s * 0.3 };
@@ -253,93 +439,161 @@ export function createTerrain(ctx) {
   }
 
   // -------------------------------------------------------------------------
-  // Height query + digging
+  // Height query, direction lookup + digging
   // -------------------------------------------------------------------------
   const heightAt = (x, z) => {
-    const fx = (x - x0) / cs, fz = (z - z0) / cs;
-    if (fx < 0 || fx > nx || fz < 0 || fz > nz) return terrainHeight(x, z);
-    const i = Math.min(nx - 1, Math.floor(fx)), j = Math.min(nz - 1, Math.floor(fz));
+    if (x < DIG.x0 || x > DIG.x1 || z < DIG.z0 || z > DIG.z1) return terrainHeight(x, z);
+    const fx = (x - DIG.x0) / CS, fz = (z - DIG.z0) / CS;
+    const f = topFace;
+    const i = Math.min(f.na - 1, Math.floor(fx)), j = Math.min(f.nb - 1, Math.floor(fz));
     const tx = fx - i, tz = fz - j;
-    const k = j * vx + i;
-    const h00 = h[k], h10 = h[k + 1], h01 = h[k + vx], h11 = h[k + vx + 1];
+    const k = j * f.vx + i;
+    const h00 = f.h[k], h10 = f.h[k + 1], h01 = f.h[k + f.vx], h11 = f.h[k + f.vx + 1];
     return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
   };
 
   const origAt = (x, z) => {
-    const fx = (x - x0) / cs, fz = (z - z0) / cs;
-    if (fx < 0 || fx > nx || fz < 0 || fz > nz) return terrainHeight(x, z);
-    const i = Math.min(nx - 1, Math.floor(fx)), j = Math.min(nz - 1, Math.floor(fz));
+    if (x < DIG.x0 || x > DIG.x1 || z < DIG.z0 || z > DIG.z1) return terrainHeight(x, z);
+    const fx = (x - DIG.x0) / CS, fz = (z - DIG.z0) / CS;
+    const f = topFace;
+    const i = Math.min(f.na - 1, Math.floor(fx)), j = Math.min(f.nb - 1, Math.floor(fz));
     const tx = fx - i, tz = fz - j;
-    const k = j * vx + i;
-    const h00 = orig[k], h10 = orig[k + 1], h01 = orig[k + vx], h11 = orig[k + vx + 1];
+    const k = j * f.vx + i;
+    const h00 = f.orig[k], h10 = f.orig[k + 1], h01 = f.orig[k + f.vx], h11 = f.orig[k + f.vx + 1];
     return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
   };
 
-  let dMinI = nx, dMaxI = 0, dMinJ = nz, dMaxJ = 0;
-  const flushDirty = () => {
-    if (dMinI > dMaxI) return;
-    const i0 = Math.max(0, dMinI - 1), i1 = Math.min(nx, dMaxI + 1);
-    const j0 = Math.max(0, dMinJ - 1), j1 = Math.min(nz, dMaxJ + 1);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) updateVertex(i, j);
-    posAttr.needsUpdate = true; norAttr.needsUpdate = true; colAttr.needsUpdate = true;
-    dMinI = nx; dMaxI = 0; dMinJ = nz; dMaxJ = 0;
+  const sampleFace = (f, u, v) => {
+    const fu = clamp((u - f.u0) / f.du, 0, f.na - 1e-6);
+    const fv = clamp((v - f.v0) / f.dv, 0, f.nb - 1e-6);
+    const i = Math.floor(fu), j = Math.floor(fv);
+    const tu = fu - i, tv = fv - j;
+    const k = j * f.vx + i;
+    const h00 = f.h[k], h10 = f.h[k + 1], h01 = f.h[k + f.vx], h11 = f.h[k + f.vx + 1];
+    return (h00 * (1 - tu) + h10 * tu) * (1 - tv) + (h01 * (1 - tu) + h11 * tu) * tv;
+  };
+
+  // Which face does a direction from the asteroid centre hit? (box selection)
+  const faceForDir = (dx, dy, dz) => {
+    let best = Infinity, id = 'top';
+    if (dx > 0) { const t = U1 / dx; if (t < best) { best = t; id = 'px'; } }
+    else if (dx < 0) { const t = U0 / dx; if (t < best) { best = t; id = 'nx'; } }
+    if (dy > 0) { const t = R / dy; if (t < best) { best = t; id = 'top'; } }
+    else if (dy < 0) { const t = -R / dy; if (t < best) { best = t; id = 'ny'; } }
+    if (dz > 0) { const t = V1 / dz; if (t < best) { best = t; id = 'pz'; } }
+    else if (dz < 0) { const t = V0 / dz; if (t < best) { best = t; id = 'nz'; } }
+    const c = best;
+    const f = faceById[id];
+    if (id === 'top' || id === 'ny') return { face: f, u: dx * c, v: dz * c };
+    if (id === 'px' || id === 'nx') return { face: f, u: dz * c, v: dy * c };
+    return { face: f, u: dx * c, v: dy * c };
+  };
+
+  // Distance from the asteroid centre to the surface along a unit direction.
+  const surfaceRadius = (dx, dy, dz) => {
+    const loc = faceForDir(dx, dy, dz);
+    return R + sampleFace(loc.face, loc.u, loc.v);
+  };
+
+  // Distance from the asteroid centre to the surface below a world point.
+  const radiusAt = (p) => {
+    _h.set(p.x - AST_CENTER.x, p.y - AST_CENTER.y, p.z - AST_CENTER.z);
+    const l = _h.length() || 1;
+    return surfaceRadius(_h.x / l, _h.y / l, _h.z / l);
   };
 
   const dig = (point, dt, power, radius) => {
-    const R = radius;
-    const i0 = Math.max(1, Math.floor((point.x - R - x0) / cs));
-    const i1 = Math.min(nx - 1, Math.ceil((point.x + R - x0) / cs));
-    const j0 = Math.max(1, Math.floor((point.z - R - z0) / cs));
-    const j1 = Math.min(nz - 1, Math.ceil((point.z + R - z0) / cs));
-    let dugM3 = 0;
+    const px = point.x - AST_CENTER.x, py = point.y - AST_CENTER.y, pz = point.z - AST_CENTER.z;
+    const pl = Math.hypot(px, py, pz) || 1;
+    const loc = faceForDir(px / pl, py / pl, pz / pl);
+    const f = loc.face;
+    const ci = Math.floor((loc.u - f.u0) / f.du), cj = Math.floor((loc.v - f.v0) / f.dv);
+    // The outer faces are coarser, so their cells are sampled at the cell
+    // centre and with a little extra reach (otherwise small tools miss them).
+    const coarse = !f.top;
+    const radEff = radius + (coarse ? Math.min(f.du, f.dv) * 0.5 : 0);
+    const ru = Math.ceil(radEff / f.du) + 2, rv = Math.ceil(radEff / f.dv) + 2;
+    const i0 = Math.max(0, ci - ru), i1 = Math.min(f.na, ci + ru);
+    const j0 = Math.max(0, cj - rv), j1 = Math.min(f.nb, cj + rv);
+    let dugM3 = 0, oreVol = 0;
     const ore = {};
     let touched = false;
+    const vx = f.vx;
     for (let j = j0; j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
-        const x = x0 + i * cs, z = z0 + j * cs;
-        const dx = x - point.x, dz = z - point.z;
-        const d = Math.hypot(dx, dz);
-        if (d >= R) continue;
-        if (isProtected(x, z)) continue;
         const k = j * vx + i;
-        const oldH = h[k];
-        const minH = orig[k] - maxDepth;
+        if (f.top && isProtected(f.u0 + i * f.du, f.v0 + j * f.dv + LANDER.z)) continue;
+        const oldH = f.h[k];
+        const minH = f.orig[k] - maxDepth;
         if (oldH <= minH + 1e-4) continue;
-        const q = d / R;
+        const rr = R + oldH;
+        let sx = f.dirs[k * 3], sy = f.dirs[k * 3 + 1], sz = f.dirs[k * 3 + 2];
+        if (coarse) {
+          const ka = Math.min(j, f.nb - 1) * vx + Math.min(i, f.na - 1);
+          const kb = ka + 1, kc = ka + vx, kd = kc + 1;
+          sx = f.dirs[ka * 3] + f.dirs[kb * 3] + f.dirs[kc * 3] + f.dirs[kd * 3];
+          sy = f.dirs[ka * 3 + 1] + f.dirs[kb * 3 + 1] + f.dirs[kc * 3 + 1] + f.dirs[kd * 3 + 1];
+          sz = f.dirs[ka * 3 + 2] + f.dirs[kb * 3 + 2] + f.dirs[kc * 3 + 2] + f.dirs[kd * 3 + 2];
+          const sl = Math.hypot(sx, sy, sz) || 1;
+          sx /= sl; sy /= sl; sz /= sl;
+        }
+        const dx = AST_CENTER.x + sx * rr - point.x;
+        const dy = AST_CENTER.y + sy * rr - point.y;
+        const dz = AST_CENTER.z + sz * rr - point.z;
+        const d3 = Math.hypot(dx, dy, dz);
+        if (d3 >= radEff) continue;
+        const q = d3 / radEff;
         const w = Math.pow(1 - q * q, 1.5);
         const drop = power * dt * w;
         if (drop <= 0) continue;
         const newH = Math.max(minH, oldH - drop);
         if (newH >= oldH) continue;
-        oreRemovedAt(x, z, newH, oldH, ore);
-        h[k] = newH;
-        dugM3 += (oldH - newH) * cs * cs;
+        const midH = (oldH + newH) * 0.5;
+        const area = f.baseArea[k] * Math.pow((R + midH) / R, 2);
+        if (f.top) oreVol += oreRemovedAt(f.u0 + i * f.du, f.v0 + j * f.dv + LANDER.z, newH, oldH, area / (CS * CS), ore);
+        f.h[k] = newH;
+        dugM3 += (oldH - newH) * area;
         touched = true;
-        if (i < dMinI) dMinI = i; if (i > dMaxI) dMaxI = i;
-        if (j < dMinJ) dMinJ = j; if (j > dMaxJ) dMaxJ = j;
+        if (i < f.dMinI) f.dMinI = i; if (i > f.dMaxI) f.dMaxI = i;
+        if (j < f.dMinJ) f.dMinJ = j; if (j > f.dMaxJ) f.dMaxJ = j;
       }
     }
-    if (touched) flushDirty();
-    return { dugM3, ore };
+    if (touched) flushDirty(f);
+    return { dugM3, ore, rockM3: Math.max(0, dugM3 - oreVol) };
   };
 
   // -------------------------------------------------------------------------
-  // Ray march against the heightfield
+  // Ray march against the spherical surface
   // -------------------------------------------------------------------------
   const raycast = (origin, dir, maxDist) => {
-    const step = 0.1;
+    const step = 0.09;
     let prevT = 0;
+    let hx = 0, hy = 0, hz = 0;
     for (let t = step; t <= maxDist + 1e-6; t += step) {
-      const x = origin.x + dir.x * t, y = origin.y + dir.y * t, z = origin.z + dir.z * t;
-      if (y <= heightAt(x, z)) {
+      hx = origin.x + dir.x * t; hy = origin.y + dir.y * t; hz = origin.z + dir.z * t;
+      let vx = hx - AST_CENTER.x, vy = hy - AST_CENTER.y, vz = hz - AST_CENTER.z;
+      const rr = Math.hypot(vx, vy, vz);
+      const sr = surfaceRadius(vx / rr, vy / rr, vz / rr);
+      if (rr <= sr) {
         let a = prevT, b = t;
-        for (let k = 0; k < 7; k++) {
+        for (let k = 0; k < 8; k++) {
           const m = (a + b) * 0.5;
-          const my = origin.y + dir.y * m;
-          if (my <= heightAt(origin.x + dir.x * m, origin.z + dir.z * m)) b = m; else a = m;
+          const mx = origin.x + dir.x * m, my = origin.y + dir.y * m, mz = origin.z + dir.z * m;
+          vx = mx - AST_CENTER.x; vy = my - AST_CENTER.y; vz = mz - AST_CENTER.z;
+          const mr = Math.hypot(vx, vy, vz);
+          if (mr <= surfaceRadius(vx / mr, vy / mr, vz / mr)) b = m; else a = m;
         }
-        const hx = origin.x + dir.x * b, hz = origin.z + dir.z * b;
-        return { x: hx, y: heightAt(hx, hz), z: hz, dist: b };
+        vx = origin.x + dir.x * b - AST_CENTER.x;
+        vy = origin.y + dir.y * b - AST_CENTER.y;
+        vz = origin.z + dir.z * b - AST_CENTER.z;
+        const mr = Math.hypot(vx, vy, vz) || 1;
+        const sr2 = surfaceRadius(vx / mr, vy / mr, vz / mr);
+        return {
+          x: AST_CENTER.x + (vx / mr) * sr2,
+          y: AST_CENTER.y + (vy / mr) * sr2,
+          z: AST_CENTER.z + (vz / mr) * sr2,
+          dist: b,
+        };
       }
       prevT = t;
     }
@@ -360,11 +614,12 @@ export function createTerrain(ctx) {
 
   // Pick a surface point for a ship gun: rock must still be there.
   const shipTarget = (playerPos) => {
+    const pc = playerPos ? topCoords(playerPos) : null;
     for (let tries = 0; tries < 28; tries++) {
       let x, z;
-      if (playerPos && tries < 16 && Math.random() < 0.5) {
+      if (pc && tries < 16 && Math.random() < 0.5) {
         const a = Math.random() * Math.PI * 2, d = 7 + Math.random() * 10;
-        x = playerPos.x + Math.cos(a) * d; z = playerPos.z + Math.sin(a) * d;
+        x = pc.x + Math.cos(a) * d; z = pc.z + Math.sin(a) * d;
         if (isProtected(x, z)) continue;
       } else {
         const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (FIELD.r - 2);
@@ -372,7 +627,7 @@ export function createTerrain(ctx) {
         if (isProtected(x, z)) continue;
       }
       const hh = heightAt(x, z), oo = origAt(x, z);
-      if (oo - hh > 0.45 || tries > 18) return new THREE.Vector3(x, hh, z);
+      if (oo - hh > 0.45 || tries > 18) return topWorld(x, z, hh);
     }
     return null;
   };
@@ -380,29 +635,72 @@ export function createTerrain(ctx) {
   // -------------------------------------------------------------------------
   // Save / restore of the dug shape and remaining ore
   // -------------------------------------------------------------------------
-  const redrawAll = () => {
-    for (let j = 0; j < vz; j++) for (let i = 0; i < vx; i++) updateVertex(i, j);
-    posAttr.needsUpdate = true; norAttr.needsUpdate = true; colAttr.needsUpdate = true;
-    dMinI = nx; dMaxI = 0; dMinJ = nz; dMaxJ = 0;
-  };
-
-  const serialize = () => {
-    const out = new Uint16Array(count);
-    for (let k = 0; k < count; k++) out[k] = Math.max(0, Math.min(65535, Math.round((orig[k] - h[k]) * 100)));
+  const encodeDepths = (f) => {
+    const out = new Uint16Array(f.count);
+    for (let k = 0; k < f.count; k++) out[k] = Math.max(0, Math.min(65535, Math.round((f.orig[k] - f.h[k]) * 100)));
     const bytes = new Uint8Array(out.buffer);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x2000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x2000));
-    return { d: btoa(bin), v: veins.map((v) => Math.round((v.total > 0 ? v.remaining / v.total : 0) * 1000)) };
+    return btoa(bin);
+  };
+
+  const decodeDepths = (f, str) => {
+    const bin = atob(str);
+    if (bin.length !== f.count * 2) return false;
+    for (let k = 0; k < f.count; k++) {
+      const dep = (bin.charCodeAt(k * 2) | (bin.charCodeAt(k * 2 + 1) << 8)) / 100;
+      f.h[k] = f.orig[k] - Math.min(maxDepth, dep);
+    }
+    return true;
+  };
+
+  const redrawAll = () => {
+    for (const f of faces) {
+      for (let k = 0; k < f.count; k++) updatePos(f, k);
+      if (f.top) for (let j = 0; j <= f.nb; j++) for (let i = 0; i <= f.na; i++) updateColorTop(f, i, j);
+      updateNormalsRect(f, 0, f.na, 0, f.nb);
+      f.posAttr.needsUpdate = true; f.norAttr.needsUpdate = true; f.colAttr.needsUpdate = true;
+      f.dMinI = f.na; f.dMaxI = 0; f.dMinJ = f.nb; f.dMaxJ = 0;
+    }
+  };
+
+  const outerFaces = faces.filter((f) => !f.top);
+
+  const serialize = () => {
+    const outerTotal = outerFaces.reduce((s, f) => s + f.count, 0);
+    const out = new Uint16Array(outerTotal);
+    let o = 0;
+    for (const f of outerFaces) {
+      for (let k = 0; k < f.count; k++, o++) out[o] = Math.max(0, Math.min(65535, Math.round((f.orig[k] - f.h[k]) * 100)));
+    }
+    const bytes = new Uint8Array(out.buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x2000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x2000));
+    return {
+      d: encodeDepths(topFace),
+      v: veins.map((v) => Math.round((v.total > 0 ? v.remaining / v.total : 0) * 1000)),
+      o: btoa(bin),
+    };
   };
 
   const restore = (data) => {
     if (!data || typeof data.d !== 'string') return false;
     try {
-      const bin = atob(data.d);
-      if (bin.length !== count * 2) return false;
-      for (let k = 0; k < count; k++) {
-        const dep = (bin.charCodeAt(k * 2) | (bin.charCodeAt(k * 2 + 1) << 8)) / 100;
-        h[k] = orig[k] - Math.min(maxDepth, dep);
+      if (!decodeDepths(topFace, data.d)) return false;
+      if (typeof data.o === 'string') {
+        try {
+          const bin = atob(data.o);
+          const outerTotal = outerFaces.reduce((s, f) => s + f.count, 0);
+          if (bin.length === outerTotal * 2) {
+            let o = 0;
+            for (const f of outerFaces) {
+              for (let k = 0; k < f.count; k++, o++) {
+                const dep = (bin.charCodeAt(o * 2) | (bin.charCodeAt(o * 2 + 1) << 8)) / 100;
+                f.h[k] = f.orig[k] - Math.min(maxDepth, dep);
+              }
+            }
+          }
+        } catch { /* keep the outer faces as they are */ }
       }
       if (Array.isArray(data.v)) {
         for (let i = 0; i < veins.length; i++) {
@@ -416,7 +714,7 @@ export function createTerrain(ctx) {
   };
 
   const reset = () => {
-    h.set(orig);
+    for (const f of faces) f.h.set(f.orig);
     for (const v of veins) v.remaining = v.total;
     redrawAll();
   };
@@ -427,20 +725,19 @@ export function createTerrain(ctx) {
       const th = heightAt(m.x, m.z);
       const show = v.remaining > 0.01 && th < v.top + 0.55 && th > v.top - 0.8;
       m.mesh.visible = show;
-      if (show) m.mesh.position.y = th + m.lift;
+      if (show) topWorld(m.x, m.z, th + m.lift, m.mesh.position);
     }
     for (const v of veins) {
       if (!v.glow) continue;
       const show = v.remaining > 0.01;
       v.glow.visible = show;
-      if (show) {
-        v.glow.material.opacity = 0.14 + 0.1 * (0.5 + 0.5 * Math.sin(t * 2.2 + v.phase));
-      }
+      if (show) v.glow.material.opacity = 0.14 + 0.1 * (0.5 + 0.5 * Math.sin(t * 2.2 + v.phase));
     }
   };
 
   return {
-    mesh, veins, markers, heightAt, origAt, dig, raycast, oreAt, nearestVein, update,
+    faces, topFace, veins, markers, heightAt, origAt, dig, raycast, oreAt, nearestVein, update,
     isProtected, shipTarget, serialize, restore, reset,
+    surfaceRadius, radiusAt, topWorld, topCoords,
   };
 }
