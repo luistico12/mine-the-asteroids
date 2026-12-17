@@ -106,6 +106,27 @@ export function createPlayer(camera, world, hooks) {
     return g;
   };
 
+  const makeDrill = () => {
+    const g = new THREE.Group();
+    put(g, rbox(0.26, 0.24, 0.5, 0.07), M.orange, 0, 0, 0.06);
+    put(g, rbox(0.2, 0.1, 0.4, 0.03), M.white, 0, 0.16, 0.06);
+    put(g, rbox(0.14, 0.16, 0.2, 0.04), M.dark, 0, -0.1, 0.26);
+    put(g, rbox(0.1, 0.24, 0.12, 0.035), M.rubber, 0, -0.22, 0.2, 0.25);
+    put(g, new THREE.CylinderGeometry(0.075, 0.09, 0.24, 16), M.dark, 0, 0, -0.3, Math.PI / 2);
+    put(g, new THREE.TorusGeometry(0.1, 0.024, 8, 20), M.steel, 0, 0, -0.2);
+    put(g, rbox(0.08, 0.05, 0.26, 0.015), M.white, 0.14, 0.02, 0.02);
+    put(g, rbox(0.05, 0.03, 0.03, 0.01), M.cyan, 0.13, 0.16, 0.18);
+    put(g, rbox(0.12, 0.05, 0.14, 0.02), M.dark, 0, 0.24, 0.1);
+    const bit = new THREE.Group();
+    put(bit, new THREE.CylinderGeometry(0.036, 0.062, 0.5, 12), M.steel, 0, 0, -0.22, Math.PI / 2);
+    put(bit, new THREE.ConeGeometry(0.062, 0.2, 12), M.steel, 0, 0, -0.56, -Math.PI / 2);
+    for (const z of [-0.06, -0.18, -0.3]) put(bit, new THREE.TorusGeometry(0.064 - Math.abs(z) * 0.05, 0.014, 6, 14), M.dark, 0, 0, z);
+    put(bit, new THREE.TorusGeometry(0.078, 0.022, 8, 18), M.orange, 0, 0, -0.42);
+    g.add(bit);
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.68); g.add(muzzle);
+    return { g, muzzle, spin: bit };
+  };
+
   const makeLaser = () => {
     const g = new THREE.Group();
     put(g, rbox(0.17, 0.17, 0.5, 0.05), M.white, 0, 0, 0);
@@ -183,13 +204,14 @@ export function createPlayer(camera, world, hooks) {
     g.visible = false;
     g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
     camera.add(g);
-    toolViews[idx] = { group: g, basePos: basePos.clone(), baseRot: [...baseRot], muzzle: built.muzzle || null, scale };
+    toolViews[idx] = { group: g, basePos: basePos.clone(), baseRot: [...baseRot], muzzle: built.muzzle || null, spin: built.spin || null, scale };
   };
   register(0, makePickaxe(), new THREE.Vector3(0.46, -0.66, -0.92), [0.18, -0.5, 0.36], 0.82);
   register(1, makeSledge(), new THREE.Vector3(0.48, -0.68, -0.95), [0.18, -0.46, 0.32], 0.8);
-  register(2, makeLaser(), new THREE.Vector3(0.46, -0.42, -0.98), [0.05, -0.14, 0.03], 0.8);
-  register(3, makePlasma(), new THREE.Vector3(0.5, -0.44, -1.02), [0.05, -0.14, 0.03], 0.8);
-  register(4, makeSwarm(), new THREE.Vector3(0.46, -0.42, -0.96), [0.06, -0.15, 0.04], 0.82);
+  register(2, makeDrill(), new THREE.Vector3(0.44, -0.46, -0.98), [0.06, -0.14, 0.03], 0.86);
+  register(3, makeLaser(), new THREE.Vector3(0.46, -0.42, -0.98), [0.05, -0.14, 0.03], 0.8);
+  register(4, makePlasma(), new THREE.Vector3(0.5, -0.44, -1.02), [0.05, -0.14, 0.03], 0.8);
+  register(5, makeSwarm(), new THREE.Vector3(0.46, -0.42, -0.96), [0.06, -0.15, 0.04], 0.82);
 
   const showToolView = () => {
     for (let i = 0; i < toolViews.length; i++) {
@@ -558,6 +580,25 @@ export function createPlayer(camera, world, hooks) {
             audio.swing(tool.id);
           }
           miningNow = true;
+        } else if (tool.kind === 'drill') {
+          miningNow = true;
+          const power = ts.power * ts.rate;
+          const digRes = world.dig(res.point, dt, power, ts.radius);
+          hitPoint.copy(res.point);
+          world.setBeam(false);
+          world.setImpact(false);
+          mineSparkTimer -= dt;
+          if (mineSparkTimer <= 0) {
+            mineSparkTimer = 0.04;
+            const oreKey = vein ? vein.key : null;
+            world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd2a0, 3, 2.8);
+            if (Math.random() < 0.5) world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, 1, 0.8);
+            if (Math.random() < 0.16) world.spawnDust(hitPoint, 1, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
+            if (Math.random() < 0.1) world.spawnDebris(hitPoint, 1, 0.65);
+          }
+          toolKick = Math.max(toolKick, 0.04);
+          if (settings.shake) shake = Math.max(shake, 0.028);
+          if (digRes.dugM3 > 0 || Object.keys(digRes.ore).length > 0) hooks.onDig(digRes);
         } else if (tool.kind === 'beam') {
           miningNow = true;
           const power = ts.power * ts.rate;
@@ -575,6 +616,8 @@ export function createPlayer(camera, world, hooks) {
             world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd2a0, 3, 3.4);
             if (oreKey && Math.random() < 0.5) world.spawnChunks(hitPoint, ORE_TYPES[oreKey].chunk, 1);
             else if (!oreKey && Math.random() < 0.2) world.spawnChunks(hitPoint, 0x8d8880, 1);
+            if (Math.random() < 0.12) world.spawnDust(hitPoint, 1, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
+            if (Math.random() < 0.05) world.spawnDebris(hitPoint, 1, 0.6);
           }
           toolKick = Math.max(toolKick, tool.id === 'plasma' ? 0.05 : 0.035);
           if (settings.shake) shake = Math.max(shake, tool.id === 'plasma' ? 0.05 : 0.032);
@@ -590,6 +633,8 @@ export function createPlayer(camera, world, hooks) {
             const power = ts.power, radius = ts.radius;
             world.launchMissile(muzzlePos, target, (hit) => {
               world.explode(hit, radius, 0xffa040, 6);
+              world.spawnDebris(hit, 4, 1.3);
+              world.spawnDust(hit, 3, 0xb5aea3);
               const dr = world.dig(hit, 1, power, radius);
               if (settings.shake) shake = Math.max(shake, 0.07);
               if (dr.dugM3 > 0 || Object.keys(dr.ore).length > 0) hooks.onDig(dr);
@@ -614,11 +659,14 @@ export function createPlayer(camera, world, hooks) {
           hitPoint.copy(fresh.point);
           const dr = world.dig(hitPoint, 1, ts.power, ts.radius);
           const oreKey = fresh.vein ? fresh.vein.key : null;
-          world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd9a8, 14, 4.6);
-          world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, 4, 1.35);
-          world.explode(hitPoint, 0.35, 0xffcf9a, 0);
+          const heavy = tool.id === 'sledge';
+          world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd9a8, heavy ? 24 : 14, heavy ? 5.4 : 4.6);
+          world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, heavy ? 7 : 4, heavy ? 1.6 : 1.35);
+          world.spawnDebris(hitPoint, heavy ? 3 : 2, heavy ? 1.25 : 0.9);
+          world.spawnDust(hitPoint, heavy ? 3 : 2, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
+          world.explode(hitPoint, heavy ? 0.55 : 0.35, 0xffcf9a, 0);
           audio.rockBreak();
-          if (settings.shake) shake = Math.max(shake, tool.id === 'sledge' ? 0.11 : 0.075);
+          if (settings.shake) shake = Math.max(shake, heavy ? 0.11 : 0.075);
           toolKick = Math.max(toolKick, 0.06);
           if (dr.dugM3 > 0 || Object.keys(dr.ore).length > 0) hooks.onDig(dr);
         }
@@ -631,7 +679,7 @@ export function createPlayer(camera, world, hooks) {
     }
     state.miningActive = miningNow;
     state.aimInfo = aim;
-    audio.setLoop('mine', miningNow && tool.kind === 'beam' ? 0.11 : 0);
+    audio.setLoop('mine', miningNow && (tool.kind === 'beam' || tool.kind === 'drill') ? 0.11 : 0);
 
     // -----------------------------------------------------------------------
     // Camera
@@ -690,6 +738,7 @@ export function createPlayer(camera, world, hooks) {
       vw.baseRot[1] + toolSwayX * 0.6,
       vw.baseRot[2] + (tool.kind === 'melee' ? -poseX * 0.16 : 0)
     );
+    if (vw.spin) vw.spin.rotation.z += dt * (miningNow ? 30 : 4);
   };
 
   const onMouseMove = (dx, dy, sens) => {
