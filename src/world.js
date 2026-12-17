@@ -36,7 +36,7 @@ export function terrainHeight(x, z) {
     }
   }
   h += 1.5 * Math.exp(-(Math.pow(x - 15, 2) + Math.pow(z - 14, 2)) / 34)
-    + 1.2 * Math.exp(-(Math.pow(x + 15, 2) + Math.pow(z + 15, 2)) / 30);
+    + 1.2 * Math.exp(-(Math.pow(x + 15, 2) + Math.pow(z - 15, 2)) / 30);
   const rimWave = 5.6 + 1.8 * Math.sin(a * 3 + 0.8) + 1.0 * Math.sin(a * 7 + 2.1) + 0.5 * Math.sin(a * 13 + 0.3);
   h += smoothstep(25, 37, r) * rimWave;
   h += smoothstep(37, 70, r) * (2.4 * Math.sin(x * 0.07 + 0.4) * Math.cos(z * 0.065 + 1.0) + 1.2 * Math.sin(x * 0.15) * Math.sin(z * 0.13));
