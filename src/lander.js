@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 // ---------------------------------------------------------------------------
-// The landed ship ("Lander") on the asteroid. It is the home base: workshop,
-// cargo sale, air refill and the ship guns that fire at the asteroid.
+// The landed ship ("Lander") on the asteroid. It is the way back up to the
+// space station: the boarding hatch is on its right side (+x). Ship guns and
+// the trade terminal live on the station, not here.
 // Local space: +z points away from the asteroid centre, +y is up.
 // ---------------------------------------------------------------------------
 export const LANDER_POS = { x: 0, z: -13 };
@@ -99,7 +100,7 @@ export function buildLander({ regTex, scene, addCollider }) {
   };
   legFoot(1, 1); legFoot(-1, 1); legFoot(1, -1); legFoot(-1, -1);
 
-  // --- workshop hatch (right side, +x) ---
+  // --- boarding hatch to the space station (right side, +x) ---
   rb(0.16, 1.15, 1.75, 0.08, dark, 1.6, 2.0, 0.85);
   rb(0.12, 0.95, 1.5, 0.06, orange, 1.66, 2.0, 0.85);
   rb(0.04, 0.5, 0.7, 0.02, glowWarm, 1.72, 2.2, 0.85);
@@ -109,11 +110,10 @@ export function buildLander({ regTex, scene, addCollider }) {
   for (let s = 0; s < 4; s++) {
     rb(0.5, 0.06, 0.7, 0.02, steel, 2.02, 0.42 + s * 0.42, 0.85);
   }
-  // --- cargo clamp (left side, -x) ---
-  rb(0.55, 1.0, 1.5, 0.12, hullWarm, -1.78, 1.62, 0.85);
-  rb(0.08, 0.26, 1.1, 0.02, glowCyan, -2.07, 1.92, 0.85);
-  rb(0.42, 0.42, 0.6, 0.06, orange, -1.82, 2.4, 0.6);
-  rb(0.42, 0.42, 0.6, 0.06, hullWhite, -1.82, 2.4, 1.25);
+  // side grab rails on the left hull
+  rb(0.1, 0.1, 2.4, 0.04, steel, -1.6, 2.3, -0.4);
+  rb(0.1, 1.2, 0.1, 0.04, steel, -1.6, 2.2, 0.78);
+  rb(0.1, 1.2, 0.1, 0.04, steel, -1.6, 2.2, -1.58);
 
   // --- roof details: dish, mast, beacon ---
   const dish = new THREE.Mesh(new THREE.SphereGeometry(0.52, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.4), hullWhite);
@@ -128,19 +128,6 @@ export function buildLander({ regTex, scene, addCollider }) {
   beaconTip.position.set(0, 4.22, 2.55); group.add(beaconTip);
   // vent grilles
   for (let i = 0; i < 3; i++) rb(1.6, 0.06, 0.22, 0.02, dark, 0, 3.72, -1.7 + i * 0.32);
-
-  // --- turrets on the roof ---
-  const turretLocal = [[-0.62, 4.14, -0.55], [0.62, 4.14, -0.55], [0, 4.14, 0.75]];
-  const turretMats = [];
-  for (const [tx, ty, tz] of turretLocal) {
-    cyl(0.24, 0.28, 0.2, dark, tx, ty, tz, 0, 0, 0, 16);
-    const head = rb(0.34, 0.24, 0.44, 0.08, hullWarm, tx, ty + 0.2, tz);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.85, 10), steel);
-    barrel.position.set(tx, ty + 0.22, tz + 0.48); barrel.rotation.x = Math.PI / 2;
-    barrel.castShadow = true; group.add(barrel);
-    const cap = rb(0.08, 0.08, 0.12, 0.02, orange, tx, ty + 0.22, tz + 0.9);
-    turretMats.push(head, barrel, cap);
-  }
 
   // --- lights on the ground ---
   const light = new THREE.PointLight(0xffc27a, 26, 15, 1.8);
@@ -159,23 +146,20 @@ export function buildLander({ regTex, scene, addCollider }) {
     return m;
   };
   const hatchRingMat = ringMat(0xffa04a);
-  const cargoRingMat = ringMat(0x7fe3ff);
   const hatchRing = mkRing(3.05, 0.85, hatchRingMat);
-  const cargoRing = mkRing(-3.05, 0.85, cargoRingMat);
 
   // --- world-space anchor points ---
   const wp = (x, y, z) => new THREE.Vector3(LANDER_POS.x + x, y, LANDER_POS.z + z);
   const hatch = wp(3.1, 0.0, 0.85);
-  const cargo = wp(-3.1, 0.0, 0.85);
-  const turrets = turretLocal.map(([x, y, z]) => wp(x, y + 0.3, z + 0.6));
+  const board = wp(3.05, 0.0, 0.85);
 
-  // collision box of the main hull
+  // collision boxes of the main hull
   addCollider(LANDER_POS.x, 2.5, LANDER_POS.z, 3.7, 4.0, 5.9);
   addCollider(LANDER_POS.x + 1.95, 1.4, LANDER_POS.z + 0.85, 0.6, 2.8, 2.0);
   addCollider(LANDER_POS.x - 1.95, 1.4, LANDER_POS.z + 0.85, 0.7, 2.8, 2.0);
 
   return {
-    group, hatch, cargo, turrets, beaconMat, beaconTipMat: beaconMat,
-    hatchRingMat, cargoRingMat, hatchRing, cargoRing, light, hatchGlow,
+    group, hatch, board, beaconMat, beaconTipMat: beaconMat,
+    hatchRingMat, hatchRing, light, hatchGlow,
   };
 }
