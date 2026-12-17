@@ -58,23 +58,27 @@ export const CATEGORY_TITLES = {
 
 export const TOOLS = [
   {
-    id: 'pickaxe', name: 'Spitzhacke', icon: 'pickaxe', kind: 'melee', range: 3.0, power: 0.55, radius: 0.95, swing: 0.52, hitAt: 0.5,
-    desc: 'Die Hacke, die du mitgebracht hast. Kurze Reichweite, aber sie kostet nichts.',
+    id: 'pickaxe', name: 'Spitzhacke', icon: 'pickaxe', kind: 'melee', range: 3.0, power: 0.62, radius: 1.2, swing: 0.34, hitAt: 0.5,
+    desc: 'Die Hacke, die du mitgebracht hast. Schnelle Schwünge mit kurzer Reichweite, aber sie kostet nichts.',
   },
   {
-    id: 'sledge', name: 'Vorschlaghammer', icon: 'sledge', kind: 'melee', range: 3.3, power: 1.0, radius: 1.45, swing: 0.92, hitAt: 0.46,
+    id: 'sledge', name: 'Vorschlaghammer', icon: 'sledge', kind: 'melee', range: 3.4, power: 1.15, radius: 1.55, swing: 0.56, hitAt: 0.46,
     desc: 'Schwerer Hammer mit großem Radius. Jeder Schlag bricht ein ordentliches Stück Gestein heraus.',
   },
   {
-    id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 11, power: 2.6, radius: 1.15,
+    id: 'drill', name: 'Bohrer', icon: 'drill', kind: 'drill', range: 3.8, power: 2.1, radius: 1.35,
+    desc: 'Motorisierter Bohrhammer. Halte die Maustaste gedrückt und er frisst sich ohne Pause in den Fels.',
+  },
+  {
+    id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 12, power: 2.8, radius: 1.3,
     desc: 'Kontinuierlicher Laserstrahl. Trägt Gestein schnell ab und erreicht Adern in einiger Entfernung.',
   },
   {
-    id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 13, power: 2.3, radius: 1.7,
+    id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 14, power: 2.4, radius: 1.9,
     desc: 'Breiter Plasmastrom. Schneidet metertiefe Krater in den Asteroiden.',
   },
   {
-    id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, power: 0.8, radius: 1.8, interval: 0.5,
+    id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, power: 0.85, radius: 1.95, interval: 0.5,
     desc: 'Zielsuchende Mini-Raketen. Jeder Einschlag sprengt ein großes Stück Fels heraus.',
   },
 ];
@@ -95,12 +99,14 @@ export const UPGRADES = [
   // --- Werkzeuge: kaufbare Werkzeuge ---
   { id: 'sledge', cat: 'werkzeuge', name: 'Vorschlaghammer', icon: 'sledge', max: 1, baseCost: 1600, costMul: 1, tool: true,
     desc: TOOLS[1].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
-  { id: 'laser', cat: 'werkzeuge', name: 'Laser', icon: 'laser', max: 1, baseCost: 4800, costMul: 1, tool: true,
+  { id: 'drill', cat: 'werkzeuge', name: 'Bohrer', icon: 'drill', max: 1, baseCost: 3400, costMul: 1, tool: true,
     desc: TOOLS[2].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
-  { id: 'plasma', cat: 'werkzeuge', name: 'Plasmaschneider', icon: 'plasma', max: 1, baseCost: 15000, costMul: 1, tool: true,
+  { id: 'laser', cat: 'werkzeuge', name: 'Laser', icon: 'laser', max: 1, baseCost: 4800, costMul: 1, tool: true,
     desc: TOOLS[3].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
-  { id: 'swarm', cat: 'werkzeuge', name: 'Raketenschwarm', icon: 'missile', max: 1, baseCost: 38000, costMul: 1, tool: true,
+  { id: 'plasma', cat: 'werkzeuge', name: 'Plasmaschneider', icon: 'plasma', max: 1, baseCost: 15000, costMul: 1, tool: true,
     desc: TOOLS[4].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
+  { id: 'swarm', cat: 'werkzeuge', name: 'Raketenschwarm', icon: 'missile', max: 1, baseCost: 38000, costMul: 1, tool: true,
+    desc: TOOLS[5].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
   // --- Werkzeuge: Upgrades ---
   { id: 'schlagkraft', cat: 'werkzeuge', name: 'Schlagkraft', icon: 'hammer', max: 5, baseCost: 320, costMul: 1.85,
     desc: 'Härtere Schläge und stärkere Strahlen. Jede Stufe bringt 15 % mehr Abbaulleistung.',
@@ -193,7 +199,7 @@ export function getStats(upgrades) {
     jetFuelMax: 100 + 25 * lv('jetpack'),
     jetThrustMul: 1 + 0.15 * lv('jetpack'),
     jumpMul: 1 + 0.15 * lv('magnetstiefel'),
-    tools: { pickaxe: true, sledge: lv('sledge') > 0, laser: lv('laser') > 0, plasma: lv('plasma') > 0, swarm: lv('swarm') > 0 },
+    tools: { pickaxe: true, sledge: lv('sledge') > 0, drill: lv('drill') > 0, laser: lv('laser') > 0, plasma: lv('plasma') > 0, swarm: lv('swarm') > 0 },
     ship: { kanone: gun('kanone'), raketen: gun('raketen'), railgun: gun('railgun') },
     shipLevels: lv('kanone') + lv('raketen') + lv('railgun'),
     shipMax: 7,
