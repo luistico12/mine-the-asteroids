@@ -16,7 +16,7 @@
           <div class="title-plate small"><h1>Mine the Asteroids</h1></div>
           <div class="loading-bar"><i id="loading-fill"></i></div>
           <div class="loading-status" id="loading-status">Starte Systeme …</div>
-          <div class="loading-tip" id="loading-tip">Tipp: In der Lander-Werkstatt kaufst du stärkere Werkzeuge.</div>
+          <div class="loading-tip" id="loading-tip">Tipp: Mit E an der Lander-Luke fliegst du zur Raumstation NA-1.</div>
         </div>
       </section>
 
@@ -79,11 +79,11 @@
           <p id="save-line2">0 cr – gespeichert: –</p>
         </aside>
         <div class="menu-footer">
-          <p class="menu-note">Du bist allein auf Asteroid 2037 XK. Grabe Gestein ab, sammle Erze, verkaufe sie an der Frachtklammer des Landers und kaufe in der Werkstatt stärkere Werkzeuge. Die Schiffsgeschütze des Landers feuern von allein auf den Asteroiden. Ist deine Luft leer, verlierst du die Hälfte deiner Fracht. Schaffst du 5 000 000 m³, ist die Erde gerettet.</p>
+          <p class="menu-note">Du bist allein auf Asteroid 2037 XK. Grabe Gestein und Erz ab – die Schwerkraft zieht dich überall zur Mitte. Mit dem Lander fliegst du zur Raumstation NA-1: Dort verkauft die Handelsrakete deine ganze Fracht, dort kaufst du stärkere Werkzeuge, Anzug-Teile und Schiffsgeschütze, die von allein auf den Asteroiden feuern. Luft hast du nur auf der Raumstation. Schaffst du 5 000 000 m³, ist die Erde gerettet.</p>
           <div class="hints">
             <span><span class="key">W</span><span class="key">S</span> wählen</span>
             <span><span class="key">Enter</span> bestätigen</span>
-            <span class="version">Version 0.2.0</span>
+            <span class="version">Version 0.3.0</span>
           </div>
         </div>
         <div class="menu-actions">
@@ -115,7 +115,7 @@
         </div>
 
         <div class="na-prompt hidden" id="hud-prompt"><span class="key">E</span><span id="hud-prompt-text"></span></div>
-        <div class="na-warning hidden" id="hud-warning">SAUERSTOFF KRITISCH – KEHR ZUM LANDER ZURÜCK</div>
+        <div class="na-warning hidden" id="hud-warning">SAUERSTOFF KRITISCH – ZUR RAUMSTATION</div>
 
         <div class="na-panel na-scanner">
           <div class="na-panel-head"><span>SCANNER</span><span id="hud-scanner-dist">RADAR · 25 M</span></div>
@@ -148,13 +148,11 @@
         <div class="na-hints" id="na-hints">
           <div><span class="key">LMT</span> Abbauen</div>
           <div><span class="key">1</span>–<span class="key">5</span> / <span class="key">Q</span> Werkzeug</div>
-          <div><span class="key">E</span> Benutzen</div>
+          <div><span class="key">E</span> Lander besteigen</div>
           <div><span class="key">Leertaste</span> Sprung / Jetpack</div>
           <div><span class="key">F</span> Lampe</div>
           <div><span class="key">Esc</span> Pause</div>
         </div>
-
-        <div class="hud-toasts" id="hud-toasts"></div>
 
         <!-- Touch controls (shown on phones and tablets) -->
         <div id="touch-ui">
@@ -164,10 +162,13 @@
           <button class="tbtn tbtn-lamp" id="tbtn-lamp" type="button" aria-label="Helmlampe"><span class="tbtn-ico"></span><span class="tbtn-label">Lampe</span></button>
           <button class="tbtn tbtn-mine" id="tbtn-mine" type="button" aria-label="Abbauen (halten)"><span class="tbtn-ico"></span><span class="tbtn-label">Abbauen</span></button>
           <button class="tbtn tbtn-jump" id="tbtn-jump" type="button" aria-label="Springen / Jetpack (halten)"><span class="tbtn-ico"></span><span class="tbtn-label">Sprung</span></button>
-          <button class="tbtn tbtn-use hidden" id="tbtn-use" type="button" aria-label="Benutzen"><span class="tbtn-label">Benutzen</span></button>
+          <button class="tbtn tbtn-use hidden" id="tbtn-use" type="button" aria-label="Zur Raumstation"><span class="tbtn-label">Station</span></button>
           <button class="tbtn tbtn-pause" id="tbtn-pause" type="button" aria-label="Pause"><span class="pause-bars"><i></i><i></i></span></button>
         </div>
       </section>
+
+      <!-- Toasts (outside the HUD so they also show on the station) -->
+      <div class="hud-toasts" id="hud-toasts"></div>
 
       <!-- Click to capture mouse -->
       <div id="click-overlay" class="overlay soft hidden">
@@ -206,15 +207,15 @@
         </div>
       </div>
 
-      <!-- Lander workshop (upgrades) -->
+      <!-- Space station NA-1: trade rocket, ship guns, upgrades, tools, suit -->
       <div id="terminal-modal" class="modal-layer game-modal hidden">
         <div class="terminal-wrap">
           <div class="terminal-tabs" id="terminal-tabs"></div>
           <div class="terminal-main">
             <section class="terminal-list paper-card">
               <header class="list-head">
-                <h2>LANDER – WERKSTATT</h2>
-                <span class="installed">MONTIERT <b id="term-installed">0 / 0</b></span>
+                <h2 id="term-title">RAUMSTATION NA-1</h2>
+                <span class="installed"><span id="term-installed-label">MONTIERT</span> <b id="term-installed">0 / 0</b></span>
                 <button class="btn btn-paper modal-close" id="terminal-close" type="button">Schließen</button>
               </header>
               <div class="dashed-rule"></div>
@@ -232,60 +233,10 @@
                 <div class="detail-cat" id="detail-cat">Werkzeuge</div>
                 <h3 id="detail-name">Spitzhacke</h3>
                 <p id="detail-desc"></p>
-                <dl class="stat-rows">
-                  <div><dt>STUFE</dt><dd id="detail-level">0 / 1</dd></div>
-                  <div><dt>JETZT</dt><dd id="detail-now">–</dd></div>
-                  <div><dt>DANACH</dt><dd id="detail-next">–</dd></div>
-                  <div><dt>KOSTEN</dt><dd id="detail-cost">–</dd></div>
-                </dl>
+                <dl class="stat-rows" id="detail-stats"></dl>
                 <button class="btn btn-buy" id="detail-buy">Kaufen</button>
               </div>
               <div class="credits-pill"><span class="pill-icon" id="term-coin"></span><b id="term-credits">0</b><span class="pill-unit">cr</span></div>
-            </aside>
-          </div>
-        </div>
-      </div>
-
-      <!-- Lander cargo sale -->
-      <div id="sell-modal" class="modal-layer game-modal hidden">
-        <div class="terminal-wrap">
-          <div class="terminal-tabs">
-            <div class="tab tab-orange active">Lander</div>
-            <div class="tab tab-yellow">Frachtraum</div>
-          </div>
-          <div class="terminal-main">
-            <section class="terminal-list paper-card">
-              <header class="list-head">
-                <h2>LANDER – FRACHTVERKAUF</h2>
-                <span class="installed">GEWICHT <b id="sell-weight">0,0 / 46,4 kg</b></span>
-                <button class="btn btn-paper modal-close" id="sell-close" type="button">Schließen</button>
-              </header>
-              <div class="dashed-rule"></div>
-              <div class="sell-rows" id="sell-rows"></div>
-              <footer class="panel-hints">
-                <span><span class="key">W</span><span class="key">S</span> wählen</span>
-                <span><span class="key">Enter</span> alles verkaufen</span>
-                <span><span class="key">Esc</span> schließen</span>
-              </footer>
-            </section>
-            <aside class="terminal-side">
-              <div class="detail-card paper-card" id="sell-detail">
-                <div class="detail-icon" id="sell-icon"></div>
-                <div class="detail-cat" id="sell-cat">Rohstoff</div>
-                <h3 id="sell-name">Meteoreisen</h3>
-                <p id="sell-desc"></p>
-                <dl class="stat-rows">
-                  <div><dt>BESTAND</dt><dd id="sell-count">0</dd></div>
-                  <div><dt>GEWICHT</dt><dd id="sell-weight-one">0 kg</dd></div>
-                  <div><dt>STÜCKPREIS</dt><dd id="sell-price">0 cr</dd></div>
-                  <div><dt>WERT</dt><dd id="sell-total">0 cr</dd></div>
-                </dl>
-                <div class="buy-row">
-                  <button class="btn btn-paper" id="sell-one">1 Stück</button>
-                  <button class="btn btn-buy" id="sell-all">Alles verkaufen</button>
-                </div>
-              </div>
-              <div class="credits-pill"><span class="pill-icon" id="sell-coin"></span><b id="sell-credits">0</b><span class="pill-unit">cr</span></div>
             </aside>
           </div>
         </div>
