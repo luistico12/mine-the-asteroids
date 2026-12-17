@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Mine the Asteroids – Sektor 7</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%23f5b51f' stroke='%232c2a33' stroke-width='6'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%232c2a33'/%3E%3Ccircle cx='27' cy='27' r='4' fill='%23fdf6e6'/%3E%3C/svg%3E" />
+    <title>Mine the Asteroids – Asteroid 2037 XK</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%2310141c'/%3E%3Cpath d='M14 34l8-14 12-6 12 8 6 14-8 12-14 4-12-8z' fill='%238d8a84'/%3E%3Ccircle cx='30' cy='30' r='4' fill='%23ffb14a'/%3E%3C/svg%3E" />
   </head>
   <body>
     <div id="app">
@@ -16,7 +16,7 @@
           <div class="title-plate small"><h1>Mine the Asteroids</h1></div>
           <div class="loading-bar"><i id="loading-fill"></i></div>
           <div class="loading-status" id="loading-status">Starte Systeme …</div>
-          <div class="loading-tip" id="loading-tip">Tipp: Grabe im Abbaufeld den Boden ab – farbige Stellen und Kristalle zeigen Erzadern.</div>
+          <div class="loading-tip" id="loading-tip">Tipp: In der Lander-Werkstatt kaufst du stärkere Werkzeuge.</div>
         </div>
       </section>
 
@@ -25,65 +25,65 @@
         <div class="menu-scrim"></div>
         <div class="menu-left">
           <div class="title-plate"><h1>Mine the Asteroids</h1></div>
-          <div class="tagline">Der Weltraum ist staubig. Du hast einen Laser.</div>
+          <div class="tagline">5 000 000 m³ rasten auf die Erde zu. Ein Bergmann, eine Spitzhacke, 90 Tage.</div>
           <div class="menu-row">
             <nav class="menu-card paper-card" aria-label="Hauptmenü">
-              <div class="tape tape-teal"></div>
               <ul id="menu-list"></ul>
             </nav>
           </div>
         </div>
         <aside class="save-card paper-card" id="save-card" hidden>
-              <div class="tape tape-orange"></div>
-              <div class="save-thumb" aria-hidden="true">
-                <svg viewBox="0 0 320 170" xmlns="http://www.w3.org/2000/svg">
-                  <defs>
-                    <linearGradient id="thumbSky" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0" stop-color="#f6b25e" /><stop offset="1" stop-color="#e07a35" />
-                    </linearGradient>
-                    <linearGradient id="thumbGround" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0" stop-color="#d97a36" /><stop offset="1" stop-color="#a9501f" />
-                    </linearGradient>
-                  </defs>
-                  <rect width="320" height="170" fill="url(#thumbSky)" />
-                  <circle cx="262" cy="38" r="20" fill="#ffe6b0" opacity="0.9" />
-                  <circle cx="40" cy="26" r="1.6" fill="#fff" /><circle cx="86" cy="18" r="1.2" fill="#fff" /><circle cx="150" cy="34" r="1.4" fill="#fff" /><circle cx="205" cy="16" r="1.1" fill="#fff" />
-                  <path d="M0 118 Q80 100 160 114 T320 108 V170 H0 Z" fill="url(#thumbGround)" />
-                  <ellipse cx="160" cy="152" rx="130" ry="12" fill="#7c3a17" opacity="0.35" />
-                  <!-- station -->
-                  <rect x="44" y="74" width="128" height="62" rx="8" fill="#f3ecdc" stroke="#2c2a33" stroke-width="4" />
-                  <rect x="40" y="68" width="136" height="12" rx="5" fill="#f5b51f" stroke="#2c2a33" stroke-width="4" />
-                  <rect x="58" y="92" width="26" height="20" rx="3" fill="#ffd58a" stroke="#2c2a33" stroke-width="3" />
-                  <rect x="132" y="92" width="26" height="20" rx="3" fill="#ffd58a" stroke="#2c2a33" stroke-width="3" />
-                  <rect x="94" y="98" width="28" height="38" rx="3" fill="#2c2a33" />
-                  <rect x="98" y="102" width="20" height="34" rx="2" fill="#3fb8a0" />
-                  <rect x="30" y="88" width="18" height="34" rx="8" fill="#f3ecdc" stroke="#2c2a33" stroke-width="4" />
-                  <rect x="168" y="88" width="18" height="34" rx="8" fill="#f3ecdc" stroke="#2c2a33" stroke-width="4" />
-                  <path d="M108 68 V48" stroke="#2c2a33" stroke-width="4" stroke-linecap="round" />
-                  <circle cx="108" cy="46" r="5" fill="#e2574c" stroke="#2c2a33" stroke-width="3" />
-                  <!-- rocket -->
-                  <ellipse cx="252" cy="146" rx="42" ry="9" fill="#2c2a33" opacity="0.55" />
-                  <path d="M252 38 C266 54 270 78 268 108 H236 C234 78 238 54 252 38 Z" fill="#f3ecdc" stroke="#2c2a33" stroke-width="4" />
-                  <path d="M252 38 C259 46 263 54 265 62 H239 C241 54 245 46 252 38 Z" fill="#e97f33" stroke="#2c2a33" stroke-width="4" />
-                  <rect x="235" y="84" width="34" height="12" fill="#e97f33" stroke="#2c2a33" stroke-width="3" />
-                  <path d="M236 96 L222 116 V128 L238 118 Z" fill="#e97f33" stroke="#2c2a33" stroke-width="4" stroke-linejoin="round" />
-                  <path d="M268 96 L282 116 V128 L266 118 Z" fill="#e97f33" stroke="#2c2a33" stroke-width="4" stroke-linejoin="round" />
-                  <circle cx="252" cy="72" r="7" fill="#7fe3ff" stroke="#2c2a33" stroke-width="3" />
-                  <!-- asteroid -->
-                  <path d="M196 34 l12 -8 12 5 4 11 -9 8 -13 -3 -6 -13z" fill="#8a7a6a" stroke="#2c2a33" stroke-width="3" />
-                  <circle cx="206" cy="38" r="2.4" fill="#f5b51f" />
-                </svg>
-              </div>
-              <h3>Spielstand 1</h3>
-              <p id="save-line1">SOL 1 – 0 h 00 min gespielt</p>
-              <p id="save-line2">0 cr – gespeichert: –</p>
+          <div class="save-thumb" aria-hidden="true">
+            <svg viewBox="0 0 320 170" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="thumbSpace" cx="70%" cy="20%" r="90%">
+                  <stop offset="0" stop-color="#1b2a3a" /><stop offset="1" stop-color="#05070c" />
+                </radialGradient>
+                <radialGradient id="thumbEarth" cx="35%" cy="32%" r="75%">
+                  <stop offset="0" stop-color="#9be2ff" /><stop offset="0.55" stop-color="#2f7fd0" /><stop offset="1" stop-color="#0d2c5c" />
+                </radialGradient>
+                <linearGradient id="thumbRock" x1="0" y1="0" x2="0.4" y2="1">
+                  <stop offset="0" stop-color="#a8a39a" /><stop offset="0.5" stop-color="#6e6a63" /><stop offset="1" stop-color="#34322f" />
+                </linearGradient>
+              </defs>
+              <rect width="320" height="170" fill="url(#thumbSpace)" />
+              <circle cx="24" cy="22" r="1.5" fill="#fff" /><circle cx="70" cy="14" r="1.1" fill="#fff" /><circle cx="132" cy="30" r="1.3" fill="#fff" /><circle cx="190" cy="12" r="1" fill="#fff" /><circle cx="304" cy="36" r="1.2" fill="#fff" /><circle cx="46" cy="58" r="0.9" fill="#fff" /><circle cx="236" cy="60" r="1" fill="#e8f2ff" opacity="0.8" />
+              <!-- earth -->
+              <circle cx="258" cy="42" r="30" fill="url(#thumbEarth)" />
+              <path d="M240 30c8-6 18-4 22 2 4 5-2 11 4 15 5 4 8 12 2 18-5 5-14 2-19-3-6-6-16-12-14-20 1-6 2-10 5-12z" fill="#5fbf7a" opacity="0.75" />
+              <path d="M272 24c6 2 11 8 12 15-4 1-8-2-10-6-2-3-4-6-2-9z" fill="#e9f6ff" opacity="0.7" />
+              <circle cx="258" cy="42" r="30" fill="none" stroke="#8fd4ff" stroke-width="3" opacity="0.35" />
+              <!-- asteroid surface -->
+              <path d="M0 126 L36 112 L70 104 L104 112 L140 98 L176 108 L212 100 L252 116 L286 108 L320 120 V170 H0 Z" fill="url(#thumbRock)" />
+              <path d="M0 126 L36 112 L70 104 L104 112 L140 98 L176 108 L212 100 L252 116 L286 108 L320 120" fill="none" stroke="#cfc9bf" stroke-width="2.5" opacity="0.55" />
+              <ellipse cx="96" cy="130" rx="20" ry="6" fill="#2c2a28" opacity="0.55" />
+              <ellipse cx="206" cy="138" rx="15" ry="5" fill="#2c2a28" opacity="0.5" />
+              <circle cx="132" cy="124" r="3" fill="#ffb14a" /><circle cx="136" cy="122" r="2" fill="#ffd89a" /><circle cx="228" cy="128" r="2.6" fill="#7fd0ff" />
+              <!-- lander -->
+              <path d="M60 96 l6 -24 h34 l6 24z" fill="#e9e4da" stroke="#14171d" stroke-width="3" stroke-linejoin="round" />
+              <rect x="64" y="80" width="38" height="8" fill="#e2662a" stroke="#14171d" stroke-width="2.4" />
+              <circle cx="83" cy="88" r="5" fill="#7fe3ff" stroke="#14171d" stroke-width="2.4" />
+              <path d="M58 96 L50 112 M106 96 L114 112 M72 96 L68 112 M92 96 L96 112" stroke="#14171d" stroke-width="4" stroke-linecap="round" />
+              <path d="M83 72 V56" stroke="#14171d" stroke-width="3" stroke-linecap="round" />
+              <circle cx="83" cy="54" r="4" fill="#ffb14a" />
+              <circle cx="53" cy="104" r="3.4" fill="#ff9a40" />
+              <circle cx="111" cy="104" r="3.4" fill="#6fd8ff" />
+              <!-- counter strip -->
+              <rect x="12" y="14" width="118" height="22" rx="6" fill="#0a0e15" opacity="0.8" />
+              <rect x="18" y="22" width="70" height="6" rx="3" fill="#ffb14a" />
+              <rect x="90" y="22" width="34" height="6" rx="3" fill="#2b3442" />
+            </svg>
+          </div>
+          <h3>Spielstand 1</h3>
+          <p id="save-line1">TAG 1 – 0 h 00 min gespielt</p>
+          <p id="save-line2">0 cr – gespeichert: –</p>
         </aside>
         <div class="menu-footer">
-          <p class="menu-note">Du bist Frachtpilot auf Station MTA-01. Fahr mit dem Rover ins Abbaufeld, grabe den Boden ab und sammle Erz aus den Adern. Verkaufe deine Fracht an der Handelsrakete und rüste dich im Versorgungsterminal auf. Ist deine Luft leer, verlierst du die Hälfte deiner Fracht.</p>
+          <p class="menu-note">Du bist allein auf Asteroid 2037 XK. Grabe Gestein ab, sammle Erze, verkaufe sie an der Frachtklammer des Landers und kaufe in der Werkstatt stärkere Werkzeuge. Die Schiffsgeschütze des Landers feuern von allein auf den Asteroiden. Ist deine Luft leer, verlierst du die Hälfte deiner Fracht. Schaffst du 5 000 000 m³, ist die Erde gerettet.</p>
           <div class="hints">
             <span><span class="key">W</span><span class="key">S</span> wählen</span>
             <span><span class="key">Enter</span> bestätigen</span>
-            <span class="version">Version 0.1.0</span>
+            <span class="version">Version 0.2.0</span>
           </div>
         </div>
         <div class="menu-actions">
@@ -93,74 +93,77 @@
       </section>
 
       <!-- HUD -->
-      <section id="hud" class="hidden">
+      <section id="hud" class="na-hud hidden">
         <div class="hud-vignette" id="hud-vignette"></div>
-        <div class="hud-compass">
-          <div class="compass-window"><div class="compass-strip" id="compass-strip"></div></div>
-          <div class="compass-needle"></div>
+
+        <div class="na-counter">
+          <div class="na-remaining"><b id="hud-remaining">5 000 000</b><span>m³</span></div>
+          <div class="na-day">TAG <span id="hud-day">1</span> · EINSCHLAG IN <span id="hud-impact">89</span></div>
+          <div class="na-shift" id="hud-shift">−0 m³ in dieser Schicht</div>
         </div>
-        <div class="hud-topleft">
-          <div class="sol-row">
-            <span class="sol-icon" id="hud-sun"></span>
-            <span>SOL <b id="hud-sol">1</b></span>
-            <span class="dot">·</span>
-            <span id="hud-clock">08:00</span>
-          </div>
-          <div class="vital">
-            <div class="vital-label"><span>SAUERSTOFF</span><b id="hud-o2-val">100 %</b></div>
-            <div class="bar"><i id="hud-o2-bar"></i></div>
-          </div>
-          <div class="vital small">
-            <div class="vital-label"><span>JETPACK</span><b id="hud-jet-val">100 %</b></div>
-            <div class="bar bar-jet"><i id="hud-jet-bar"></i></div>
-          </div>
-          <div class="zone-tag" id="hud-zone">STATION MTA-01</div>
-          <div class="zone-tag scanner-tag" id="hud-scanner">SCANNER · keine Ader in der Nähe</div>
+
+        <div class="na-waypoint" id="hud-waypoint"><i></i><span>LANDER · <b id="hud-lander-dist">0</b> M</span></div>
+
+        <div class="na-target hidden" id="hud-target">
+          <div class="na-target-row"><i id="hud-target-dot"></i><span id="hud-target-name"></span><b id="hud-target-pct"></b></div>
+          <div class="na-target-bar"><i id="hud-target-fill"></i></div>
         </div>
-        <div class="hud-topright">
-          <div class="sector">SEKTOR 7 · ABBAUFELD</div>
-          <div class="sector-sub">Abgebaut <b id="hud-dug">0,0 m³</b></div>
-          <div class="sector-sub">Fracht <b id="hud-weight">0,0 / 46,4 kg</b></div>
+
+        <div class="na-crosshair" id="hud-crosshair">
+          <i class="na-ch-dot"></i>
+          <svg class="ring" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" class="ring-bg" /><circle cx="24" cy="24" r="19" class="ring-fg" id="mine-ring" /></svg>
         </div>
-        <div class="hud-hints">
-          <div><span class="key">E</span> Benutzen / Rover</div>
+
+        <div class="na-prompt hidden" id="hud-prompt"><span class="key">E</span><span id="hud-prompt-text"></span></div>
+        <div class="na-warning hidden" id="hud-warning">SAUERSTOFF KRITISCH – KEHR ZUM LANDER ZURÜCK</div>
+
+        <div class="na-panel na-scanner">
+          <div class="na-panel-head"><span>SCANNER</span><span id="hud-scanner-dist">RADAR · 25 M</span></div>
+          <canvas id="hud-radar" width="168" height="168"></canvas>
+          <div class="na-tool">
+            <span class="na-tool-ico" id="hud-tool-ico"></span>
+            <div class="na-tool-text"><b id="hud-tool-name">Spitzhacke</b><span id="hud-tool-stats">Schlag 0,55 · 3,0 m</span></div>
+          </div>
+        </div>
+
+        <div class="na-panel na-vitals">
+          <div class="na-vital">
+            <div class="na-vital-row"><span>AIR</span><b id="hud-air-time">1:40</b></div>
+            <div class="na-bar na-bar-air"><i id="hud-o2-bar"></i></div>
+          </div>
+          <div class="na-vital">
+            <div class="na-vital-row"><span>JETPACK</span><b id="hud-jet-val">100 %</b></div>
+            <div class="na-bar na-bar-jet"><i id="hud-jet-bar"></i></div>
+          </div>
+        </div>
+
+        <div class="na-panel na-cargo">
+          <div class="na-cargo-row"><span class="na-cargo-title">CARGO</span><b id="hud-cargo-w">0,0 kg</b></div>
+          <div class="na-bar na-bar-cargo"><i id="hud-cargo-bar"></i></div>
+          <div class="na-cargo-sub"><span id="hud-weight-max">max. 46,4 kg</span><span class="na-ores" id="hud-ore-row"></span></div>
+          <div class="na-cargo-row na-ship-row"><span class="na-cargo-title">SCHIFF</span><b id="hud-ship-val">0 / 7</b></div>
+          <div class="na-ship-bars" id="hud-ship-row"></div>
+        </div>
+
+        <div class="na-hints" id="na-hints">
+          <div><span class="key">LMT</span> Abbauen</div>
+          <div><span class="key">1</span>–<span class="key">5</span> / <span class="key">Q</span> Werkzeug</div>
+          <div><span class="key">E</span> Benutzen</div>
+          <div><span class="key">Leertaste</span> Sprung / Jetpack</div>
           <div><span class="key">F</span> Lampe</div>
-          <div><span class="key">Shift</span> Sprint</div>
-          <div><span class="key">Leertaste</span> Jetpack</div>
-          <div><span class="key">1</span><span class="key">2</span> Werkzeug</div>
           <div><span class="key">Esc</span> Pause</div>
         </div>
-        <div class="hud-drive-hint" id="hud-drive-hint">
-          <div><span class="key">W</span><span class="key">S</span> Gas / Bremse</div>
-          <div><span class="key">A</span><span class="key">D</span> Lenken</div>
-          <div><span class="key">Leertaste</span> Bremse</div>
-          <div><span class="key">E</span> Aussteigen</div>
-        </div>
-        <div class="hud-bottomleft">
-          <div class="weight-big"><b id="hud-weight-big">0,0</b><span> / <span id="hud-weight-max">46,4 kg</span></span></div>
-          <div class="tool-line"><span id="hud-tool-name">Pistolenlaser</span><span class="dot">·</span><span>Strahlung: 0 %</span></div>
-        </div>
-        <div class="hud-hotbar" id="hud-hotbar"></div>
-        <div class="hud-bottomright">
-          <div class="credits-pill small"><span class="pill-icon" id="hud-coin"></span><b id="hud-credits">0</b><span class="pill-unit">cr</span></div>
-        </div>
-        <div class="hud-crosshair" id="hud-crosshair">
-          <i class="dot-c"></i>
-          <svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" class="ring-bg" /><circle cx="22" cy="22" r="18" class="ring-fg" id="mine-ring" /></svg>
-        </div>
-        <div class="hud-target" id="hud-target"></div>
-        <div class="hud-prompt hidden" id="hud-prompt"><span class="key">E</span><span id="hud-prompt-text"></span></div>
-        <div class="hud-warning hidden" id="hud-warning">SAUERSTOFF KRITISCH – KEHR ZUR STATION ODER ZUM ROVER ZURÜCK</div>
+
         <div class="hud-toasts" id="hud-toasts"></div>
+
         <!-- Touch controls (shown on phones and tablets) -->
         <div id="touch-ui">
-          <div class="touch-joy home" id="touch-joy"><span class="joy-knob" id="touch-joy-knob"></span><span class="joy-tag" id="touch-joy-tag">Bewegen</span></div>
+          <div class="touch-joy home" id="touch-joy"><span class="joy-knob" id="touch-joy-knob"></span></div>
           <div class="touch-look-hint" id="touch-look-hint">Rechts wischen = Umsehen</div>
           <button class="tbtn tbtn-tool hidden" id="tbtn-tool" type="button" aria-label="Werkzeug wechseln"><span class="tbtn-ico"></span><span class="tbtn-label">Werkzeug</span></button>
           <button class="tbtn tbtn-lamp" id="tbtn-lamp" type="button" aria-label="Helmlampe"><span class="tbtn-ico"></span><span class="tbtn-label">Lampe</span></button>
-          <button class="tbtn tbtn-mine" id="tbtn-mine" type="button" aria-label="Graben (halten)"><span class="tbtn-ico"></span><span class="tbtn-label">Graben</span></button>
+          <button class="tbtn tbtn-mine" id="tbtn-mine" type="button" aria-label="Abbauen (halten)"><span class="tbtn-ico"></span><span class="tbtn-label">Abbauen</span></button>
           <button class="tbtn tbtn-jump" id="tbtn-jump" type="button" aria-label="Springen / Jetpack (halten)"><span class="tbtn-ico"></span><span class="tbtn-label">Sprung</span></button>
-          <button class="tbtn tbtn-brake hidden" id="tbtn-brake" type="button" aria-label="Bremse (halten)"><span class="tbtn-label">Bremse</span></button>
           <button class="tbtn tbtn-use hidden" id="tbtn-use" type="button" aria-label="Benutzen"><span class="tbtn-label">Benutzen</span></button>
           <button class="tbtn tbtn-pause" id="tbtn-pause" type="button" aria-label="Pause"><span class="pause-bars"><i></i><i></i></span></button>
         </div>
@@ -178,8 +181,8 @@
       <div id="respawn-overlay" class="overlay hidden">
         <div class="respawn-card paper-card">
           <div class="respawn-icon" id="respawn-icon"></div>
-          <h2>SAUERSTOFF AUSGEGANGEN</h2>
-          <p>Der Notfallschub hat dich zurück zur Station MTA-01 gebracht.</p>
+          <h2>SCHWARZ VOR AUGEN</h2>
+          <p>Deine Luft ist ausgegangen. Der Lander hat dich zurückgeholt – du wachst in der Kabine auf.</p>
           <div class="loss-chip" id="respawn-loss">−50 % Fracht verloren</div>
         </div>
       </div>
@@ -187,7 +190,6 @@
       <!-- Settings modal -->
       <div id="settings-modal" class="modal-layer hidden">
         <div class="settings-panel paper-card" role="dialog" aria-modal="true" aria-label="Einstellungen">
-          <div class="tape tape-teal"></div>
           <h2 class="panel-title">Einstellungen</h2>
           <div class="tabs" id="settings-tabs" role="tablist"></div>
           <div class="dashed-rule"></div>
@@ -204,15 +206,15 @@
         </div>
       </div>
 
-      <!-- Upgrade terminal -->
+      <!-- Lander workshop (upgrades) -->
       <div id="terminal-modal" class="modal-layer game-modal hidden">
         <div class="terminal-wrap">
           <div class="terminal-tabs" id="terminal-tabs"></div>
           <div class="terminal-main">
             <section class="terminal-list paper-card">
               <header class="list-head">
-                <h2>MTA-01 – VERSORGUNGSTERMINAL</h2>
-                <span class="installed">INSTALLIERT <b id="term-installed">0 / 26</b></span>
+                <h2>LANDER – WERKSTATT</h2>
+                <span class="installed">MONTIERT <b id="term-installed">0 / 0</b></span>
                 <button class="btn btn-paper modal-close" id="terminal-close" type="button">Schließen</button>
               </header>
               <div class="dashed-rule"></div>
@@ -220,25 +222,23 @@
               <footer class="panel-hints">
                 <span><span class="key">W</span><span class="key">S</span> wählen</span>
                 <span><span class="key">A</span><span class="key">D</span> Reiter</span>
-                <span><span class="key">Enter</span> installieren</span>
+                <span><span class="key">Enter</span> kaufen</span>
                 <span><span class="key">Esc</span> schließen</span>
               </footer>
             </section>
             <aside class="terminal-side">
               <div class="detail-card paper-card">
-                <div class="tape tape-orange"></div>
-                <div class="stamp-ring"></div>
                 <div class="detail-icon" id="detail-icon"></div>
-                <div class="detail-cat" id="detail-cat">Anzug</div>
-                <h3 id="detail-name">Sauerstofftank</h3>
+                <div class="detail-cat" id="detail-cat">Werkzeuge</div>
+                <h3 id="detail-name">Spitzhacke</h3>
                 <p id="detail-desc"></p>
                 <dl class="stat-rows">
-                  <div><dt>STUFE</dt><dd id="detail-level">0 / 3</dd></div>
+                  <div><dt>STUFE</dt><dd id="detail-level">0 / 1</dd></div>
                   <div><dt>JETZT</dt><dd id="detail-now">–</dd></div>
                   <div><dt>DANACH</dt><dd id="detail-next">–</dd></div>
                   <div><dt>KOSTEN</dt><dd id="detail-cost">–</dd></div>
                 </dl>
-                <button class="btn btn-buy" id="detail-buy">Installieren</button>
+                <button class="btn btn-buy" id="detail-buy">Kaufen</button>
               </div>
               <div class="credits-pill"><span class="pill-icon" id="term-coin"></span><b id="term-credits">0</b><span class="pill-unit">cr</span></div>
             </aside>
@@ -246,17 +246,17 @@
         </div>
       </div>
 
-      <!-- Trade rocket -->
+      <!-- Lander cargo sale -->
       <div id="sell-modal" class="modal-layer game-modal hidden">
         <div class="terminal-wrap">
           <div class="terminal-tabs">
-            <div class="tab tab-orange active">Handelsrakete</div>
-            <div class="tab tab-yellow">Cargo-07</div>
+            <div class="tab tab-orange active">Lander</div>
+            <div class="tab tab-yellow">Frachtraum</div>
           </div>
           <div class="terminal-main">
             <section class="terminal-list paper-card">
               <header class="list-head">
-                <h2>HANDELSRAKETE CARGO-07 – FRACHTVERKAUF</h2>
+                <h2>LANDER – FRACHTVERKAUF</h2>
                 <span class="installed">GEWICHT <b id="sell-weight">0,0 / 46,4 kg</b></span>
                 <button class="btn btn-paper modal-close" id="sell-close" type="button">Schließen</button>
               </header>
@@ -270,11 +270,9 @@
             </section>
             <aside class="terminal-side">
               <div class="detail-card paper-card" id="sell-detail">
-                <div class="tape tape-teal"></div>
-                <div class="stamp-ring ring-teal"></div>
                 <div class="detail-icon" id="sell-icon"></div>
                 <div class="detail-cat" id="sell-cat">Rohstoff</div>
-                <h3 id="sell-name">Eisenbrocken</h3>
+                <h3 id="sell-name">Meteoreisen</h3>
                 <p id="sell-desc"></p>
                 <dl class="stat-rows">
                   <div><dt>BESTAND</dt><dd id="sell-count">0</dd></div>
@@ -296,7 +294,6 @@
       <!-- Pause -->
       <div id="pause-modal" class="modal-layer hidden">
         <div class="pause-card paper-card" role="dialog" aria-modal="true" aria-label="Pause">
-          <div class="tape tape-teal"></div>
           <h2 class="panel-title">Pause</h2>
           <ul id="pause-list"></ul>
           <div class="pause-stats" id="pause-stats"></div>
@@ -308,7 +305,7 @@
         <div class="respawn-card paper-card" role="dialog" aria-modal="true" aria-label="Spielstand löschen">
           <div class="respawn-icon" id="confirm-icon"></div>
           <h2>SPIELSTAND LÖSCHEN?</h2>
-          <p>Credits, Upgrades und Fracht gehen verloren. Das lässt sich nicht rückgängig machen.</p>
+          <p>Credits, Upgrades, Fracht und Fortschritt gehen verloren. Das lässt sich nicht rückgängig machen.</p>
           <div class="buy-row confirm-row">
             <button class="btn btn-paper" id="confirm-cancel">Abbrechen</button>
             <button class="btn btn-danger" id="confirm-ok">Löschen</button>
@@ -323,6 +320,20 @@
           <h2>BIS ZUM NÄCHSTEN FLUG</h2>
           <p>Du kannst dieses Fenster jetzt schließen. Dein Spielstand bleibt gespeichert.</p>
           <button class="btn btn-yellow" id="quit-back">Zurück zum Menü</button>
+        </div>
+      </div>
+
+      <!-- Win overlay -->
+      <div id="win-overlay" class="overlay hidden">
+        <div class="respawn-card win-card paper-card" role="dialog" aria-modal="true" aria-label="Asteroid zerstört">
+          <div class="respawn-icon" id="win-icon"></div>
+          <h2>ASTEROID ZERSTÖRT</h2>
+          <p>5 000 000 m³ Gestein sind gebrochen. Die Erde ist sicher – und du hast eine neue Legende geschrieben.</p>
+          <div class="win-stats" id="win-stats"></div>
+          <div class="buy-row confirm-row">
+            <button class="btn btn-yellow" id="win-continue">Weiter schürfen</button>
+            <button class="btn btn-paper" id="win-menu">Zum Hauptmenü</button>
+          </div>
         </div>
       </div>
     </div>
