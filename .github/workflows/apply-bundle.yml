@@ -1,0 +1,36 @@
+name: Bundle anwenden
+on: push
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: lander-station-fixes
+      - name: Dateien aus Paket wiederherstellen
+        run: |
+          set -euo pipefail
+          cat .mta-bundle/chunk.* | base64 -d > /tmp/bundle.tar.xz
+          tar xJf /tmp/bundle.tar.xz -C .
+      - name: Pruefsummen kontrollieren
+        run: |
+          set -euo pipefail
+          test "$(git hash-object README.md)" = "c24909002c90b4b447bd747c8e3b37c2864a3908"
+          test "$(git hash-object index.html)" = "dab9cea36c1874aa4571f527f7eb537bf39b0f9f"
+          test "$(git hash-object src/lander.js)" = "a94e8e9cf9f1da0d7948db9052d3a7cbce187f79"
+          test "$(git hash-object src/main.js)" = "0d7830e996e26c33091f422d42a5d51e2d447b5e"
+          test "$(git hash-object src/player.js)" = "1b36507d23cf2e2e60f3e7d708e5d23b15d434dc"
+          test "$(git hash-object src/ui.js)" = "262bbc459a161f6a643dfb4d65e1872eb26f0e94"
+          test "$(git hash-object src/world.js)" = "6420f4a2ac586996ca0a437e4086b129ab7c817a"
+          test "$(git hash-object src/stationInterior.js)" = "dbcd995a5043e447a56eb6a846b292a6d508fb9d"
+      - name: Committen und pushen
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -r .mta-bundle .github/workflows/apply-bundle.yml
+          git add README.md index.html src/lander.js src/main.js src/player.js src/ui.js src/world.js src/stationInterior.js
+          git commit -m "Lander-Umbau, kompakte Station, Terminal-Isolation und Pause-Fix"
+          git push
