@@ -1,14 +1,16 @@
 import { icon } from './icons.js';
 import {
-  ITEMS, ITEM_ORDER, CATEGORIES, UPGRADES, UPGRADE_BY_ID, TOTAL_UPGRADE_LEVELS, TOOLS,
-  upgradeCost, DEFAULT_SETTINGS, QUALITY_NAMES, FPS_OPTIONS, SCALE_OPTIONS,
-  cargoWeight, fmtInt, fmtKg, fmtDuration, fmtDate, fmtClock,
+  ITEMS, ITEM_ORDER, CATEGORIES, UPGRADES, TOTAL_UPGRADE_LEVELS,
+  ASTEROID_TOTAL, upgradeCost, asteroidClock, DEFAULT_SETTINGS, QUALITY_NAMES, FPS_OPTIONS,
+  SCALE_OPTIONS, cargoWeight, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace, fmtTime,
 } from './data.js';
 import { audio } from './audio.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const chev = (dir) => `<svg viewBox="0 0 24 24" fill="none" stroke="#2c2a33" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="${dir < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
+const chev = (dir) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="${dir < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
+const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
+const fmt1 = (n) => n.toFixed(1).replace('.', ',');
 
 const SETTINGS_TABS = [
   { id: 'grafik', name: 'Grafik', color: 'yellow' },
@@ -40,25 +42,24 @@ const SETTINGS_ROWS = {
 const CONTROLS = [
   ['Bewegen', ['W', 'A', 'S', 'D']],
   ['Umsehen', ['Maus']],
-  ['Boden abbauen', ['LMT']],
-  ['Benutzen / Verkaufen', ['E']],
-  ['Rover ein-/aussteigen', ['E']],
-  ['Rover fahren', ['W', 'A', 'S', 'D']],
-  ['Rover bremsen', ['Leertaste']],
+  ['Gestein abbauen', ['LMT']],
+  ['Werkzeug wählen', ['1', '2', '3', '4', '5']],
+  ['Werkzeug wechseln', ['Q', 'Mausrad']],
+  ['Benutzen (Werkstatt / Frachtklammer)', ['E']],
   ['Springen / Jetpack', ['Leertaste']],
   ['Sprint', ['Shift']],
-  ['Werkzeug wechseln', ['1', '2']],
-  ['Lampe', ['F']],
+  ['Helmlampe', ['F']],
   ['Pause', ['Esc']],
-  ['Mobil: Laufen / Fahren', ['Joystick']],
+  ['Mobil: Laufen', ['Joystick']],
   ['Mobil: Sprint', ['Joystick ganz vor']],
   ['Mobil: Umsehen', ['Wischen']],
-  ['Mobil: Graben', ['Knopf halten']],
+  ['Mobil: Abbauen', ['Knopf halten']],
   ['Mobil: Springen / Jetpack', ['Sprung halten']],
-  ['Mobil: Benutzen / Rover', ['Benutzen']],
+  ['Mobil: Werkzeug wechseln', ['Werkzeug']],
+  ['Mobil: Benutzen', ['Knopf am Lander']],
 ];
 
-const COMPASS_LABELS = { 0: 'N', 45: 'NO', 90: 'O', 135: 'SO', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+const RADAR_RANGE = 23;
 
 export function createUI(handlers) {
   const ui = {
@@ -69,11 +70,11 @@ export function createUI(handlers) {
     sSellRow: 0,
     menuIndex: 0, menuButtons: [],
     pauseIndex: 0,
-    compass: { ticks: [], labels: [], markers: [], width: 600, pxPerDeg: 4 },
     hudCache: {},
     respawnTimer: null,
     menuHoverArmed: false,
     pauseHoverArmed: false,
+    radar: null,
   };
 
   // -------------------------------------------------------------------------
@@ -84,19 +85,17 @@ export function createUI(handlers) {
     if (fill) fill.style.width = `${Math.round(clamp(p, 0, 1) * 100)}%`;
     if (text) $('loading-status').textContent = text;
   };
-  ui.hideLoading = () => { $('loading').classList.add('hidden'); };
 
   // -------------------------------------------------------------------------
   // Static icons
   // -------------------------------------------------------------------------
-  $('hud-sun').innerHTML = icon('sun');
-  $('hud-coin').innerHTML = icon('coin');
   $('term-coin').innerHTML = icon('coin');
   $('sell-coin').innerHTML = icon('coin');
   $('click-icon').innerHTML = icon('mouse');
   $('respawn-icon').innerHTML = icon('o2');
   $('confirm-icon').innerHTML = icon('warning');
   $('quit-icon').innerHTML = icon('rocket');
+  $('win-icon').innerHTML = icon('rocket');
 
   // -------------------------------------------------------------------------
   // Menu
@@ -120,7 +119,7 @@ export function createUI(handlers) {
     const card = $('save-card');
     if (saveInfo) {
       card.hidden = false; card.classList.remove('hidden');
-      $('save-line1').textContent = `SOL ${saveInfo.sol} – ${fmtDuration(saveInfo.playtime)} gespielt`;
+      $('save-line1').textContent = `TAG ${saveInfo.day} – ${fmtDuration(saveInfo.playtime)} gespielt`;
       $('save-line2').textContent = `${fmtInt(saveInfo.credits)} cr – gespeichert: ${fmtDate(saveInfo.savedAt)}`;
       $('menu-delete-btn').hidden = false; $('menu-delete-btn').classList.remove('hidden');
     } else {
@@ -287,87 +286,6 @@ export function createUI(handlers) {
   // -------------------------------------------------------------------------
   // HUD
   // -------------------------------------------------------------------------
-  const initCompass = () => {
-    const strip = $('compass-strip');
-    strip.innerHTML = '';
-    ui.compass.ticks = [];
-    ui.compass.labels = [];
-    for (let a = 0; a < 360; a += 15) {
-      const t = document.createElement('i');
-      t.className = 'compass-tick' + (a % 45 === 0 ? ' major' : '');
-      strip.appendChild(t);
-      ui.compass.ticks.push({ el: t, angle: a });
-      if (COMPASS_LABELS[a] !== undefined) {
-        const l = document.createElement('span');
-        l.className = 'compass-label' + (a % 90 === 0 ? ' card' : '');
-        l.textContent = COMPASS_LABELS[a];
-        strip.appendChild(l);
-        ui.compass.labels.push({ el: l, angle: a });
-      }
-    }
-    const mk = (name, iconName) => {
-      const el = document.createElement('div');
-      el.className = `compass-marker ${name}`;
-      el.innerHTML = `<span class="cm-icon">${icon(iconName)}</span><span class="cm-dist"></span>`;
-      strip.appendChild(el);
-      return { el, dist: el.querySelector('.cm-dist') };
-    };
-    ui.compass.markers = [mk('station', 'station'), mk('rocket', 'rocket'), mk('rover', 'rover')];
-    const w = strip.parentElement.clientWidth || 600;
-    ui.compass.width = w;
-    ui.compass.pxPerDeg = w / 150;
-  };
-
-  const updateCompass = (yaw, px, pz, roverX, roverZ, inRover) => {
-    const c = ui.compass;
-    const w = c.width;
-    const center = w / 2;
-    const heading = ((-yaw * 180) / Math.PI % 360 + 360) % 360;
-    const place = (el, angle) => {
-      const rel = ((angle - heading + 540) % 360) - 180;
-      if (Math.abs(rel) > 80) { el.style.opacity = '0'; return; }
-      el.style.opacity = '';
-      el.style.left = `${center + rel * c.pxPerDeg}px`;
-    };
-    for (const t of c.ticks) place(t.el, t.angle);
-    for (const l of c.labels) place(l.el, l.angle);
-    const targets = [
-      { x: 0, z: -16.6, label: 'Station' },
-      { x: 10.6, z: -9.2, label: 'Rakete' },
-      { x: roverX, z: roverZ, label: 'Rover' },
-    ];
-    c.markers.forEach((m, i) => {
-      const t = targets[i];
-      if (!t) return;
-      const dx = t.x - px, dz = t.z - pz;
-      const bearing = ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;
-      const rel = ((bearing - heading + 540) % 360) - 180;
-      const dist = Math.hypot(dx, dz);
-      const hide = Math.abs(rel) > 74 || (i === 0 && dist < 4.5) || (i === 2 && (inRover || dist < 3.5));
-      if (hide) { m.el.style.opacity = '0'; return; }
-      m.el.style.opacity = '';
-      m.el.style.left = `${center + rel * c.pxPerDeg}px`;
-      m.dist.textContent = `${t.label} ${Math.round(dist)} m`;
-    });
-  };
-
-  const buildHotbar = (toolIndex, beamLevel, flashlightOn) => {
-    const slots = [
-      { key: '1', iconName: 'laser', active: toolIndex === 0, locked: false, title: 'Pistolenlaser' },
-      { key: '2', iconName: 'beam', active: toolIndex === 1, locked: beamLevel < 1, title: 'Breitstrahl' },
-      { key: 'F', iconName: 'range', active: flashlightOn, locked: false, title: 'Helmlampe' },
-    ];
-    $('hud-hotbar').innerHTML = slots.map((s) => `<div class="hot-slot ${s.active ? 'active' : ''} ${s.locked ? 'locked' : ''}" title="${s.title}"><span class="hot-key">${s.key}</span><span class="hot-icon">${icon(s.iconName)}</span>${s.locked ? `<span class="hot-lock">${icon('lock')}</span>` : ''}</div>`).join('');
-  };
-
-  ui.showHUD = () => {
-    ui.mode = 'playing';
-    $('screen-menu').classList.add('hidden');
-    $('hud').classList.remove('hidden');
-    ui.hudCache = {};
-    if (!ui.compass.ticks.length) initCompass();
-  };
-
   const setText = (id, key, val) => {
     if (ui.hudCache[key] === val) return;
     ui.hudCache[key] = val;
@@ -375,80 +293,196 @@ export function createUI(handlers) {
     if (el) el.textContent = val;
   };
 
+  const getRadar = () => {
+    if (ui.radar) return ui.radar;
+    const cv = $('hud-radar');
+    if (!cv) return null;
+    ui.radar = { cv, ctx: cv.getContext('2d') };
+    return ui.radar;
+  };
+
+  const drawRadar = (r) => {
+    const rd = getRadar();
+    if (!rd || !r) return;
+    const c = rd.ctx, W = rd.cv.width, cx = W / 2, cy = W / 2, R = W / 2 - 5;
+    c.clearRect(0, 0, W, W);
+    c.fillStyle = 'rgba(5,9,15,0.82)';
+    c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill();
+    // rings + cross
+    c.strokeStyle = 'rgba(120,170,210,0.22)'; c.lineWidth = 1;
+    for (const rr of [R, R * 0.66, R * 0.33]) { c.beginPath(); c.arc(cx, cy, rr, 0, Math.PI * 2); c.stroke(); }
+    c.beginPath(); c.moveTo(cx - R, cy); c.lineTo(cx + R, cy); c.moveTo(cx, cy - R); c.lineTo(cx, cy + R); c.stroke();
+    // sweep
+    const ang = (performance.now() / 1000) * 1.2;
+    const grad = c.createRadialGradient(cx, cy, 0, cx, cy, R);
+    grad.addColorStop(0, 'rgba(120,200,255,0.20)'); grad.addColorStop(1, 'rgba(120,200,255,0)');
+    c.fillStyle = grad;
+    c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, ang, ang + 0.8); c.closePath(); c.fill();
+    // map: forward = up
+    const sinY = Math.sin(r.yaw), cosY = Math.cos(r.yaw);
+    const map = (x, z) => {
+      const dx = x - r.px, dz = z - r.pz;
+      const sx = dx * cosY - dz * sinY;
+      const fw = -dx * sinY - dz * cosY;
+      return [cx + (sx / RADAR_RANGE) * R, cy - (fw / RADAR_RANGE) * R];
+    };
+    // ore veins
+    for (const v of r.veins) {
+      if (v.remaining <= 0.01) continue;
+      const [x, y] = map(v.cx, v.cz);
+      if (Math.hypot(x - cx, y - cy) > R - 3) continue;
+      const rad = Math.max(2.2, (v.r * 0.5 / RADAR_RANGE) * R);
+      c.globalAlpha = 0.28;
+      c.fillStyle = hex(v.type.glow);
+      c.beginPath(); c.arc(x, y, rad * 1.9, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = 1;
+      c.beginPath(); c.arc(x, y, rad, 0, Math.PI * 2); c.fill();
+    }
+    // lander
+    const [lx, ly] = map(r.lander.x, r.lander.z);
+    if (Math.hypot(lx - cx, ly - cy) < R - 4) {
+      c.save(); c.translate(lx, ly); c.rotate(Math.PI / 4);
+      c.fillStyle = '#ffb14a'; c.fillRect(-4.5, -4.5, 9, 9);
+      c.strokeStyle = '#14171d'; c.lineWidth = 1.5; c.strokeRect(-4.5, -4.5, 9, 9);
+      c.restore();
+    }
+    // player arrow
+    c.fillStyle = '#eaf6ff';
+    c.beginPath(); c.moveTo(cx, cy - 6.5); c.lineTo(cx + 5, cy + 5.5); c.lineTo(cx, cy + 2.6); c.lineTo(cx - 5, cy + 5.5); c.closePath(); c.fill();
+    // rim
+    c.strokeStyle = 'rgba(150,200,240,0.5)'; c.lineWidth = 1.6;
+    c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
+  };
+
+  const toolLine = (tool, ts) => {
+    if (tool.kind === 'melee') return `Schlag ${fmt1(ts.power)} · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'beam') return `Leistung ${fmt1(ts.power * ts.rate)}/s · ${fmt1(ts.range)} m`;
+    return `Salve ${fmt1(tool.interval / ts.rate)} s · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
+  };
+
+  ui.showHUD = () => {
+    $('screen-menu').classList.add('hidden');
+    $('hud').classList.remove('hidden');
+    ui.hudCache = {};
+    ui.radar = null;
+    ui.mode = 'playing';
+  };
+
   ui.updateHUD = (d) => {
-    // compass
-    updateCompass(d.yaw, d.px, d.pz, d.roverX, d.roverZ, d.inRover);
-    // driving mode hides the on-foot HUD parts
-    if (ui.hudCache.driving !== !!d.inRover) {
-      ui.hudCache.driving = !!d.inRover;
-      $('hud').classList.toggle('driving', !!d.inRover);
+    // top counter
+    setText('hud-remaining', 'remaining', fmtSpace(d.remaining));
+    setText('hud-day', 'day', String(d.day));
+    setText('hud-impact', 'impact', String(d.impactIn));
+    setText('hud-shift', 'shift', `−${fmtSpace(d.shiftM3)} m³ in dieser Schicht`);
+
+    // lander waypoint
+    const wp = $('hud-waypoint');
+    if (wp) {
+      wp.style.transform = `translate3d(${d.waypoint.x.toFixed(1)}px, ${d.waypoint.y.toFixed(1)}px, 0)`;
+      wp.classList.toggle('edge', !d.waypoint.inFront);
     }
-    setText('hud-dug', 'dug', `${fmtKg(d.dug || 0)} m³`);
-    setText('hud-scanner', 'scanner', d.scanner || '');
-    // oxygen
-    const o2pct = clamp(d.oxygen / d.o2Max, 0, 1);
-    const o2bar = $('hud-o2-bar');
-    if (ui.hudCache.o2w !== Math.round(o2pct * 100)) {
-      ui.hudCache.o2w = Math.round(o2pct * 100);
-      o2bar.style.width = `${o2pct * 100}%`;
-      o2bar.parentElement.classList.toggle('mid', o2pct <= 0.5 && o2pct > 0.25);
-      o2bar.parentElement.classList.toggle('low', o2pct <= 0.25);
+    setText('hud-lander-dist', 'landerDist', String(Math.max(0, Math.round(d.waypoint.dist))));
+
+    // air + jetpack
+    const airPct = clamp(d.airFrac, 0, 1);
+    const airKey = Math.round(airPct * 200);
+    if (ui.hudCache.airW !== airKey) {
+      ui.hudCache.airW = airKey;
+      const bar = $('hud-o2-bar');
+      bar.style.width = `${airPct * 100}%`;
+      bar.parentElement.classList.toggle('mid', airPct <= 0.5 && airPct > 0.25);
+      bar.parentElement.classList.toggle('low', airPct <= 0.25);
     }
-    setText('hud-o2-val', 'o2v', `${Math.round(d.oxygen)} / ${Math.round(d.o2Max)}`);
-    const jetpct = clamp(d.jetFuel / d.jetMax, 0, 1);
-    if (ui.hudCache.jetw !== Math.round(jetpct * 100)) {
-      ui.hudCache.jetw = Math.round(jetpct * 100);
-      $('hud-jet-bar').style.width = `${jetpct * 100}%`;
+    setText('hud-air-time', 'airTime', fmtTime(d.airTime));
+    const jetPct = clamp(d.jetFrac, 0, 1);
+    if (ui.hudCache.jetW !== Math.round(jetPct * 100)) {
+      ui.hudCache.jetW = Math.round(jetPct * 100);
+      $('hud-jet-bar').style.width = `${jetPct * 100}%`;
     }
-    setText('hud-jet-val', 'jetv', `${Math.round(jetpct * 100)} %`);
-    setText('hud-sol', 'sol', String(d.sol));
-    setText('hud-clock', 'clock', fmtClock(d.clock));
-    setText('hud-zone', 'zone', d.zone);
-    const wStr = `${fmtKg(d.weight)} / ${fmtKg(d.cargoMax)} kg`;
-    setText('hud-weight', 'weight', wStr);
-    setText('hud-weight-big', 'weightBig', fmtKg(d.weight));
-    setText('hud-weight-max', 'weightMax', `${fmtKg(d.cargoMax)} kg`);
-    setText('hud-credits', 'credits', fmtInt(d.credits));
-    setText('hud-tool-name', 'toolName', TOOLS[d.toolIndex].name);
-    // hotbar
-    const hk = `${d.toolIndex}|${d.beamLevel}|${d.flashlightOn ? 1 : 0}`;
-    if (ui.hudCache.hotkey !== hk) {
-      ui.hudCache.hotkey = hk;
-      buildHotbar(d.toolIndex, d.beamLevel, d.flashlightOn);
+    setText('hud-jet-val', 'jetVal', `${Math.round(jetPct * 100)} %`);
+
+    // tool panel
+    setText('hud-tool-name', 'toolName', d.tool.name);
+    setText('hud-tool-stats', 'toolStats', toolLine(d.tool, d.toolStats));
+    if (ui.hudCache.toolIco !== d.toolIndex) {
+      ui.hudCache.toolIco = d.toolIndex;
+      $('hud-tool-ico').innerHTML = icon(d.tool.icon);
     }
-    // crosshair ring + target
-    const ring = $('hud-crosshair').querySelector('.ring');
+    setText('hud-scanner-dist', 'scanDist', d.scannerDist == null ? 'KEINE ADER' : `ADER ${Math.max(0, Math.round(d.scannerDist))} M`);
+    drawRadar(d.radar);
+
+    // cargo
+    const cw = clamp(d.cargoWeight / Math.max(0.1, d.cargoMax), 0, 1);
+    if (ui.hudCache.cargoW !== Math.round(cw * 200)) {
+      ui.hudCache.cargoW = Math.round(cw * 200);
+      const bar = $('hud-cargo-bar');
+      bar.style.width = `${cw * 100}%`;
+      bar.parentElement.classList.toggle('full', cw >= 0.995);
+    }
+    setText('hud-cargo-w', 'cargoWt', `${fmtKg(d.cargoWeight)} kg`);
+    setText('hud-weight-max', 'wmax', `max. ${fmtKg(d.cargoMax)} kg`);
+    const oreKey = d.ores.map((o) => `${o.count}`).join(',') + '|' + d.ores.length;
+    if (ui.hudCache.oreKey !== oreKey) {
+      ui.hudCache.oreKey = oreKey;
+      $('hud-ore-row').innerHTML = d.ores.length
+        ? d.ores.map((o) => `<span class="na-ore"><i style="background:${o.color}"></i>${o.count}</span>`).join('')
+        : '<span class="na-ore muted">leer</span>';
+    }
+    setText('hud-ship-val', 'shipVal', `${d.shipLevels} / ${d.shipMax}`);
+    const shipKey = d.ship.map((g) => g.lv).join('');
+    if (ui.hudCache.shipKey !== shipKey) {
+      ui.hudCache.shipKey = shipKey;
+      $('hud-ship-row').innerHTML = d.ship.map((g) => `<span class="na-gun">${Array.from({ length: g.max }, (_, k) => `<i class="${k < g.lv ? 'on' : ''}"${k < g.lv ? ` style="background:${g.color};box-shadow:0 0 6px ${g.color}"` : ''}></i>`).join('')}</span>`).join('');
+    }
+
+    // crosshair + target
+    const cross = $('hud-crosshair');
     const fg = $('mine-ring');
+    const tEl = $('hud-target');
     if (d.aimInfo) {
-      ring.classList.add('show');
-      const full = d.aimInfo.full ? `${d.aimInfo.name} · Frachtraum voll!` : null;
-      if (d.aimInfo.pct == null) {
-        fg.style.strokeDashoffset = '113.1';
-        setText('hud-target', 'target', full || d.aimInfo.name);
-      } else {
-        fg.style.strokeDashoffset = `${113.1 * clamp(d.aimInfo.pct, 0, 1)}`;
-        setText('hud-target', 'target', full || `${d.aimInfo.name} · ${Math.round(d.aimInfo.pct * 100)} %`);
-      }
+      const a = d.aimInfo;
+      tEl.classList.remove('hidden');
+      cross.classList.add('active');
+      cross.classList.toggle('full', !!a.full);
+      $('hud-target-dot').style.background = a.color;
+      setText('hud-target-name', 'tName', a.name);
+      setText('hud-target-pct', 'tPct', a.full ? 'FRACHTRAUM VOLL' : a.pct == null ? 'FELS' : `${Math.round(a.pct * 100)} %`);
+      const fill = $('hud-target-fill');
+      if (ui.hudCache.tColor !== a.color) { ui.hudCache.tColor = a.color; fill.style.background = a.color; }
+      const w = a.full ? 100 : a.pct == null ? 100 : Math.round(clamp(a.pct, 0, 1) * 100);
+      if (ui.hudCache.tW !== w) { ui.hudCache.tW = w; fill.style.width = `${w}%`; }
+      const off = Math.round(119.4 * (a.full ? 1 : a.pct == null ? 0 : 1 - clamp(a.pct, 0, 1)));
+      if (fg && ui.hudCache.ringOff !== off) { ui.hudCache.ringOff = off; fg.style.strokeDashoffset = `${off}`; }
     } else {
-      ring.classList.remove('show');
-      setText('hud-target', 'target', '');
+      tEl.classList.add('hidden');
+      cross.classList.remove('active');
+      cross.classList.remove('full');
     }
+
     // prompt
     const prompt = $('hud-prompt');
     if (d.nearInteract && !d.aimInfo) {
       prompt.classList.remove('hidden');
-      const ptxt = d.nearInteract === 'terminal' ? 'Upgrade-Terminal öffnen'
-        : d.nearInteract === 'rover' ? 'Rover besteigen'
-        : d.nearInteract === 'roverExit' ? 'Rover verlassen'
-        : 'Handelsrakete – Fracht verkaufen';
-      setText('hud-prompt-text', 'prompt', ptxt);
+      setText('hud-prompt-text', 'prompt', d.nearInteract === 'werkstatt' ? 'Lander-Werkstatt öffnen' : 'Fracht am Lander verkaufen');
     } else {
       prompt.classList.add('hidden');
     }
-    // low oxygen
-    const low = o2pct <= 0.25 && !d.inStation && !d.inRover;
-    $('hud-vignette').classList.toggle('low', low);
-    $('hud-warning').classList.toggle('hidden', !low);
+
+    // low air
+    const low = airPct <= 0.25 && !d.atLander;
+    if (ui.hudCache.low !== low) {
+      ui.hudCache.low = low;
+      $('hud-vignette').classList.toggle('low', low);
+      $('hud-warning').classList.toggle('hidden', !low);
+    }
+
+    // desktop key hints only without touch controls
+    const touchOn = document.body.classList.contains('touch-ui');
+    if (ui.hudCache.touchUi !== touchOn) {
+      ui.hudCache.touchUi = touchOn;
+      const hints = $('na-hints');
+      if (hints) hints.classList.toggle('hidden', touchOn);
+    }
   };
 
   // -------------------------------------------------------------------------
@@ -469,7 +503,7 @@ export function createUI(handlers) {
   };
 
   // -------------------------------------------------------------------------
-  // Terminal (upgrades)
+  // Lander workshop (upgrades + tools + ship guns)
   // -------------------------------------------------------------------------
   const state = () => handlers.getState();
 
@@ -483,7 +517,8 @@ export function createUI(handlers) {
       const lv = st.upgrades[u.id] || 0;
       const maxed = lv >= u.max;
       const pips = Array.from({ length: u.max }, (_, k) => `<span class="pip ${k < lv ? 'on' : ''}"></span>`).join('');
-      return `<div class="up-row ${i === ui.tRow ? 'selected' : ''}" data-row="${i}"><span class="up-icon">${icon(u.icon)}</span><span class="up-name">${u.name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''}">${maxed ? 'Max. Stufe' : `Stufe ${lv}/${u.max}`}</span></span></div>`;
+      const status = u.tool ? (maxed ? 'Im Besitz' : 'Nicht gekauft') : (maxed ? 'Max. Stufe' : `Stufe ${lv}/${u.max}`);
+      return `<div class="up-row ${i === ui.tRow ? 'selected' : ''} ${u.tool ? 'tool-row' : ''}" data-row="${i}"><span class="up-icon">${icon(u.icon)}</span><span class="up-name">${u.name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''}">${status}</span></span></div>`;
     }).join('');
     const installed = UPGRADES.reduce((s, u) => s + (st.upgrades[u.id] || 0), 0);
     $('term-installed').textContent = `${installed} / ${TOTAL_UPGRADE_LEVELS}`;
@@ -502,9 +537,9 @@ export function createUI(handlers) {
     $('detail-next').textContent = maxed ? '–' : u.next(lv);
     $('detail-cost').textContent = maxed ? '–' : `${fmtInt(cost)} cr`;
     const buy = $('detail-buy');
-    if (maxed) { buy.textContent = 'Max. Stufe'; buy.disabled = true; }
+    if (maxed) { buy.textContent = u.tool ? 'Im Besitz' : 'Max. Stufe'; buy.disabled = true; }
     else if (!afford) { buy.textContent = 'Zu wenig Credits'; buy.disabled = true; }
-    else { buy.textContent = 'Installieren'; buy.disabled = false; }
+    else { buy.textContent = u.tool ? 'Kaufen' : 'Installieren'; buy.disabled = false; }
   };
 
   const buySelected = () => {
@@ -550,7 +585,7 @@ export function createUI(handlers) {
   $('terminal-close').addEventListener('click', () => { audio.click(); ui.closeTerminal(); });
 
   // -------------------------------------------------------------------------
-  // Sell (trade rocket)
+  // Lander cargo sale
   // -------------------------------------------------------------------------
   const renderSell = () => {
     const st = state();
@@ -560,11 +595,11 @@ export function createUI(handlers) {
     $('sell-credits').textContent = fmtInt(st.credits);
     if (owned.length === 0) {
       ui.sSellRow = 0;
-      rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe im Abbaufeld den Boden ab und sammle Erz aus den Adern. Die Handelsrakete nimmt dir alles ab.</p></div>`;
+      rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein ab und sammle Erz aus den Adern. Der Lander nimmt dir alles ab.</p></div>`;
       $('sell-icon').innerHTML = icon('cargo');
-      $('sell-cat').textContent = 'Handelsrakete';
+      $('sell-cat').textContent = 'Lander';
       $('sell-name').textContent = 'Noch keine Fracht';
-      $('sell-desc').textContent = 'Sobald du Erz aus dem Boden geholt hast, siehst du hier den Stückpreis und den Gesamtwert deiner Ladung.';
+      $('sell-desc').textContent = 'Sobald du Erz aus dem Asteroiden geholt hast, siehst du hier den Stückpreis und den Gesamtwert deiner Ladung.';
       $('sell-count').textContent = '0';
       $('sell-weight-one').textContent = '–';
       $('sell-price').textContent = '–';
@@ -644,7 +679,9 @@ export function createUI(handlers) {
   const renderPause = () => {
     $('pause-list').innerHTML = PAUSE_ITEMS.map((it, i) => `<li><button data-action="${it.action}" data-idx="${i}" class="${i === ui.pauseIndex ? 'selected' : ''}"><span class="arrow">${icon('play')}</span><span>${it.label}</span></button></li>`).join('');
     const st = state();
-    $('pause-stats').innerHTML = `SOL ${st.sol} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Abgebaut: ${fmtKg(st.stats.dug || 0)} m³ · Verkauft: ${fmtInt(st.stats.earned)} cr · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
+    const clock = asteroidClock(st.progress || 0);
+    const remaining = ASTEROID_TOTAL - (st.progress || 0);
+    $('pause-stats').innerHTML = `TAG ${clock.day} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Asteroid: ${fmtSpace(remaining)} m³ übrig · Abgebaut: ${fmtSpace(st.stats.dug || 0)} m³ · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
   };
   const setPauseIndex = (i) => {
     ui.pauseIndex = (i + PAUSE_ITEMS.length) % PAUSE_ITEMS.length;
@@ -704,8 +741,17 @@ export function createUI(handlers) {
     handlers.onQuitBack();
   });
 
+  ui.showWin = (stats) => {
+    ui.mode = 'won';
+    $('win-stats').innerHTML = `Spielzeit: <b>${fmtDuration(stats.playtime)}</b> · Abgebaut: <b>${fmtSpace(stats.dug)} m³</b><br>Schiffsgeschütze: <b>${fmtSpace(stats.shipDug)} m³</b> · Verdient: <b>${fmtInt(stats.earned)} cr</b>`;
+    $('win-overlay').classList.remove('hidden');
+  };
+  ui.hideWin = () => { $('win-overlay').classList.add('hidden'); ui.mode = 'playing'; };
+  $('win-continue').addEventListener('click', () => { audio.click(); handlers.onWinAction('continue'); });
+  $('win-menu').addEventListener('click', () => { audio.click(); handlers.onWinAction('menu'); });
+
   ui.closeAllModals = () => {
-    for (const id of ['settings-modal', 'terminal-modal', 'sell-modal', 'pause-modal', 'quit-overlay', 'respawn-overlay', 'click-overlay', 'confirm-overlay']) {
+    for (const id of ['settings-modal', 'terminal-modal', 'sell-modal', 'pause-modal', 'quit-overlay', 'respawn-overlay', 'click-overlay', 'confirm-overlay', 'win-overlay']) {
       $(id).classList.add('hidden');
     }
   };
@@ -768,6 +814,10 @@ export function createUI(handlers) {
       if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); sellSelected(true); return; }
       return;
     }
+    if (ui.mode === 'won') {
+      if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); $('win-continue').click(); }
+      return;
+    }
     if (ui.mode === 'quit') {
       if (code === 'Escape' || code === 'Enter') { e.preventDefault(); $('quit-back').click(); }
       return;
@@ -775,15 +825,6 @@ export function createUI(handlers) {
     if (ui.mode === 'confirm') {
       if (code === 'Escape') { e.preventDefault(); audio.close(); ui.hideConfirm(); }
       else if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); $('confirm-ok').click(); }
-    }
-  });
-
-  window.addEventListener('resize', () => {
-    const strip = $('compass-strip');
-    if (strip && strip.parentElement) {
-      const w = strip.parentElement.clientWidth || 600;
-      ui.compass.width = w;
-      ui.compass.pxPerDeg = w / 150;
     }
   });
 
