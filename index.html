@@ -2,7 +2,7 @@
 <html lang="de">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Mine the Asteroids – Sektor 7</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='14' fill='%23f5b51f' stroke='%232c2a33' stroke-width='6'/%3E%3Ccircle cx='32' cy='32' r='13' fill='%232c2a33'/%3E%3Ccircle cx='27' cy='27' r='4' fill='%23fdf6e6'/%3E%3C/svg%3E" />
   </head>
@@ -152,6 +152,18 @@
         <div class="hud-prompt hidden" id="hud-prompt"><span class="key">E</span><span id="hud-prompt-text"></span></div>
         <div class="hud-warning hidden" id="hud-warning">SAUERSTOFF KRITISCH – KEHR ZUR STATION ODER ZUM ROVER ZURÜCK</div>
         <div class="hud-toasts" id="hud-toasts"></div>
+        <!-- Touch controls (shown on phones and tablets) -->
+        <div id="touch-ui">
+          <div class="touch-joy home" id="touch-joy"><span class="joy-knob" id="touch-joy-knob"></span><span class="joy-tag" id="touch-joy-tag">Bewegen</span></div>
+          <div class="touch-look-hint" id="touch-look-hint">Rechts wischen = Umsehen</div>
+          <button class="tbtn tbtn-tool hidden" id="tbtn-tool" type="button" aria-label="Werkzeug wechseln"><span class="tbtn-ico"></span><span class="tbtn-label">Werkzeug</span></button>
+          <button class="tbtn tbtn-lamp" id="tbtn-lamp" type="button" aria-label="Helmlampe"><span class="tbtn-ico"></span><span class="tbtn-label">Lampe</span></button>
+          <button class="tbtn tbtn-mine" id="tbtn-mine" type="button" aria-label="Graben (halten)"><span class="tbtn-ico"></span><span class="tbtn-label">Graben</span></button>
+          <button class="tbtn tbtn-jump" id="tbtn-jump" type="button" aria-label="Springen / Jetpack (halten)"><span class="tbtn-ico"></span><span class="tbtn-label">Sprung</span></button>
+          <button class="tbtn tbtn-brake hidden" id="tbtn-brake" type="button" aria-label="Bremse (halten)"><span class="tbtn-label">Bremse</span></button>
+          <button class="tbtn tbtn-use hidden" id="tbtn-use" type="button" aria-label="Benutzen"><span class="tbtn-label">Benutzen</span></button>
+          <button class="tbtn tbtn-pause" id="tbtn-pause" type="button" aria-label="Pause"><span class="pause-bars"><i></i><i></i></span></button>
+        </div>
       </section>
 
       <!-- Click to capture mouse -->
@@ -201,6 +213,7 @@
               <header class="list-head">
                 <h2>MTA-01 – VERSORGUNGSTERMINAL</h2>
                 <span class="installed">INSTALLIERT <b id="term-installed">0 / 26</b></span>
+                <button class="btn btn-paper modal-close" id="terminal-close" type="button">Schließen</button>
               </header>
               <div class="dashed-rule"></div>
               <div class="upgrade-rows" id="upgrade-rows"></div>
@@ -245,6 +258,7 @@
               <header class="list-head">
                 <h2>HANDELSRAKETE CARGO-07 – FRACHTVERKAUF</h2>
                 <span class="installed">GEWICHT <b id="sell-weight">0,0 / 46,4 kg</b></span>
+                <button class="btn btn-paper modal-close" id="sell-close" type="button">Schließen</button>
               </header>
               <div class="dashed-rule"></div>
               <div class="sell-rows" id="sell-rows"></div>
