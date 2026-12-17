@@ -7,7 +7,13 @@ export const ASTEROID_TOTAL = 5000000;
 export const PROGRESS_PER_M3 = 500;
 export const IMPACT_DAYS = 90;
 
+export const ROCK_ID = 'gestein';
+
 export const ITEMS = {
+  gestein: {
+    id: 'gestein', name: 'Gestein', short: 'Gestein', value: 2, weight: 2.0, color: '#b3ada3', icon: 'rock',
+    desc: 'Graues Gestein vom Asteroiden. Schwer und billig, aber die Raumstation zahlt 2 Credits pro Stück dafür.',
+  },
   eis: {
     id: 'eis', name: 'Raumeis', short: 'Eis', value: 5, weight: 0.9, color: '#bfe6ff', icon: 'ice',
     desc: 'Gefrorenes Wasser aus den hellen Adern der Asteroidenkruste. Leicht, billig und immer gefragt.',
@@ -30,13 +36,25 @@ export const ITEMS = {
   },
 };
 
-export const ITEM_ORDER = ['eis', 'eisen', 'gold', 'kryo', 'plasmit'];
+export const ITEM_ORDER = ['gestein', 'eis', 'eisen', 'gold', 'kryo', 'plasmit'];
 
+// Tabs of the space station terminal.
 export const CATEGORIES = [
-  { id: 'werkzeuge', name: 'Werkzeuge', color: 'orange' },
-  { id: 'anzug', name: 'Anzug', color: 'teal' },
-  { id: 'schiff', name: 'Schiff', color: 'pink' },
+  { id: 'handel', name: 'Handelsrakete', color: 'teal' },
+  { id: 'geschuetze', name: 'Geschütze', color: 'orange' },
+  { id: 'schiff', name: 'Schiffsausbau', color: 'pink' },
+  { id: 'werkzeuge', name: 'Werkzeuge', color: 'yellow' },
+  { id: 'anzug', name: 'Anzug', color: 'lilac' },
 ];
+
+// The space station is the only place to trade and to buy equipment.
+export const CATEGORY_TITLES = {
+  handel: 'HANDELSRAKETE',
+  geschuetze: 'SCHIFFSGESCHÜTZE',
+  schiff: 'SCHIFFSAUSBAU',
+  werkzeuge: 'WERKSTATT',
+  anzug: 'ANZUG',
+};
 
 export const TOOLS = [
   {
@@ -68,8 +86,10 @@ export const SHIP_GUNS = {
   railgun: { intervals: [0, 10, 8.5], radius: [0, 2.6, 3.0], power: [0, 0.85, 1.05] },
 };
 
-const gunNow = (kind, l) => (l === 0 ? 'Gesperrt' : `Schaden ${SHIP_GUNS[kind].power[l]} · Radius ${SHIP_GUNS[kind].radius[l]} m · alle ${SHIP_GUNS[kind].intervals[l]} s`);
-const gunNext = (kind, l) => `Schaden ${SHIP_GUNS[kind].power[l + 1]} · Radius ${SHIP_GUNS[kind].radius[l + 1]} m · alle ${SHIP_GUNS[kind].intervals[l + 1]} s`;
+const gunNum = (v) => String(v).replace('.', ',');
+const gunLine = (kind, l) => `Schaden\u00a0${gunNum(SHIP_GUNS[kind].power[l])} · Radius\u00a0${gunNum(SHIP_GUNS[kind].radius[l])}\u00a0m · alle\u00a0${gunNum(SHIP_GUNS[kind].intervals[l])}\u00a0s`;
+const gunNow = (kind, l) => (l === 0 ? 'Gesperrt' : gunLine(kind, l));
+const gunNext = (kind, l) => gunLine(kind, l + 1);
 
 export const UPGRADES = [
   // --- Werkzeuge: kaufbare Werkzeuge ---
@@ -116,16 +136,26 @@ export const UPGRADES = [
   { id: 'magnetstiefel', cat: 'anzug', name: 'Magnetstiefel', icon: 'shield', max: 2, baseCost: 480, costMul: 2.0,
     desc: 'Haftsohlen für loses Gestein. Du springst höher und landest weicher.',
     now: (l) => `+${15 * l} % Sprungkraft`, next: (l) => `+${15 * (l + 1)} % Sprungkraft` },
-  // --- Schiff ---
-  { id: 'kanone', cat: 'schiff', name: 'Autokanone', icon: 'cannon', max: 3, baseCost: 1200, costMul: 2.2,
-    desc: 'Ein Geschütz auf dem Lander. Es feuert von allein auf den Asteroiden, während du gräbst.',
+  // --- Geschütze: montierte Waffen der Raumstation ---
+  { id: 'kanone', cat: 'geschuetze', name: 'Turret', icon: 'cannon', max: 3, baseCost: 500, costMul: 2.2,
+    desc: 'Das erste Geschütz auf der Raumstation. Es feuert von allein auf den Asteroiden, während du gräbst.',
     now: (l) => gunNow('kanone', l), next: (l) => gunNext('kanone', l) },
-  { id: 'raketen', cat: 'schiff', name: 'Raketenwerfer', icon: 'missile', max: 2, baseCost: 5200, costMul: 2.4,
+  { id: 'raketen', cat: 'geschuetze', name: 'Raketenwerfer', icon: 'missile', max: 2, baseCost: 5200, costMul: 2.4,
     desc: 'Schwere Raketen mit großem Sprengradius. Jeder Treffer bricht ein Stück Asteroid heraus.',
     now: (l) => gunNow('raketen', l), next: (l) => gunNext('raketen', l) },
-  { id: 'railgun', cat: 'schiff', name: 'Railgun', icon: 'rail', max: 2, baseCost: 16000, costMul: 2.5,
-    desc: 'Ein Wolframstab aus dem Orbit. Schlägt tiefe Schächte in den Fels und trifft fast immer.',
+  { id: 'railgun', cat: 'geschuetze', name: 'Railgun', icon: 'rail', max: 2, baseCost: 16000, costMul: 2.5,
+    desc: 'Ein Wolframstab aus der Raumstation. Schlägt tiefe Schächte in den Fels und trifft fast immer.',
     now: (l) => gunNow('railgun', l), next: (l) => gunNext('railgun', l) },
+  // --- Schiffsausbau: verbessert alle Geschütze ---
+  { id: 'feuerkraft', cat: 'schiff', name: 'Feuerkraft', icon: 'hammer', max: 5, baseCost: 600, costMul: 1.85,
+    desc: 'Stärkere Munition für alle Geschütze der Raumstation. Jede Stufe bringt 12 % mehr Schaden.',
+    now: (l) => `+${12 * l} % Geschützschaden`, next: (l) => `+${12 * (l + 1)} % Geschützschaden` },
+  { id: 'kaliber', cat: 'schiff', name: 'Kaliber', icon: 'range', max: 5, baseCost: 700, costMul: 1.85,
+    desc: 'Größere Sprengwirkung für alle Geschütze. Jede Stufe bringt 8 % mehr Radius.',
+    now: (l) => `+${8 * l} % Wirkungsradius`, next: (l) => `+${8 * (l + 1)} % Wirkungsradius` },
+  { id: 'feuerrate', cat: 'schiff', name: 'Feuerrate', icon: 'bolt', max: 5, baseCost: 650, costMul: 1.85,
+    desc: 'Schnellere Nachladung für alle Geschütze. Jede Stufe bringt 8 % mehr Schussrate.',
+    now: (l) => `+${8 * l} % Schussrate`, next: (l) => `+${8 * (l + 1)} % Schussrate` },
 ];
 
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -137,10 +167,19 @@ export function upgradeCost(u, level) {
 
 export function getStats(upgrades) {
   const lv = (id) => upgrades[id] || 0;
+  const shipPow = 1 + 0.12 * lv('feuerkraft');
+  const shipRad = 1 + 0.08 * lv('kaliber');
+  const shipRate = 1 + 0.08 * lv('feuerrate');
   const gun = (kind) => {
     const g = SHIP_GUNS[kind];
     const l = lv(kind);
-    return { lv: l, interval: g.intervals[l] || 0, radius: g.radius[l] || 0, power: g.power[l] || 0 };
+    if (l <= 0) return { lv: 0, interval: 0, radius: 0, power: 0 };
+    return {
+      lv: l,
+      interval: g.intervals[l] / shipRate,
+      radius: g.radius[l] * shipRad,
+      power: g.power[l] * shipPow,
+    };
   };
   return {
     o2Max: 100 + 25 * lv('sauerstofftank'),
@@ -157,7 +196,8 @@ export function getStats(upgrades) {
     tools: { pickaxe: true, sledge: lv('sledge') > 0, laser: lv('laser') > 0, plasma: lv('plasma') > 0, swarm: lv('swarm') > 0 },
     ship: { kanone: gun('kanone'), raketen: gun('raketen'), railgun: gun('railgun') },
     shipLevels: lv('kanone') + lv('raketen') + lv('railgun'),
-    shipMax: SHIP_GUNS.kanone.intervals.length - 1 + (SHIP_GUNS.raketen.intervals.length - 1) + (SHIP_GUNS.railgun.intervals.length - 1),
+    shipMax: 7,
+    shipUpgrades: lv('feuerkraft') + lv('kaliber') + lv('feuerrate'),
   };
 }
 
