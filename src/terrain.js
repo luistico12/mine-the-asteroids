@@ -15,11 +15,15 @@ export const ROCK_UNITS_PER_M3 = 0.75;
 export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
 
 export const ORE_TYPES = {
-  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, weight: 34, rMin: 1.9, rMax: 3.0 },
-  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, weight: 30, rMin: 1.8, rMax: 2.9 },
-  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, weight: 18, rMin: 1.5, rMax: 2.4 },
-  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, weight: 11, rMin: 1.3, rMax: 2.1 },
-  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, weight: 7, rMin: 1.2, rMax: 1.9 },
+  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, weight: 30, rMin: 1.9, rMax: 3.0, shape: 'crystal' },
+  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, weight: 26, rMin: 1.8, rMax: 2.9, shape: 'nugget' },
+  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, weight: 16, rMin: 1.5, rMax: 2.4, shape: 'nugget' },
+  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, weight: 9, rMin: 1.3, rMax: 2.1, shape: 'crystal' },
+  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, weight: 6, rMin: 1.2, rMax: 1.9, shape: 'crystal' },
+  kobalt: { key: 'kobalt', name: 'Kobaltblau', tint: [0.72, 1.15, 2.2], spark: 0x8fc4ff, chunk: 0x4f8cf0, emissive: 0x1a3fa8, glow: 0x5fa8ff, weight: 22, rMin: 1.7, rMax: 2.8, shape: 'nugget' },
+  amethyst: { key: 'amethyst', name: 'Amethyst', tint: [1.55, 0.72, 2.3], spark: 0xe0b0ff, chunk: 0xb65cff, emissive: 0x5a1fb0, glow: 0xc070ff, weight: 12, rMin: 1.3, rMax: 2.1, shape: 'crystal' },
+  smaragd: { key: 'smaragd', name: 'Sternensmaragd', tint: [0.62, 2.05, 1.12], spark: 0x9dffc4, chunk: 0x3fd882, emissive: 0x0e7a3c, glow: 0x4fe08a, weight: 8, rMin: 1.3, rMax: 2.1, shape: 'crystal' },
+  rubin: { key: 'rubin', name: 'Rubin', tint: [2.25, 0.62, 0.82], spark: 0xff9db0, chunk: 0xff4d6a, emissive: 0x9a1030, glow: 0xff5878, weight: 5, rMin: 1.2, rMax: 1.9, shape: 'crystal' },
 };
 
 const R = ASTEROID_R;
@@ -180,12 +184,7 @@ export function createTerrain(ctx) {
         f.pos[k * 3 + 2] = AST_CENTER.z + _h.z * (R + baseH);
         uvOf(f, u, v, uv2);
         f.uv[k * 2] = uv2[0]; f.uv[k * 2 + 1] = uv2[1];
-        if (f.top) {
-          f.col[k * 3] = 1; f.col[k * 3 + 1] = 1; f.col[k * 3 + 2] = 1;
-        } else {
-          const s = 0.9 + 0.1 * (0.5 + 0.5 * Math.sin(_h.x * 13 + _h.y * 9 + _h.z * 15));
-          f.col[k * 3] = s; f.col[k * 3 + 1] = s * 0.985; f.col[k * 3 + 2] = s * 0.955;
-        }
+        f.col[k * 3] = 1; f.col[k * 3 + 1] = 1; f.col[k * 3 + 2] = 1;
       }
     }
     // cell area at radius R for every vertex
@@ -236,236 +235,8 @@ export function createTerrain(ctx) {
   const topFace = faceById.top;
 
   // -------------------------------------------------------------------------
-  // Ore veins (top face only)
+  // Direction lookup, face sampling and surface radius
   // -------------------------------------------------------------------------
-  const veins = [];
-  const rnd = makeRng(77123);
-  const oreKeys = Object.keys(ORE_TYPES);
-  const oreWeight = oreKeys.reduce((s, k) => s + ORE_TYPES[k].weight, 0);
-  const pickOre = () => {
-    let r = rnd() * oreWeight;
-    for (const k of oreKeys) { r -= ORE_TYPES[k].weight; if (r <= 0) return k; }
-    return 'eisen';
-  };
-
-  const addVein = (key, x, z, r, depth) => {
-    const type = ORE_TYPES[key];
-    const surf = terrainHeight(x, z);
-    const cy = surf - depth;
-    const total = (4 / 3) * Math.PI * r * r * r;
-    const wp = topWorld(x, z, surf);
-    const v = {
-      id: veins.length, key, type, name: type.name,
-      cx: x, cy, cz: z, r, top: cy + r, bottom: cy - r,
-      wx: wp.x, wy: wp.y, wz: wp.z,
-      total, remaining: total, markers: [], glow: null, phase: rnd() * 6.28,
-    };
-    veins.push(v);
-    return v;
-  };
-
-  // starter veins in front of the lander spawn
-  addVein('eisen', -2.6, 0.8, 2.2, 2.2 * 0.62);
-  addVein('eis', 3.4, 2.4, 2.4, 2.4 * 0.55);
-  addVein('gold', 0.6, 6.2, 1.8, 1.8 * 0.58);
-
-  let guard = 0;
-  while (veins.length < 40 && guard++ < 900) {
-    const key = pickOre();
-    const type = ORE_TYPES[key];
-    const r = type.rMin + rnd() * (type.rMax - type.rMin);
-    const a = rnd() * Math.PI * 2;
-    const d = Math.sqrt(rnd()) * (FIELD.r - 3);
-    const x = FIELD.x + Math.cos(a) * d;
-    const z = FIELD.z + Math.sin(a) * d;
-    if (isProtected(x, z)) continue;
-    if (veins.some((v) => Math.hypot(v.cx - x, v.cz - z) < 4.4)) continue;
-    const roll = rnd();
-    let depth;
-    if (roll < 0.42) depth = r * (0.56 + rnd() * 0.3); // outcrop
-    else if (roll < 0.75) depth = r + 0.6 + rnd() * 2.0; // medium
-    else depth = r + 2.5 + rnd() * 4.0; // deep
-    addVein(key, x, z, r, depth);
-  }
-
-  const veinHalf = (v, x, z) => {
-    const dx = x - v.cx, dz = z - v.cz;
-    const d2 = dx * dx + dz * dz;
-    if (d2 >= v.r * v.r) return -1;
-    return Math.sqrt(v.r * v.r - d2);
-  };
-
-  const oreAt = (x, y, z) => {
-    let best = null, bestHalf = 0;
-    for (const v of veins) {
-      if (v.remaining <= 0.01) continue;
-      const half = veinHalf(v, x, z);
-      if (half <= 0) continue;
-      if (y <= v.cy + half && y >= v.cy - half && half > bestHalf) { bestHalf = half; best = v; }
-    }
-    return best;
-  };
-
-  const oreRemovedAt = (x, z, newH, oldH, stretch, out) => {
-    let oreVol = 0;
-    for (const v of veins) {
-      if (v.remaining <= 0.01) continue;
-      const half = veinHalf(v, x, z);
-      if (half < 0) continue;
-      const top = v.cy + half, bot = v.cy - half;
-      const lo = Math.max(newH, bot), hi = Math.min(oldH, top);
-      if (hi <= lo) continue;
-      const vol = (hi - lo) * CS * CS * stretch;
-      out[v.key] = (out[v.key] || 0) + vol;
-      oreVol += vol;
-      v.remaining = Math.max(0, v.remaining - vol);
-    }
-    return oreVol;
-  };
-
-  // -------------------------------------------------------------------------
-  // Vertex updates: positions, normals, top-face ore colours
-  // -------------------------------------------------------------------------
-  const updatePos = (f, k) => {
-    const rr = R + f.h[k];
-    f.pos[k * 3] = AST_CENTER.x + f.dirs[k * 3] * rr;
-    f.pos[k * 3 + 1] = AST_CENTER.y + f.dirs[k * 3 + 1] * rr;
-    f.pos[k * 3 + 2] = AST_CENTER.z + f.dirs[k * 3 + 2] * rr;
-  };
-
-  const updateColorTop = (f, i, j) => {
-    const k = j * f.vx + i;
-    const x = f.u0 + i * f.du, z = f.v0 + j * f.dv + LANDER.z;
-    // deeper dug rock gets darker, so craters read as real holes
-    const dep = Math.max(0, f.orig[k] - f.h[k]);
-    const shade = 1 - 0.55 * Math.min(1, dep / maxDepth);
-    const v = oreAt(x, f.h[k], z);
-    if (v) {
-      const t = v.type.tint;
-      f.col[k * 3] = t[0] * shade; f.col[k * 3 + 1] = t[1] * shade; f.col[k * 3 + 2] = t[2] * shade;
-    } else {
-      f.col[k * 3] = shade; f.col[k * 3 + 1] = shade; f.col[k * 3 + 2] = shade;
-    }
-  };
-
-  const updateNormalsRect = (f, i0, i1, j0, j1) => {
-    const vx = f.vx, na = f.na, nb = f.nb, p = f.pos, d = f.dirs, n = f.nor;
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const k = j * vx + i;
-        const ia = Math.max(i - 1, 0), ib = Math.min(i + 1, na);
-        const ja = Math.max(j - 1, 0), jb = Math.min(j + 1, nb);
-        const a0 = (j * vx + ia) * 3, a1 = (j * vx + ib) * 3;
-        const b0 = (ja * vx + i) * 3, b1 = (jb * vx + i) * 3;
-        const ax = p[a1] - p[a0], ay = p[a1 + 1] - p[a0 + 1], az = p[a1 + 2] - p[a0 + 2];
-        const bx = p[b1] - p[b0], by = p[b1 + 1] - p[b0 + 1], bz = p[b1 + 2] - p[b0 + 2];
-        let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
-        if (nx * d[k * 3] + ny * d[k * 3 + 1] + nz * d[k * 3 + 2] < 0) { nx = -nx; ny = -ny; nz = -nz; }
-        const l = Math.hypot(nx, ny, nz) || 1;
-        n[k * 3] = nx / l; n[k * 3 + 1] = ny / l; n[k * 3 + 2] = nz / l;
-      }
-    }
-  };
-
-  // initial colours (ore tint) + normals
-  for (let j = 0; j <= topFace.nb; j++) for (let i = 0; i <= topFace.na; i++) updateColorTop(topFace, i, j);
-  for (const f of faces) updateNormalsRect(f, 0, f.na, 0, f.nb);
-  for (const f of faces) { f.norAttr.needsUpdate = true; f.colAttr.needsUpdate = true; }
-
-  const flushDirty = (f) => {
-    if (f.dMinI > f.dMaxI) return;
-    const i0 = Math.max(0, f.dMinI - 1), i1 = Math.min(f.na, f.dMaxI + 1);
-    const j0 = Math.max(0, f.dMinJ - 1), j1 = Math.min(f.nb, f.dMaxJ + 1);
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const k = j * f.vx + i;
-        updatePos(f, k);
-        if (f.top) updateColorTop(f, i, j);
-      }
-    }
-    updateNormalsRect(f, i0, i1, j0, j1);
-    f.posAttr.needsUpdate = true; f.norAttr.needsUpdate = true;
-    if (f.top) f.colAttr.needsUpdate = true;
-    f.dMinI = f.na; f.dMaxI = 0; f.dMinJ = f.nb; f.dMaxJ = 0;
-  };
-
-  // -------------------------------------------------------------------------
-  // Surface markers + glow for shallow veins
-  // -------------------------------------------------------------------------
-  const markerMats = {};
-  for (const key of Object.keys(ORE_TYPES)) {
-    const t = ORE_TYPES[key];
-    const crystal = key === 'eis' || key === 'kryo' || key === 'plasmit';
-    markerMats[key] = new THREE.MeshStandardMaterial({
-      color: t.chunk, roughness: crystal ? 0.22 : 0.42, metalness: key === 'gold' ? 0.8 : 0.3,
-      emissive: t.emissive, emissiveIntensity: crystal ? 1.35 : 0.8, flatShading: true,
-    });
-  }
-  const crystalGeo = new THREE.OctahedronGeometry(1, 0);
-  const nuggetGeo = new THREE.DodecahedronGeometry(1, 0);
-  const markers = [];
-  const mPos = new THREE.Vector3();
-  for (const v of veins) {
-    const surf = terrainHeight(v.cx, v.cz);
-    if (v.top > surf - 0.7 && v.top < surf + 4) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: T.glow.map, color: v.type.glow, transparent: true, opacity: 0.2,
-        blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
-      }));
-      topWorld(v.cx, v.cz, Math.min(v.top, surf + 0.3), sprite.position);
-      sprite.scale.set(v.r * 2.6, v.r * 1.3, 1);
-      scene.add(sprite);
-      v.glow = sprite;
-    }
-    const n = v.top > surf - 0.6 ? 8 : 0;
-    for (let m = 0; m < n; m++) {
-      const a = rnd() * Math.PI * 2;
-      const d = Math.sqrt(rnd()) * v.r * 0.74;
-      const x = v.cx + Math.cos(a) * d, z = v.cz + Math.sin(a) * d;
-      const half = veinHalf(v, x, z);
-      if (half <= 0) continue;
-      if (v.cy + half < terrainHeight(x, z) - 0.45) continue;
-      const crystal = v.key === 'eis' || v.key === 'kryo' || v.key === 'plasmit';
-      const mesh = new THREE.Mesh(crystal ? crystalGeo : nuggetGeo, markerMats[v.key]);
-      const s = 0.16 + rnd() * 0.16;
-      mesh.scale.set(s, s * (crystal ? 2.2 : 1.2), s);
-      mesh.rotation.set(rnd() * 0.9 - 0.45, rnd() * 6, rnd() * 0.9 - 0.45);
-      dirFromTop(x, z, _h);
-      mesh.quaternion.setFromUnitVectors(UP, _h);
-      topWorld(x, z, terrainHeight(x, z) + s * 0.3, mesh.position);
-      mesh.castShadow = true;
-      scene.add(mesh);
-      const marker = { mesh, x, z, vein: v, lift: s * 0.3 };
-      markers.push(marker);
-      v.markers.push(marker);
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // Height query, direction lookup + digging
-  // -------------------------------------------------------------------------
-  const heightAt = (x, z) => {
-    if (x < DIG.x0 || x > DIG.x1 || z < DIG.z0 || z > DIG.z1) return terrainHeight(x, z);
-    const fx = (x - DIG.x0) / CS, fz = (z - DIG.z0) / CS;
-    const f = topFace;
-    const i = Math.min(f.na - 1, Math.floor(fx)), j = Math.min(f.nb - 1, Math.floor(fz));
-    const tx = fx - i, tz = fz - j;
-    const k = j * f.vx + i;
-    const h00 = f.h[k], h10 = f.h[k + 1], h01 = f.h[k + f.vx], h11 = f.h[k + f.vx + 1];
-    return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
-  };
-
-  const origAt = (x, z) => {
-    if (x < DIG.x0 || x > DIG.x1 || z < DIG.z0 || z > DIG.z1) return terrainHeight(x, z);
-    const fx = (x - DIG.x0) / CS, fz = (z - DIG.z0) / CS;
-    const f = topFace;
-    const i = Math.min(f.na - 1, Math.floor(fx)), j = Math.min(f.nb - 1, Math.floor(fz));
-    const tx = fx - i, tz = fz - j;
-    const k = j * f.vx + i;
-    const h00 = f.orig[k], h10 = f.orig[k + 1], h01 = f.orig[k + f.vx], h11 = f.orig[k + f.vx + 1];
-    return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
-  };
-
   const sampleFace = (f, u, v) => {
     const fu = clamp((u - f.u0) / f.du, 0, f.na - 1e-6);
     const fv = clamp((v - f.v0) / f.dv, 0, f.nb - 1e-6);
@@ -496,6 +267,302 @@ export function createTerrain(ctx) {
   const surfaceRadius = (dx, dy, dz) => {
     const loc = faceForDir(dx, dy, dz);
     return R + sampleFace(loc.face, loc.u, loc.v);
+  };
+
+  // Real surface normal at a world point (finite differences on the height grid).
+  const _snA = new THREE.Vector3(), _snB = new THREE.Vector3(), _snP = new THREE.Vector3();
+  const surfaceNormalAt = (p, out = new THREE.Vector3()) => {
+    _snP.copy(p).sub(AST_CENTER);
+    const r = _snP.length() || 1;
+    const nx = _snP.x / r, ny = _snP.y / r, nz = _snP.z / r;
+    _snA.set(0, 1, 0); if (Math.abs(ny) > 0.9) _snA.set(1, 0, 0);
+    _snA.cross(_snP.set(nx, ny, nz)).normalize();
+    _snB.crossVectors(_snP, _snA).normalize();
+    const eps = 0.35;
+    const hAt = (du, dv) => {
+      const dx = nx + _snA.x * du + _snB.x * dv, dy = ny + _snA.y * du + _snB.y * dv, dz = nz + _snA.z * du + _snB.z * dv;
+      const l = Math.hypot(dx, dy, dz) || 1;
+      return surfaceRadius(dx / l, dy / l, dz / l);
+    };
+    const h0 = hAt(0, 0);
+    const dA = (hAt(eps, 0) - hAt(-eps, 0)) / (2 * eps);
+    const dB = (hAt(0, eps) - hAt(0, -eps)) / (2 * eps);
+    out.set(nx, ny, nz).addScaledVector(_snA, -dA / Math.max(1, h0)).addScaledVector(_snB, -dB / Math.max(1, h0)).normalize();
+    return out;
+  };
+
+  // -------------------------------------------------------------------------
+  // Ore veins: spheres of ore spread over the whole asteroid surface
+  // -------------------------------------------------------------------------
+  const veins = [];
+  const rnd = makeRng(77123);
+  const oreKeys = Object.keys(ORE_TYPES);
+  const oreWeight = oreKeys.reduce((s, k) => s + ORE_TYPES[k].weight, 0);
+  const pickOre = () => {
+    let r = rnd() * oreWeight;
+    for (const k of oreKeys) { r -= ORE_TYPES[k].weight; if (r <= 0) return k; }
+    return 'eisen';
+  };
+
+  const addVein = (key, dir, r, depth) => {
+    const type = ORE_TYPES[key];
+    const sr = surfaceRadius(dir.x, dir.y, dir.z);
+    const rc = sr - depth;
+    const v = {
+      id: veins.length, key, type, name: type.name,
+      dx: dir.x, dy: dir.y, dz: dir.z,
+      c: new THREE.Vector3(AST_CENTER.x + dir.x * rc, AST_CENTER.y + dir.y * rc, AST_CENTER.z + dir.z * rc),
+      r, depth, surf: sr - R,
+      wx: AST_CENTER.x + dir.x * sr, wy: AST_CENTER.y + dir.y * sr, wz: AST_CENTER.z + dir.z * sr,
+      total: (4 / 3) * Math.PI * r * r * r, remaining: 0, markers: [], glow: null, phase: rnd() * 6.28,
+    };
+    v.remaining = v.total;
+    veins.push(v);
+    return v;
+  };
+
+  const nearVein = (dir, r, extra) => {
+    const sr = surfaceRadius(dir.x, dir.y, dir.z);
+    const px = AST_CENTER.x + dir.x * sr, py = AST_CENTER.y + dir.y * sr, pz = AST_CENTER.z + dir.z * sr;
+    for (const v of veins) {
+      if (Math.hypot(px - v.wx, py - v.wy, pz - v.wz) < v.r + r + extra) return true;
+    }
+    return false;
+  };
+
+  const rollDepth = (r) => {
+    const roll = rnd();
+    if (roll < 0.42) return r * (0.56 + rnd() * 0.3); // outcrop
+    if (roll < 0.75) return r + 0.6 + rnd() * 2.0; // medium
+    return r + 2.5 + rnd() * 4.0; // deep
+  };
+
+  // starter veins in front of the lander spawn (incl. two of the new colours)
+  const addVeinTop = (key, x, z, r, depth) => addVein(key, dirFromTop(x, z).clone(), r, depth);
+  addVeinTop('eisen', -2.6, 0.8, 2.2, 2.2 * 0.62);
+  addVeinTop('eis', 3.4, 2.4, 2.4, 2.4 * 0.55);
+  addVeinTop('gold', 0.6, 6.2, 1.8, 1.8 * 0.58);
+  addVeinTop('amethyst', -5.6, 4.4, 1.9, 1.9 * 0.5);
+  addVeinTop('kobalt', 5.6, -1.6, 1.9, 1.9 * 0.52);
+
+  // veins in the top dig field around the lander
+  let guard = 0;
+  while (veins.length < 30 && guard++ < 1600) {
+    const key = pickOre();
+    const type = ORE_TYPES[key];
+    const r = type.rMin + rnd() * (type.rMax - type.rMin);
+    const a = rnd() * Math.PI * 2;
+    const d = Math.sqrt(rnd()) * (FIELD.r - 3);
+    const x = FIELD.x + Math.cos(a) * d;
+    const z = FIELD.z + Math.sin(a) * d;
+    if (isProtected(x, z)) continue;
+    const dir = dirFromTop(x, z).clone();
+    if (nearVein(dir, r, 0.9)) continue;
+    addVein(key, dir, r, rollDepth(r));
+  }
+
+  // veins all around the rest of the asteroid (outer faces)
+  const _vdir = new THREE.Vector3(), _vpt = new THREE.Vector3();
+  guard = 0;
+  while (veins.length < 150 && guard++ < 9000) {
+    const key = pickOre();
+    const type = ORE_TYPES[key];
+    const r = (type.rMin + rnd() * (type.rMax - type.rMin)) * 1.3;
+    const y = rnd() * 2 - 1;
+    const a = rnd() * Math.PI * 2;
+    const rr = Math.sqrt(Math.max(0, 1 - y * y));
+    _vdir.set(Math.cos(a) * rr, y, Math.sin(a) * rr);
+    _vpt.set(AST_CENTER.x + _vdir.x * R, AST_CENTER.y + _vdir.y * R, AST_CENTER.z + _vdir.z * R);
+    if (topCoords(_vpt)) continue;
+    if (nearVein(_vdir, r, 2.2)) continue;
+    addVein(key, _vdir.clone(), r, rollDepth(r));
+  }
+
+  const oreAtPoint = (p) => {
+    let best = null, bestD = Infinity;
+    for (const v of veins) {
+      if (v.remaining <= 0.01) continue;
+      const dx = p.x - v.c.x, dy = p.y - v.c.y, dz = p.z - v.c.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < v.r * v.r && d2 < bestD) { bestD = d2; best = v; }
+    }
+    return best;
+  };
+
+  // Removed ore volume for a radial shell [R+newH, R+oldH] along unit dir s with area A.
+  const oreRemovedAt = (sx, sy, sz, area, newH, oldH, out) => {
+    const loR = R + newH, hiR = R + oldH;
+    let oreVol = 0;
+    for (const v of veins) {
+      if (v.remaining <= 0.01) continue;
+      const crx = v.c.x - AST_CENTER.x, cry = v.c.y - AST_CENTER.y, crz = v.c.z - AST_CENTER.z;
+      const proj = crx * sx + cry * sy + crz * sz;
+      const perp2 = crx * crx + cry * cry + crz * crz - proj * proj;
+      if (perp2 >= v.r * v.r) continue;
+      const half = Math.sqrt(v.r * v.r - perp2);
+      const lo = Math.max(loR, proj - half), hi = Math.min(hiR, proj + half);
+      if (hi <= lo) continue;
+      const vol = (hi - lo) * area;
+      out[v.key] = (out[v.key] || 0) + vol;
+      oreVol += vol;
+      v.remaining = Math.max(0, v.remaining - vol);
+    }
+    return oreVol;
+  };
+
+  // -------------------------------------------------------------------------
+  // Vertex updates: positions, normals, ore colours on every face
+  // -------------------------------------------------------------------------
+  const updatePos = (f, k) => {
+    const rr = R + f.h[k];
+    f.pos[k * 3] = AST_CENTER.x + f.dirs[k * 3] * rr;
+    f.pos[k * 3 + 1] = AST_CENTER.y + f.dirs[k * 3 + 1] * rr;
+    f.pos[k * 3 + 2] = AST_CENTER.z + f.dirs[k * 3 + 2] * rr;
+  };
+
+  const _cp = new THREE.Vector3();
+  const updateColor = (f, i, j) => {
+    const k = j * f.vx + i;
+    const dep = Math.max(0, f.orig[k] - f.h[k]);
+    const shade = 1 - 0.55 * Math.min(1, dep / maxDepth);
+    const rr = R + f.h[k];
+    const dx = f.dirs[k * 3], dy = f.dirs[k * 3 + 1], dz = f.dirs[k * 3 + 2];
+    _cp.set(AST_CENTER.x + dx * rr, AST_CENTER.y + dy * rr, AST_CENTER.z + dz * rr);
+    const v = oreAtPoint(_cp);
+    if (v) {
+      const t = v.type.tint;
+      f.col[k * 3] = t[0] * shade; f.col[k * 3 + 1] = t[1] * shade; f.col[k * 3 + 2] = t[2] * shade;
+    } else if (f.top) {
+      f.col[k * 3] = shade; f.col[k * 3 + 1] = shade; f.col[k * 3 + 2] = shade;
+    } else {
+      const s = (0.9 + 0.1 * (0.5 + 0.5 * Math.sin(dx * 13 + dy * 9 + dz * 15))) * shade;
+      f.col[k * 3] = s; f.col[k * 3 + 1] = s * 0.985; f.col[k * 3 + 2] = s * 0.955;
+    }
+  };
+
+  const updateNormalsRect = (f, i0, i1, j0, j1) => {
+    const vx = f.vx, na = f.na, nb = f.nb, p = f.pos, d = f.dirs, n = f.nor;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = j * vx + i;
+        const ia = Math.max(i - 1, 0), ib = Math.min(i + 1, na);
+        const ja = Math.max(j - 1, 0), jb = Math.min(j + 1, nb);
+        const a0 = (j * vx + ia) * 3, a1 = (j * vx + ib) * 3;
+        const b0 = (ja * vx + i) * 3, b1 = (jb * vx + i) * 3;
+        const ax = p[a1] - p[a0], ay = p[a1 + 1] - p[a0 + 1], az = p[a1 + 2] - p[a0 + 2];
+        const bx = p[b1] - p[b0], by = p[b1 + 1] - p[b0 + 1], bz = p[b1 + 2] - p[b0 + 2];
+        let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+        if (nx * d[k * 3] + ny * d[k * 3 + 1] + nz * d[k * 3 + 2] < 0) { nx = -nx; ny = -ny; nz = -nz; }
+        const l = Math.hypot(nx, ny, nz) || 1;
+        n[k * 3] = nx / l; n[k * 3 + 1] = ny / l; n[k * 3 + 2] = nz / l;
+      }
+    }
+  };
+
+  // initial colours (ore tint) + normals
+  for (const f of faces) {
+    for (let j = 0; j <= f.nb; j++) for (let i = 0; i <= f.na; i++) updateColor(f, i, j);
+    updateNormalsRect(f, 0, f.na, 0, f.nb);
+    f.norAttr.needsUpdate = true; f.colAttr.needsUpdate = true;
+  }
+
+  const flushDirty = (f) => {
+    if (f.dMinI > f.dMaxI) return;
+    const i0 = Math.max(0, f.dMinI - 1), i1 = Math.min(f.na, f.dMaxI + 1);
+    const j0 = Math.max(0, f.dMinJ - 1), j1 = Math.min(f.nb, f.dMaxJ + 1);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const k = j * f.vx + i;
+        updatePos(f, k);
+        updateColor(f, i, j);
+      }
+    }
+    updateNormalsRect(f, i0, i1, j0, j1);
+    f.posAttr.needsUpdate = true; f.norAttr.needsUpdate = true; f.colAttr.needsUpdate = true;
+    f.dMinI = f.na; f.dMaxI = 0; f.dMinJ = f.nb; f.dMaxJ = 0;
+  };
+
+  // -------------------------------------------------------------------------
+  // Surface markers + glow for shallow veins
+  // -------------------------------------------------------------------------
+  const markerMats = {};
+  for (const key of Object.keys(ORE_TYPES)) {
+    const t = ORE_TYPES[key];
+    const crystal = t.shape === 'crystal';
+    const texSet = T.ores && T.ores[key];
+    const m = new THREE.MeshStandardMaterial({
+      color: texSet ? 0xffffff : t.chunk, roughness: crystal ? 0.22 : 0.42, metalness: key === 'gold' ? 0.8 : 0.3,
+      emissive: t.emissive, emissiveIntensity: crystal ? 1.35 : 0.85, flatShading: !texSet,
+    });
+    if (texSet) {
+      m.map = cloneTex(texSet.map, 1, 1);
+      m.emissiveMap = cloneTex(texSet.map, 1, 1);
+      m.normalMap = cloneTex(texSet.normalMap, 1, 1);
+      m.normalScale = new THREE.Vector2(0.9, 0.9);
+    }
+    markerMats[key] = m;
+  }
+  const crystalGeo = new THREE.OctahedronGeometry(1, 0);
+  const nuggetGeo = new THREE.DodecahedronGeometry(1, 0);
+  const markers = [];
+  const mDir = new THREE.Vector3(), mTanA = new THREE.Vector3(), mTanB = new THREE.Vector3();
+  const qTilt = new THREE.Quaternion(), eTilt = new THREE.Euler();
+  for (const v of veins) {
+    const d = new THREE.Vector3(v.dx, v.dy, v.dz);
+    mTanA.set(0, 1, 0); if (Math.abs(d.y) > 0.9) mTanA.set(1, 0, 0);
+    mTanA.cross(d).normalize(); mTanB.crossVectors(d, mTanA).normalize();
+    const crx = v.c.x - AST_CENTER.x, cry = v.c.y - AST_CENTER.y, crz = v.c.z - AST_CENTER.z;
+    if (v.depth < v.r + 0.7) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: T.glow.map, color: v.type.glow, transparent: true, opacity: 0.2,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+      }));
+      const liftR = (R + v.surf) + Math.min(v.r - v.depth, 0.3);
+      sprite.position.set(AST_CENTER.x + d.x * liftR, AST_CENTER.y + d.y * liftR, AST_CENTER.z + d.z * liftR);
+      sprite.scale.set(v.r * 2.6, v.r * 1.3, 1);
+      scene.add(sprite);
+      v.glow = sprite;
+    }
+    const n = v.depth < v.r + 0.6 ? 7 : 0;
+    for (let m = 0; m < n; m++) {
+      const a = rnd() * Math.PI * 2;
+      const dist = Math.sqrt(rnd()) * v.r * 0.74;
+      mDir.copy(d).multiplyScalar(R).addScaledVector(mTanA, Math.cos(a) * dist).addScaledVector(mTanB, Math.sin(a) * dist).normalize();
+      const proj = crx * mDir.x + cry * mDir.y + crz * mDir.z;
+      const perp2 = crx * crx + cry * cry + crz * crz - proj * proj;
+      if (perp2 >= v.r * v.r) continue;
+      const half = Math.sqrt(v.r * v.r - perp2);
+      const sr = surfaceRadius(mDir.x, mDir.y, mDir.z);
+      if (proj + half < sr - 0.45) continue;
+      const crystal = v.type.shape === 'crystal';
+      const mesh = new THREE.Mesh(crystal ? crystalGeo : nuggetGeo, markerMats[v.key]);
+      const s = 0.16 + rnd() * 0.16;
+      mesh.scale.set(s, s * (crystal ? 2.2 : 1.2), s);
+      mesh.quaternion.setFromUnitVectors(UP, mDir);
+      eTilt.set(rnd() * 0.8 - 0.4, rnd() * 6.28, rnd() * 0.8 - 0.4);
+      qTilt.setFromEuler(eTilt);
+      mesh.quaternion.multiply(qTilt);
+      mesh.position.set(AST_CENTER.x + mDir.x * (sr + s * 0.3), AST_CENTER.y + mDir.y * (sr + s * 0.3), AST_CENTER.z + mDir.z * (sr + s * 0.3));
+      mesh.castShadow = true;
+      scene.add(mesh);
+      const marker = { mesh, dir: mDir.clone(), vein: v, lift: s * 0.3 };
+      markers.push(marker);
+      v.markers.push(marker);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Height query + digging
+  // -------------------------------------------------------------------------
+  const heightAt = (x, z) => {
+    if (x < DIG.x0 || x > DIG.x1 || z < DIG.z0 || z > DIG.z1) return terrainHeight(x, z);
+    const fx = (x - DIG.x0) / CS, fz = (z - DIG.z0) / CS;
+    const f = topFace;
+    const i = Math.min(f.na - 1, Math.floor(fx)), j = Math.min(f.nb - 1, Math.floor(fz));
+    const tx = fx - i, tz = fz - j;
+    const k = j * f.vx + i;
+    const h00 = f.h[k], h10 = f.h[k + 1], h01 = f.h[k + f.vx], h11 = f.h[k + f.vx + 1];
+    return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
   };
 
   // Distance from the asteroid centre to the surface below a world point.
@@ -553,7 +620,7 @@ export function createTerrain(ctx) {
         if (newH >= oldH) continue;
         const midH = (oldH + newH) * 0.5;
         const area = f.baseArea[k] * Math.pow((R + midH) / R, 2);
-        if (f.top) oreVol += oreRemovedAt(f.u0 + i * f.du, f.v0 + j * f.dv + LANDER.z, newH, oldH, area / (CS * CS), ore);
+        oreVol += oreRemovedAt(sx, sy, sz, area, newH, oldH, ore);
         f.h[k] = newH;
         dugM3 += (oldH - newH) * area;
         touched = true;
@@ -603,34 +670,43 @@ export function createTerrain(ctx) {
     return null;
   };
 
-  const nearestVein = (x, z) => {
+  const nearestVein = (p) => {
+    if (!p) return null;
+    const ux = p.x - AST_CENTER.x, uy = p.y - AST_CENTER.y, uz = p.z - AST_CENTER.z;
+    const ul = Math.hypot(ux, uy, uz) || 1;
     let best = null, bestD = Infinity;
     for (const v of veins) {
       if (v.remaining <= 0.5) continue;
-      const d = Math.max(0, Math.hypot(v.cx - x, v.cz - z) - v.r * 0.5);
+      // ignore veins below the horizon on the far side of the asteroid
+      if (((v.wx - AST_CENTER.x) * ux + (v.wy - AST_CENTER.y) * uy + (v.wz - AST_CENTER.z) * uz) / ul < -v.r * 0.5) continue;
+      const d = Math.max(0, Math.hypot(p.x - v.wx, p.y - v.wy, p.z - v.wz) - v.r * 0.5);
       if (d < bestD) { bestD = d; best = v; }
     }
     if (!best) return null;
-    const surf = heightAt(best.cx, best.cz);
-    return { vein: best, dist: bestD, depth: surf - best.top };
+    return { vein: best, dist: bestD, depth: best.depth };
   };
 
   // Pick a surface point for a ship gun: rock must still be there.
+  const _stDir = new THREE.Vector3(), _stA = new THREE.Vector3(), _stB = new THREE.Vector3(), _stTarget = new THREE.Vector3();
   const shipTarget = (playerPos) => {
-    const pc = playerPos ? topCoords(playerPos) : null;
-    for (let tries = 0; tries < 28; tries++) {
-      let x, z;
-      if (pc && tries < 16 && Math.random() < 0.5) {
-        const a = Math.random() * Math.PI * 2, d = 7 + Math.random() * 10;
-        x = pc.x + Math.cos(a) * d; z = pc.z + Math.sin(a) * d;
-        if (isProtected(x, z)) continue;
-      } else {
-        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (FIELD.r - 2);
-        x = FIELD.x + Math.cos(a) * d; z = FIELD.z + Math.sin(a) * d;
-        if (isProtected(x, z)) continue;
-      }
-      const hh = heightAt(x, z), oo = origAt(x, z);
-      if (oo - hh > 0.45 || tries > 18) return topWorld(x, z, hh);
+    if (playerPos) _stDir.copy(playerPos).sub(AST_CENTER).normalize(); else _stDir.set(0, 1, 0);
+    _stA.set(0, 1, 0); if (Math.abs(_stDir.y) > 0.9) _stA.set(1, 0, 0);
+    _stA.cross(_stDir).normalize(); _stB.crossVectors(_stDir, _stA).normalize();
+    for (let tries = 0; tries < 30; tries++) {
+      const ang = tries < 20 ? 0.04 + Math.random() * 0.24 : 0.02 + Math.random() * 2.6;
+      const spin = Math.random() * Math.PI * 2;
+      const dir = new THREE.Vector3().copy(_stDir).multiplyScalar(Math.cos(ang))
+        .addScaledVector(_stA, Math.sin(ang) * Math.cos(spin))
+        .addScaledVector(_stB, Math.sin(ang) * Math.sin(spin)).normalize();
+      const loc = faceForDir(dir.x, dir.y, dir.z);
+      const f = loc.face;
+      const ci = clamp(Math.floor((loc.u - f.u0) / f.du), 0, f.na - 1);
+      const cj = clamp(Math.floor((loc.v - f.v0) / f.dv), 0, f.nb - 1);
+      if (f.top && isProtected(f.u0 + ci * f.du, f.v0 + cj * f.dv + LANDER.z)) continue;
+      const k = cj * f.vx + ci;
+      if (f.orig[k] - f.h[k] <= 0.45 && tries < 22) continue;
+      const sr = surfaceRadius(dir.x, dir.y, dir.z);
+      return _stTarget.set(AST_CENTER.x + dir.x * sr, AST_CENTER.y + dir.y * sr, AST_CENTER.z + dir.z * sr);
     }
     return null;
   };
@@ -660,7 +736,7 @@ export function createTerrain(ctx) {
   const redrawAll = () => {
     for (const f of faces) {
       for (let k = 0; k < f.count; k++) updatePos(f, k);
-      if (f.top) for (let j = 0; j <= f.nb; j++) for (let i = 0; i <= f.na; i++) updateColorTop(f, i, j);
+      for (let j = 0; j <= f.nb; j++) for (let i = 0; i <= f.na; i++) updateColor(f, i, j);
       updateNormalsRect(f, 0, f.na, 0, f.nb);
       f.posAttr.needsUpdate = true; f.norAttr.needsUpdate = true; f.colAttr.needsUpdate = true;
       f.dMinI = f.na; f.dMaxI = 0; f.dMinJ = f.nb; f.dMaxJ = 0;
@@ -668,6 +744,7 @@ export function createTerrain(ctx) {
   };
 
   const outerFaces = faces.filter((f) => !f.top);
+  const VEIN_FORMAT = 3;
 
   const serialize = () => {
     const outerTotal = outerFaces.reduce((s, f) => s + f.count, 0);
@@ -682,6 +759,7 @@ export function createTerrain(ctx) {
     return {
       d: encodeDepths(topFace),
       v: veins.map((v) => Math.round((v.total > 0 ? v.remaining / v.total : 0) * 1000)),
+      vr: VEIN_FORMAT,
       o: btoa(bin),
     };
   };
@@ -705,11 +783,14 @@ export function createTerrain(ctx) {
           }
         } catch { /* keep the outer faces as they are */ }
       }
-      if (Array.isArray(data.v)) {
+      // Older saves used a different vein layout: keep the dug shape, reset ore.
+      if (data.vr === VEIN_FORMAT && Array.isArray(data.v)) {
         for (let i = 0; i < veins.length; i++) {
           const frac = i < data.v.length ? Math.max(0, Math.min(1, data.v[i] / 1000)) : 1;
           veins[i].remaining = veins[i].total * frac;
         }
+      } else {
+        for (const v of veins) v.remaining = v.total;
       }
       redrawAll();
       return true;
@@ -725,10 +806,19 @@ export function createTerrain(ctx) {
   const update = (dt, t) => {
     for (const m of markers) {
       const v = m.vein;
-      const th = heightAt(m.x, m.z);
-      const show = v.remaining > 0.01 && th < v.top + 0.55 && th > v.top - 0.8;
+      const sr = surfaceRadius(m.dir.x, m.dir.y, m.dir.z);
+      const th = sr - R;
+      const crx = v.c.x - AST_CENTER.x, cry = v.c.y - AST_CENTER.y, crz = v.c.z - AST_CENTER.z;
+      const proj = crx * m.dir.x + cry * m.dir.y + crz * m.dir.z;
+      const perp2 = crx * crx + cry * cry + crz * crz - proj * proj;
+      const half = Math.sqrt(Math.max(0, v.r * v.r - perp2));
+      const topLocal = proj + half - R;
+      const show = v.remaining > 0.01 && th < topLocal + 0.55 && th > topLocal - 0.8;
       m.mesh.visible = show;
-      if (show) topWorld(m.x, m.z, th + m.lift, m.mesh.position);
+      if (show) {
+        const rr = sr + m.lift;
+        m.mesh.position.set(AST_CENTER.x + m.dir.x * rr, AST_CENTER.y + m.dir.y * rr, AST_CENTER.z + m.dir.z * rr);
+      }
     }
     for (const v of veins) {
       if (!v.glow) continue;
@@ -739,8 +829,8 @@ export function createTerrain(ctx) {
   };
 
   return {
-    faces, topFace, veins, markers, heightAt, origAt, dig, raycast, oreAt, nearestVein, update,
+    faces, topFace, veins, markers, heightAt, dig, raycast, oreAtPoint, nearestVein, update,
     isProtected, shipTarget, serialize, restore, reset,
-    surfaceRadius, radiusAt, topWorld, topCoords,
+    surfaceRadius, surfaceNormalAt, radiusAt, topWorld, topCoords,
   };
 }

@@ -34,9 +34,25 @@ export const ITEMS = {
     id: 'plasmit', name: 'Plasmit', short: 'Plasmit', value: 280, weight: 0.6, color: '#ff9448', icon: 'plasma',
     desc: 'Energiegeladenes Mineral mit orangem Leuchten. Der wertvollste Fund im Asteroiden.',
   },
+  kobalt: {
+    id: 'kobalt', name: 'Kobaltblau', short: 'Kobalt', value: 38, weight: 1.2, color: '#5fa8ff', icon: 'cobalt',
+    desc: 'Tiefblaue Erzklumpen, die überall auf dem Asteroiden verstreut sind. Gutes Geld für mittleres Gewicht.',
+  },
+  amethyst: {
+    id: 'amethyst', name: 'Amethyst', short: 'Amethyst', value: 85, weight: 0.55, color: '#b65cff', icon: 'amethyst',
+    desc: 'Satt violetter Kristall aus den Adern der Nachtseite. Leicht und deutlich mehr wert als Eisen.',
+  },
+  smaragd: {
+    id: 'smaragd', name: 'Sternensmaragd', short: 'Smaragd', value: 170, weight: 0.5, color: '#4fe08a', icon: 'emerald',
+    desc: 'Grüner Kristall mit klarem Glanz. Er steckt in den entlegenen Adern rund um den Asteroiden.',
+  },
+  rubin: {
+    id: 'rubin', name: 'Rubin', short: 'Rubin', value: 240, weight: 0.4, color: '#ff4d6a', icon: 'ruby',
+    desc: 'Blutroter Kristall, selten und sehr begehrt. Nur wenige Adern tragen ihn.',
+  },
 };
 
-export const ITEM_ORDER = ['gestein', 'eis', 'eisen', 'gold', 'kryo', 'plasmit'];
+export const ITEM_ORDER = ['gestein', 'eis', 'eisen', 'kobalt', 'gold', 'amethyst', 'kryo', 'smaragd', 'rubin', 'plasmit'];
 
 // Tabs of the space station terminal. Schiffsbau is opened at the holo table
 // and locks the tab bar: guns and ship machinery are bought and mounted there.

@@ -103,7 +103,11 @@ function loadSave() {
       progress: Number.isFinite(d.progress) ? clamp(d.progress, 0, ASTEROID_TOTAL) : 0,
       tool: Number.isFinite(d.tool) ? clamp(Math.floor(d.tool), 0, TOOLS.length - 1) : 0,
       terrain: d.terrain && typeof d.terrain === 'object' && typeof d.terrain.d === 'string'
-        ? { d: d.terrain.d, v: Array.isArray(d.terrain.v) ? d.terrain.v : [], o: typeof d.terrain.o === 'string' ? d.terrain.o : '' }
+        ? {
+          d: d.terrain.d, v: Array.isArray(d.terrain.v) ? d.terrain.v : [],
+          vr: Number.isFinite(d.terrain.vr) ? d.terrain.vr : 0,
+          o: typeof d.terrain.o === 'string' ? d.terrain.o : '',
+        }
         : null,
       savedAt: d.savedAt || null,
     };
@@ -807,11 +811,17 @@ function radarData() {
     return out;
   };
   const tmp = { x: 0, z: 0 };
+  const up = { x: p.x - world.center.x, y: p.y - world.center.y, z: p.z - world.center.z };
+  const ul = Math.hypot(up.x, up.y, up.z) || 1;
+  up.x /= ul; up.y /= ul; up.z /= ul;
   const veins = [];
   for (const v of world.veins) {
     if (v.remaining <= 0.01) continue;
-    const wp = world.topWorld(v.cx, v.cz, 0);
-    rel(wp.x, wp.y, wp.z, tmp);
+    const dx = v.wx - p.x, dy = v.wy - p.y, dz = v.wz - p.z;
+    if (Math.hypot(dx, dy, dz) > 48) continue;
+    // skip veins below the horizon on the far side of the asteroid
+    if (dx * up.x + dy * up.y + dz * up.z < -3) continue;
+    rel(v.wx, v.wy, v.wz, tmp);
     if (Math.hypot(tmp.x, tmp.z) > 48) continue;
     veins.push({ x: tmp.x, z: tmp.z, remaining: v.remaining, r: v.r, glow: v.type.glow });
   }
@@ -851,7 +861,7 @@ function frame(now) {
     const weight = cargoWeight(state.cargo);
     const tool = TOOLS[player.state.toolIndex];
     const ts = toolStats(tool, stats);
-    const near = world.nearestVein(player.pos.x, player.pos.z);
+    const near = world.nearestVein(player.pos);
     const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
     const ship = SHIP_KINDS.map((kind) => ({ lv: stats.ship[kind].lv, max: UPGRADE_BY_ID[kind].max, color: SHIP_COLORS[kind] }));
     ui.updateHUD({
@@ -939,7 +949,7 @@ async function boot() {
     'Tipp: Beim Graben fliegen nur Gesteinsplitter und Staub. Der Bohrer frisst sich ohne Pause in den Fels.',
     'Tipp: Am Holo-Tisch im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein.',
     'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt und den Erzadern. In der Schlafkabine und im Maschinenraum kannst du kurz durchatmen.',
-    'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Schwerkraft zieht dich immer zur Mitte.',
+    'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Erzadern verteilen sich über die ganze Oberfläche, auch bunte wie Amethyst, Kobalt, Smaragd und Rubin.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
 

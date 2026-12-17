@@ -176,12 +176,210 @@ function makeRock() {
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
+// Ore textures: one procedural mineral texture per ore (colour + normal map)
+const ORE_LOOK = {
+  eis: { base: '#5aa6d8', light: '#eaf9ff', dark: '#1d4f80', style: 'crystal' },
+  eisen: { base: '#9a6038', light: '#f2b88a', dark: '#3e1f10', style: 'nugget' },
+  gold: { base: '#d4961f', light: '#fff0a2', dark: '#6a3d00', style: 'nugget' },
+  kryo: { base: '#8f64e6', light: '#f0e2ff', dark: '#3a1c7a', style: 'crystal' },
+  plasmit: { base: '#e85e1a', light: '#ffe2a0', dark: '#6e2200', style: 'plasma' },
+  kobalt: { base: '#2f6ad8', light: '#cfe4ff', dark: '#102a72', style: 'nugget' },
+  amethyst: { base: '#8436d6', light: '#edd0ff', dark: '#2e0f5e', style: 'crystal' },
+  smaragd: { base: '#1f9e5c', light: '#c8ffde', dark: '#0b4a28', style: 'crystal' },
+  rubin: { base: '#cc2042', light: '#ffc6d1', dark: '#5e0c20', style: 'crystal' },
+};
+
+const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+const rgba = (hex, a) => { const [r, g, b] = rgbOf(hex); return `rgba(${r},${g},${b},${a})`; };
+
+function makeOreTexture(look) {
+  const S = 256;
+  const color = mkCanvas(S), height = mkCanvas(S);
+  const cctx = color.getContext('2d'), hctx = height.getContext('2d');
+  const [dr, dg, db] = rgbOf(look.dark), [br, bg, bb] = rgbOf(look.base);
+  fillNoise(color, height, S, (u, v, o) => {
+    const n1 = fbm(u * 4, v * 4, 4, 4, 101);
+    const n2 = fbm(u * 15, v * 15, 15, 3, 53);
+    const t = clamp((n1 - 0.32) * 1.7);
+    const g = (n2 - 0.5) * 34;
+    o[0] = lerp(dr * 0.7, br, t) + g;
+    o[1] = lerp(dg * 0.7, bg, t) + g;
+    o[2] = lerp(db * 0.7, bb, t) + g;
+    o[3] = 0.34 + (n1 - 0.5) * 0.32 + (n2 - 0.5) * 0.22;
+  });
+  const rnd = rng(900 + look.base.charCodeAt(1) * 131 + look.base.charCodeAt(3) * 17);
+
+  const shard = (x, y, w, l, rot) => {
+    const pts = [[0, -l * 0.5], [w * 0.5, -l * (0.15 + rnd() * 0.25)], [w * 0.46, l * 0.36], [0, l * 0.5], [-w * 0.46, l * 0.36], [-w * 0.5, -l * (0.15 + rnd() * 0.25)]];
+    const tip = -pts[1][1] / l;
+    const trace = (ctx) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); ctx.restore(); };
+    wrapDraw(cctx, S, (ctx) => {
+      trace(ctx);
+      const g = ctx.createLinearGradient(-w * 0.5, 0, w * 0.5, 0);
+      g.addColorStop(0, rgba(look.dark, 0.95)); g.addColorStop(0.28, rgba(look.light, 0.95));
+      g.addColorStop(0.55, rgba(look.base, 0.96)); g.addColorStop(0.82, rgba(look.dark, 0.9)); g.addColorStop(1, rgba(look.light, 0.75));
+      ctx.fillStyle = g; ctx.fill();
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+      ctx.strokeStyle = rgba(look.light, 0.75); ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(0, -l * 0.46); ctx.lineTo(0, l * 0.46); ctx.stroke();
+      ctx.strokeStyle = rgba(look.dark, 0.55); ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-w * 0.5, -l * tip); ctx.lineTo(w * 0.5, -l * tip); ctx.stroke();
+      ctx.restore();
+      trace(ctx); ctx.strokeStyle = rgba(look.dark, 0.8); ctx.lineWidth = 2; ctx.stroke();
+    });
+    wrapDraw(hctx, S, (ctx) => {
+      trace(ctx);
+      const g = ctx.createLinearGradient(-w * 0.5, 0, w * 0.5, 0);
+      g.addColorStop(0, 'rgba(110,110,110,0.9)'); g.addColorStop(0.45, 'rgba(255,255,255,0.95)'); g.addColorStop(0.8, 'rgba(130,130,130,0.85)'); g.addColorStop(1, 'rgba(230,230,230,0.8)');
+      ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(20,20,20,0.8)'; ctx.lineWidth = 2.5; ctx.stroke();
+    });
+  };
+
+  const nugget = (x, y, rad, rot) => {
+    const n = 6 + Math.floor(rnd() * 3);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const rr = rad * (0.66 + rnd() * 0.5);
+      pts.push([Math.cos(a) * rr * 1.2, Math.sin(a) * rr]);
+    }
+    const trace = (ctx) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.closePath(); ctx.restore(); };
+    wrapDraw(cctx, S, (ctx) => {
+      trace(ctx);
+      const g = ctx.createRadialGradient(-rad * 0.35, -rad * 0.35, rad * 0.05, 0, 0, rad * 1.15);
+      g.addColorStop(0, rgba(look.light, 0.98)); g.addColorStop(0.35, rgba(look.base, 0.98)); g.addColorStop(0.8, rgba(look.dark, 0.95)); g.addColorStop(1, rgba(look.dark, 0.85));
+      ctx.fillStyle = g; ctx.fill();
+      ctx.fillStyle = rgba(look.light, 0.6);
+      ctx.beginPath(); ctx.ellipse(-rad * 0.25, -rad * 0.3, rad * 0.28, rad * 0.14, -0.5, 0, Math.PI * 2); ctx.fill();
+      trace(ctx); ctx.strokeStyle = rgba(look.dark, 0.85); ctx.lineWidth = 2.2; ctx.stroke();
+    });
+    wrapDraw(hctx, S, (ctx) => {
+      trace(ctx);
+      const g = ctx.createRadialGradient(-rad * 0.2, -rad * 0.2, 0, 0, 0, rad * 1.1);
+      g.addColorStop(0, 'rgba(255,255,255,0.95)'); g.addColorStop(0.6, 'rgba(160,160,160,0.9)'); g.addColorStop(1, 'rgba(40,40,40,0.9)');
+      ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(20,20,20,0.85)'; ctx.lineWidth = 2.4; ctx.stroke();
+    });
+  };
+
+  if (look.style === 'crystal') {
+    for (let i = 0; i < 13; i++) {
+      const x = rnd() * S, y = rnd() * S;
+      const w = 12 + rnd() * 16, l = w * (2.1 + rnd() * 1.6);
+      shard(x, y, w, l, rnd() * Math.PI * 2);
+    }
+  } else if (look.style === 'nugget') {
+    for (let i = 0; i < 14; i++) nugget(rnd() * S, rnd() * S, 12 + rnd() * 17, rnd() * Math.PI * 2);
+  } else {
+    for (let i = 0; i < 10; i++) {
+      const x = rnd() * S, y = rnd() * S, rad = 18 + rnd() * 26;
+      wrapDraw(cctx, S, (ctx) => {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+        g.addColorStop(0, rgba(look.light, 0.96)); g.addColorStop(0.3, rgba(look.base, 0.92)); g.addColorStop(0.72, rgba(look.dark, 0.75)); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+      });
+      wrapDraw(hctx, S, (ctx) => {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+        g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.6, 'rgba(120,120,120,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+      });
+    }
+    for (let i = 0; i < 16; i++) {
+      let x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI * 2;
+      const pts = [[x, y]];
+      for (let k = 0; k < 5; k++) { a += (rnd() - 0.5) * 1.2; x += Math.cos(a) * (10 + rnd() * 14); y += Math.sin(a) * (10 + rnd() * 14); pts.push([x, y]); }
+      wrapDraw(cctx, S, (ctx) => {
+        ctx.strokeStyle = rgba(look.light, 0.8); ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]); ctx.stroke();
+      });
+    }
+  }
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * S, y = rnd() * S, r = 0.8 + rnd() * 2.2;
+    wrapDraw(cctx, S, (ctx) => { ctx.fillStyle = rgba(look.light, 0.6 + rnd() * 0.3); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); });
+  }
+  for (let i = 0; i < 10; i++) {
+    let x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI * 2;
+    const pts = [[x, y]];
+    for (let k = 0; k < 7; k++) { a += (rnd() - 0.5) * 0.9; x += Math.cos(a) * (12 + rnd() * 16); y += Math.sin(a) * (12 + rnd() * 16); pts.push([x, y]); }
+    wrapDraw(cctx, S, (ctx) => {
+      ctx.strokeStyle = rgba(look.dark, 0.6); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]); ctx.stroke();
+    });
+    wrapDraw(hctx, S, (ctx) => {
+      ctx.strokeStyle = 'rgba(10,10,10,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]); ctx.stroke();
+    });
+  }
+  return {
+    map: tex(color),
+    normalMap: tex(normalFromHeight(height, 4.2), { srgb: false }),
+  };
+}
+
+function makeOres() {
+  const out = {};
+  for (const key of Object.keys(ORE_LOOK)) out[key] = makeOreTexture(ORE_LOOK[key]);
+  return out;
+}
+
+// Mining target ring: teal-white inner ring + soft fill + orange outer rim
+function makeMiningRing() {
+  const S = 512, c = S / 2;
+  const inner = mkCanvas(S), ig = inner.getContext('2d');
+  ig.lineCap = 'round';
+  const ringArc = (ctx, r, lw, col, a0, a1) => {
+    ctx.strokeStyle = col; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.arc(c, c, r, a0, a1); ctx.stroke();
+  };
+  const segs = [[0.12, 1.36], [1.56, 2.82], [3.02, 4.28], [4.48, 5.92]];
+  for (const [a0, a1] of segs) {
+    ringArc(ig, 158, 26, 'rgba(70,205,235,0.16)', a0, a1);
+    ringArc(ig, 158, 13, 'rgba(90,225,245,0.42)', a0, a1);
+    ringArc(ig, 158, 5.5, 'rgba(232,253,255,0.96)', a0, a1);
+  }
+  ig.globalAlpha = 0.5;
+  ringArc(ig, 122, 2.4, 'rgba(140,240,250,0.85)', 0, Math.PI * 2);
+  ig.globalAlpha = 1;
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2 + Math.PI / 4;
+    ig.strokeStyle = 'rgba(220,250,255,0.9)'; ig.lineWidth = 4;
+    ig.beginPath(); ig.moveTo(c + Math.cos(a) * 176, c + Math.sin(a) * 176); ig.lineTo(c + Math.cos(a) * 196, c + Math.sin(a) * 196); ig.stroke();
+    ig.fillStyle = 'rgba(120,225,245,0.8)';
+    ig.beginPath(); ig.arc(c + Math.cos(a) * 138, c + Math.sin(a) * 138, 3.4, 0, Math.PI * 2); ig.fill();
+  }
+  const outer = mkCanvas(S), og = outer.getContext('2d');
+  const gr = og.createRadialGradient(c, c, 0, c, c, c);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.64, 'rgba(0,0,0,0)');
+  gr.addColorStop(0.70, 'rgba(255,84,28,0.5)'); gr.addColorStop(0.79, 'rgba(255,124,48,0.95)');
+  gr.addColorStop(0.86, 'rgba(255,176,92,0.95)'); gr.addColorStop(0.91, 'rgba(255,100,34,0.55)');
+  gr.addColorStop(0.96, 'rgba(255,60,16,0.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  og.fillStyle = gr; og.fillRect(0, 0, S, S);
+  og.lineCap = 'round';
+  const rr = rng(4242);
+  for (let i = 0; i < 46; i++) {
+    const a0 = rr() * Math.PI * 2, len = 0.12 + rr() * 0.45;
+    og.strokeStyle = `rgba(255,${110 + Math.floor(rr() * 80)},${40 + Math.floor(rr() * 50)},${0.16 + rr() * 0.42})`;
+    og.lineWidth = 5 + rr() * 15;
+    og.beginPath(); og.arc(c, c, 198 + rr() * 22, a0, a0 + len); og.stroke();
+  }
+  const fill = mkCanvas(256), fg = fill.getContext('2d');
+  const fr = fg.createRadialGradient(128, 128, 0, 128, 128, 128);
+  fr.addColorStop(0, 'rgba(86,214,232,0.42)'); fr.addColorStop(0.4, 'rgba(64,186,216,0.26)');
+  fr.addColorStop(0.68, 'rgba(96,222,240,0.14)'); fr.addColorStop(0.86, 'rgba(40,150,190,0.05)'); fr.addColorStop(1, 'rgba(0,0,0,0)');
+  fg.fillStyle = fr; fg.fillRect(0, 0, 256, 256);
+  return {
+    inner: tex(inner, { repeat: false }),
+    outer: tex(outer, { repeat: false }),
+    fill: tex(fill, { repeat: false }),
+  };
+}
+
 export async function generateTextures(onProgress = () => {}) {
   const tick = () => new Promise((r) => setTimeout(r, 0));
   const out = {};
   const steps = [
     ['ground', () => makeAsteroidGround()],
     ['rock', () => makeRock()],
+    ['ores', () => makeOres()],
+    ['ring', () => makeMiningRing()],
     ['earth', () => makeEarth()],
     ['nebula', () => makeNebula()],
     ['glow', () => ({ map: makeGlow() })],
