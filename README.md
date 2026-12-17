@@ -1,38 +1,36 @@
 # Mine the Asteroids
 
-3D-Browser-Spiel (Three.js + Vite): Raumstation MTA-01, mit dem Rover ins Abbaufeld fahren, den Boden abbauen und Erzadern ausheben, Erz an die Handelsrakete verkaufen und im Versorgungsterminal upgraden.
+First-person asteroid mining game in the browser (Three.js + Vite), inspired by *No Asteroids*.
 
-**Spielen:** https://luistico12.github.io/mine-the-asteroids/
+You stand on asteroid 2037 XK: 5,000,000 m³ of rock are heading for Earth. Dig the grey asteroid with your pickaxe, collect ore from glowing veins, sell it at the lander's cargo clamp and buy better tools, suit upgrades and ship guns in the lander workshop. The lander turrets fire at the asteroid on their own. If your air runs out, you lose half of your cargo and wake up at the lander. Break all 5,000,000 m³ to save Earth.
 
-Läuft im Desktop-Browser mit Tastatur und Maus und auf Handys und Tablets mit Touch-Steuerung.
+## Tools
 
-## Steuerung
+| Key | Tool |
+| --- | --- |
+| 1 | Spitzhacke |
+| 2 | Vorschlaghammer |
+| 3 | Laser |
+| 4 | Plasmaschneider |
+| 5 | Raketenschwarm |
 
-- `WASD` – Laufen
-- `Leertaste` – Springen (in der Luft halten: Jetpack)
-- `Shift` – Sprint
-- Linke Maustaste – Boden abbauen (Gestein und Erzadern)
-- `E` – Benutzen (Terminal, Handelsrakete) / Rover ein- und aussteigen
-- `W` / `S`, `A` / `D` – im Rover Gas, Bremse, Rückwärts, Lenken
-- `Leertaste` – im Rover bremsen
-- `1` / `2` – Werkzeug wechseln
-- `F` – Lampe
-- `Esc` – Pause
+Buy tools and upgrades in the lander workshop (right hatch, `E`). Sell cargo at the cargo clamp (left side, `E`). Switch owned tools with `1`–`5`, `Q` or the mouse wheel.
 
-### Touch (Handy / Tablet)
+## Ores
 
-- Linke Bildschirmhälfte: bewegbarer Joystick – touch irgendwo links, der Joystick erscheint dort. Laufen bzw. im Rover Gas geben und lenken. Ganz nach vorn gedrückt wird gesprintet.
-- Rechte Bildschirmhälfte wischen – umsehen. Beim Graben zielt der Laser automatisch auf den Boden vor dir, wenn das Fadenkreuz nichts trifft.
-- Knöpfe rechts: **Graben** (halten), **Sprung** (halten für Jetpack), **Benutzen** (Rover, Terminal, Handelsrakete, Aussteigen), **Werkzeug**, **Lampe**, **Bremse** (im Rover) und **Pause** oben rechts.
+Raumeis, Meteoreisen, Sternengold, Raumkristall, Plasmit. Glowing veins and crystals show where they are; rarer ores sit deeper in the rock.
 
-Im Rover füllen sich Sauerstoff und Jetpack-Treibstoff wieder auf. Ist die Luft draußen leer, verlierst du die Hälfte der Fracht und wachst in der Station wieder auf.
+## Controls
 
-## Entwicklung
+- `W A S D` move, mouse look, left mouse button dig
+- `Space` jump / hold for jetpack, `Shift` sprint
+- `E` use (lander workshop / cargo sale), `F` helmet lamp, `Esc` pause
+- Touch: left joystick to move, drag right side to look, buttons for dig, jump, use, tool and lamp
+
+## Development
 
 ```bash
 npm install
-npm run dev      # http://localhost:3003
-npm run build    # Produktion in dist/
+npm run dev
+npm run build
 ```
-
-Der Build nutzt relative Pfade (`base: './'`) und läuft auf GitHub Pages unter `/mine-the-asteroids/`.
