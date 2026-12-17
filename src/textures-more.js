@@ -3,10 +3,11 @@ import {
 } from './textures-util.js';
 
 // ---------------------------------------------------------------------------
-// Earth: blue marble with oceans, continents, clouds and polar caps (1024x512)
+// Earth: blue marble with oceans, continents, deserts, mountain ranges,
+// polar caps and swirling cloud bands (1280x640).
 // ---------------------------------------------------------------------------
 export function makeEarth() {
-  const W = 1024, H = 512;
+  const W = 1280, H = 640;
   const c = mkCanvas(W, H);
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(W, H);
@@ -14,34 +15,57 @@ export function makeEarth() {
   let i = 0;
   for (let y = 0; y < H; y++) {
     const v = y / H;
-    const lat = Math.abs(v - 0.5) * 2;
+    const lat = (v - 0.5) * 2;
+    const alat = Math.abs(lat);
     for (let x = 0; x < W; x++, i += 4) {
       const u = x / W;
-      const warp = fbm(u * 3 + 0.5, v * 3, 3, 4, 901) - 0.5;
-      const cont = fbm(u * 4 + warp * 0.9, v * 4 + warp * 0.5, 4, 5, 911);
-      const land = smoothstep(0.505, 0.56, cont);
-      const moist = fbm(u * 9 + warp, v * 9, 9, 3, 925);
-      // ocean
-      const deep = fbm(u * 6, v * 6, 6, 3, 931);
-      let r = lerp(10, 34, deep), g = lerp(38, 96, deep), b = lerp(92, 178, deep);
-      const shelf = smoothstep(0.47, 0.505, cont);
-      r = lerp(r, 40, shelf * 0.7); g = lerp(g, 128, shelf * 0.7); b = lerp(b, 190, shelf * 0.7);
-      // land: green / tan / rock, with latitude tint
-      const dry = smoothstep(0.35, 0.65, lat + (fbm(u * 5, v * 5, 5, 3, 941) - 0.5) * 0.7);
-      let lr = lerp(54, 168, dry), lg = lerp(118, 136, dry), lb = lerp(58, 92, dry);
-      const rock = smoothstep(0.55, 0.8, fbm(u * 12, v * 12, 12, 3, 953));
-      lr = lerp(lr, 120, rock * 0.6); lg = lerp(lg, 108, rock * 0.6); lb = lerp(lb, 92, rock * 0.6);
-      const desert = Math.exp(-Math.pow((lat - 0.28) / 0.16, 2)) * smoothstep(0.42, 0.6, moist);
-      lr = lerp(lr, 198, desert * 0.7); lg = lerp(lg, 152, desert * 0.7); lb = lerp(lb, 96, desert * 0.7);
+      // continental plates: warped fbm fields with ragged coast lines
+      const w1 = fbm(u * 3 + 0.5, v * 3, 3, 4, 901) - 0.5;
+      const w2 = fbm(u * 5 + 1.3, v * 5 + 0.2, 5, 3, 907) - 0.5;
+      const cont = fbm(u * 4 + w1 * 1.15 + 0.35, v * 4 + w2 * 0.65, 4, 5, 911);
+      const detail = fbm(u * 11 + w1, v * 11 + w2, 11, 4, 917);
+      const elev = cont + (detail - 0.5) * 0.06;
+      const land = smoothstep(0.505, 0.538, elev);
+      const shore = smoothstep(0.462, 0.512, elev);
+      // ocean: deep abyss blue -> open water -> turquoise shelf
+      const deep = fbm(u * 5 + 0.7, v * 5, 5, 4, 931);
+      const latCool = smoothstep(0.1, 0.85, alat);
+      let r = lerp(5, 15, deep), g = lerp(25, 64, deep), b = lerp(72, 136, deep);
+      r = lerp(r, 15, latCool * 0.35); g = lerp(g, 74, latCool * 0.3); b = lerp(b, 148, latCool * 0.25);
+      r = lerp(r, 28, shore * 0.72); g = lerp(g, 136, shore * 0.72); b = lerp(b, 170, shore * 0.68);
+      // land biomes
+      const moist = fbm(u * 8 + w1 * 1.4 + 2.2, v * 8 + w2, 8, 4, 925);
+      const mount = smoothstep(0.58, 0.78, elev) * smoothstep(0.45, 0.7, detail);
+      const tropic = 1 - smoothstep(0.08, 0.34, alat);
+      let lr = lerp(64, 126, smoothstep(0.35, 0.7, moist));
+      let lg = lerp(102, 138, smoothstep(0.35, 0.7, moist));
+      let lb = lerp(52, 80, smoothstep(0.35, 0.7, moist));
+      // tropical rainforest
+      lr = lerp(lr, 26, tropic * moist * 0.85); lg = lerp(lg, 94, tropic * moist * 0.85); lb = lerp(lb, 38, tropic * moist * 0.85);
+      // deserts in the dry subtropics and continental interiors
+      const dry = smoothstep(0.62, 0.86, (1 - moist) * 0.75 + smoothstep(0.16, 0.32, alat) * (1 - smoothstep(0.34, 0.46, alat)) * 0.75);
+      lr = lerp(lr, 206, dry * 0.85); lg = lerp(lg, 172, dry * 0.85); lb = lerp(lb, 112, dry * 0.85);
+      // tundra in the cold north and south
+      const cold = smoothstep(0.56, 0.78, alat + (moist - 0.5) * 0.16);
+      lr = lerp(lr, 138, cold * 0.7); lg = lerp(lg, 132, cold * 0.7); lb = lerp(lb, 118, cold * 0.7);
+      // mountains: grey rock with snow caps
+      lr = lerp(lr, 128, mount * 0.75); lg = lerp(lg, 116, mount * 0.75); lb = lerp(lb, 102, mount * 0.75);
+      const snow = smoothstep(0.32, 0.6, mount + smoothstep(0.72, 0.88, alat) * 0.6);
+      lr = lerp(lr, 240, snow * 0.85); lg = lerp(lg, 244, snow * 0.85); lb = lerp(lb, 250, snow * 0.85);
       r = lerp(r, lr, land); g = lerp(g, lg, land); b = lerp(b, lb, land);
-      // polar ice
-      const ice = smoothstep(0.78, 0.9, lat + (fbm(u * 8, v * 8, 8, 3, 967) - 0.5) * 0.14);
-      r = lerp(r, 236, ice); g = lerp(g, 242, ice); b = lerp(b, 248, ice);
-      // clouds
-      const cw = fbm(u * 5 + 1.7, v * 5 + 0.3, 5, 5, 977);
-      const cl = smoothstep(0.54, 0.72, cw + Math.exp(-Math.pow((lat - 0.22) / 0.2, 2)) * 0.05);
-      r = lerp(r, 244, cl * 0.86); g = lerp(g, 247, cl * 0.86); b = lerp(b, 252, cl * 0.86);
-      const sh = 0.86 + 0.14 * fbm(u * 2, v * 2, 2, 2, 983);
+      // polar caps
+      const cap = smoothstep(0.8, 0.93, alat + (fbm(u * 9, v * 9, 9, 3, 967) - 0.5) * 0.22);
+      r = lerp(r, 236, cap); g = lerp(g, 242, cap); b = lerp(b, 249, cap);
+      // cloud layer: banded swirls + soft scattered cloud fields
+      const swirl = Math.sin(v * Math.PI * 5.0 + fbm(u * 4, v * 4, 4, 3, 971) * 4.2) * 0.5 + 0.5;
+      const cw = fbm(u * 7 + w1 * 1.1 + 3.1, v * 4.2 + w2 * 0.8, 7, 5, 977);
+      let cl = smoothstep(0.52, 0.69, cw + (swirl - 0.5) * 0.1) * 0.9;
+      cl *= 0.55 + 0.45 * smoothstep(0.15, 0.55, alat);
+      cl += smoothstep(0.42, 0.68, fbm(u * 14 + 1.7, v * 9 + 0.6, 14, 3, 979)) * 0.25;
+      cl = clamp(cl, 0, 0.92);
+      r = lerp(r, 246, cl); g = lerp(g, 249, cl); b = lerp(b, 253, cl);
+      // gentle baked shading for depth
+      const sh = 0.9 + 0.1 * fbm(u * 2, v * 2, 2, 2, 983) - 0.06 * Math.pow(alat, 3);
       d[i] = clamp(r * sh, 0, 255); d[i + 1] = clamp(g * sh, 0, 255); d[i + 2] = clamp(b * sh, 0, 255); d[i + 3] = 255;
     }
   }

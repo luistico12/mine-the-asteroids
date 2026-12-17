@@ -38,22 +38,23 @@ export const ITEMS = {
 
 export const ITEM_ORDER = ['gestein', 'eis', 'eisen', 'gold', 'kryo', 'plasmit'];
 
-// Tabs of the space station terminal.
+// Tabs of the space station terminal. Schiffsbau is opened at the holo table
+// and locks the tab bar: guns and ship machinery are bought and mounted there.
 export const CATEGORIES = [
-  { id: 'handel', name: 'Handelsrakete', color: 'teal' },
-  { id: 'geschuetze', name: 'Geschütze', color: 'orange' },
-  { id: 'schiff', name: 'Schiffsausbau', color: 'pink' },
+  { id: 'handel', name: 'Handelsterminal', color: 'teal' },
+  { id: 'schiff', name: 'Schiffsbau', color: 'pink' },
   { id: 'werkzeuge', name: 'Werkzeuge', color: 'yellow' },
   { id: 'anzug', name: 'Anzug', color: 'lilac' },
+  { id: 'lander', name: 'Lander-Service', color: 'green' },
 ];
 
 // The space station is the only place to trade and to buy equipment.
 export const CATEGORY_TITLES = {
-  handel: 'HANDELSRAKETE',
-  geschuetze: 'SCHIFFSGESCHÜTZE',
-  schiff: 'SCHIFFSAUSBAU',
+  handel: 'HANDELSTERMINAL',
+  schiff: 'SCHIFFSBAU',
   werkzeuge: 'WERKSTATT',
   anzug: 'ANZUG',
+  lander: 'LANDER-SERVICE',
 };
 
 export const TOOLS = [
@@ -131,10 +132,6 @@ export const UPGRADES = [
   { id: 'anzugmotor', cat: 'anzug', name: 'Anzugmotor', icon: 'boot', max: 3, baseCost: 380, costMul: 2.0,
     desc: 'Beinservos in den Stiefeln. Du gehst und läufst schneller über das Gestein.',
     now: (l) => `+${15 * l} % Tempo`, next: (l) => `+${15 * (l + 1)} % Tempo` },
-  { id: 'frachtraum', cat: 'anzug', name: 'Frachtraum', icon: 'cargo', max: 3, baseCost: 400, costMul: 2.0,
-    desc: 'Zusätzliche Kisten im Rucksack. Du kannst mehr Erz tragen, bevor du zum Lander musst.',
-    now: (l) => `${(46.4 + 15 * l).toFixed(1).replace('.', ',')} kg`,
-    next: (l) => `${(46.4 + 15 * (l + 1)).toFixed(1).replace('.', ',')} kg` },
   { id: 'jetpack', cat: 'anzug', name: 'Jetpack-Düsen', icon: 'jetpack', max: 3, baseCost: 520, costMul: 2.0,
     desc: 'Stärkere Düsen und ein größerer Treibstofftank. So kommst du aus tiefen Kratern wieder heraus.',
     now: (l) => `${100 + 25 * l} Treibstoff · +${15 * l} % Schub`,
@@ -142,6 +139,17 @@ export const UPGRADES = [
   { id: 'magnetstiefel', cat: 'anzug', name: 'Magnetstiefel', icon: 'shield', max: 2, baseCost: 480, costMul: 2.0,
     desc: 'Haftsohlen für loses Gestein. Du springst höher und landest weicher.',
     now: (l) => `+${15 * l} % Sprungkraft`, next: (l) => `+${15 * (l + 1)} % Sprungkraft` },
+  // --- Lander-Service: Frachtraum, Verdichter, Sicherungsnetz ---
+  { id: 'frachtraum', cat: 'lander', name: 'Frachtraum', icon: 'cargo', max: 3, baseCost: 400, costMul: 2.0,
+    desc: 'Zusätzliche Kisten im Frachtraum des Landers. Du kannst mehr Erz tragen, bevor du zum Lander musst.',
+    now: (l) => `${(46.4 + 15 * l).toFixed(1).replace('.', ',')} kg`,
+    next: (l) => `${(46.4 + 15 * (l + 1)).toFixed(1).replace('.', ',')} kg` },
+  { id: 'verdichter', cat: 'lander', name: 'Verdichter', icon: 'sort', max: 3, baseCost: 600, costMul: 2.0,
+    desc: 'Presst das Erz in kompakte Ballen. Die Handelsrakete zahlt für jede Ladung einen höheren Preis.',
+    now: (l) => `+${8 * l} % Verkaufserlös`, next: (l) => `+${8 * (l + 1)} % Verkaufserlös` },
+  { id: 'sicherungsnetz', cat: 'lander', name: 'Sicherungsnetz', icon: 'shield', max: 3, baseCost: 420, costMul: 2.0,
+    desc: 'Netze im Frachtraum halten die Ladung fest. Bei Luftmangel verlierst du weniger Fracht.',
+    now: (l) => `Frachtverlust ${Math.round((0.5 - 0.05 * l) * 100)} %`, next: (l) => `Frachtverlust ${Math.round((0.5 - 0.05 * (l + 1)) * 100)} %` },
   // --- Geschütze: montierte Waffen der Raumstation ---
   { id: 'kanone', cat: 'geschuetze', name: 'Turret', icon: 'cannon', max: 3, baseCost: 500, costMul: 2.2,
     desc: 'Das erste Geschütz auf der Raumstation. Es feuert von allein auf den Asteroiden, während du gräbst.',
@@ -196,6 +204,8 @@ export function getStats(upgrades) {
     rangeBonus: 2.5 * lv('reichweite'),
     yieldMul: 1 + 0.1 * lv('glueck'),
     cargoMax: 46.4 + 15 * lv('frachtraum'),
+    sellMul: 1 + 0.08 * lv('verdichter'),
+    cargoLossFrac: Math.max(0.2, 0.5 - 0.05 * lv('sicherungsnetz')),
     jetFuelMax: 100 + 25 * lv('jetpack'),
     jetThrustMul: 1 + 0.15 * lv('jetpack'),
     jumpMul: 1 + 0.15 * lv('magnetstiefel'),
@@ -205,6 +215,14 @@ export function getStats(upgrades) {
     shipMax: 7,
     shipUpgrades: lv('feuerkraft') + lv('kaliber') + lv('feuerrate'),
   };
+}
+
+// Total sale value of the hold. UI and payout both use this so the shown
+// erlös always matches the credits actually paid.
+export function cargoValueOf(cargo, sellMul = 1) {
+  let value = 0;
+  for (const id of ITEM_ORDER) value += Math.round((cargo[id] || 0) * ITEMS[id].value * sellMul);
+  return value;
 }
 
 export function toolStats(tool, stats) {

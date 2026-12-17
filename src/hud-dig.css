@@ -585,6 +585,17 @@ body.touch-ui .modal-close {
 #terminal-modal .tab-pink.active, #terminal-modal .tab-pink:hover { color: #ff9fd6; border-color: rgba(255, 130, 210, 0.65); }
 #terminal-modal .tab-yellow.active, #terminal-modal .tab-yellow:hover { color: #ffd07a; border-color: rgba(255, 190, 100, 0.65); }
 #terminal-modal .tab-lilac.active, #terminal-modal .tab-lilac:hover { color: #cdb8ff; border-color: rgba(185, 160, 255, 0.65); }
+#terminal-modal .tab-green.active, #terminal-modal .tab-green:hover { color: #9bf0b8; border-color: rgba(130, 235, 170, 0.65); }
+#terminal-modal .tab-green { background: rgba(110, 230, 160, 0.16); }
+#terminal-modal .terminal-tabs.locked { display: none !important; }
+#terminal-modal .terminal-wrap:has(.terminal-tabs.locked) { padding-top: 20px; }
+#terminal-modal .up-group {
+  margin: 10px 6px 2px; padding: 2px 2px 5px;
+  font-family: var(--font-display); font-weight: 800; font-size: 12px; letter-spacing: 0.13em;
+  color: #7fcbb9; text-transform: uppercase;
+  border-bottom: 1px solid rgba(140, 180, 220, 0.22);
+}
+#terminal-modal .up-group:first-child { margin-top: 0; }
 #terminal-modal .sell-row { cursor: pointer; }
 #terminal-modal .empty-state { pointer-events: none; }
 @media (max-width: 900px), (max-height: 560px), (pointer: coarse) {

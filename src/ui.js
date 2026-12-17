@@ -1,8 +1,8 @@
 import { icon } from './icons.js';
 import {
-  ITEMS, ITEM_ORDER, CATEGORIES, CATEGORY_TITLES, UPGRADES, TOTAL_UPGRADE_LEVELS,
+  ITEMS, ITEM_ORDER, TOOLS, CATEGORIES, CATEGORY_TITLES, UPGRADES, TOTAL_UPGRADE_LEVELS,
   ASTEROID_TOTAL, upgradeCost, asteroidClock, DEFAULT_SETTINGS, QUALITY_NAMES, FPS_OPTIONS,
-  SCALE_OPTIONS, cargoWeight, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace, fmtTime,
+  SCALE_OPTIONS, cargoWeight, cargoValueOf, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace, fmtTime,
 } from './data.js';
 import { audio } from './audio.js';
 
@@ -45,7 +45,7 @@ const CONTROLS = [
   ['Gestein abbauen', ['LMT']],
   ['Werkzeug wählen', ['1', '2', '3', '4', '5', '6']],
   ['Werkzeug wechseln', ['Q', 'Mausrad']],
-  ['Benutzen (Lander-Luke → Station, Terminals)', ['E']],
+  ['Benutzen (Lander, Terminals, Holo-Tisch)', ['E']],
   ['Springen / Jetpack', ['Leertaste']],
   ['Sprint', ['Shift']],
   ['Helmlampe', ['F']],
@@ -66,7 +66,7 @@ export function createUI(handlers) {
     mode: 'loading',
     settingsFrom: 'menu',
     sTab: 0, sRow: 0,
-    tCat: 0, tRow: 0,
+    tCat: 0, tRow: 0, tLocked: false,
     menuIndex: 0, menuButtons: [],
     pauseIndex: 0,
     hudCache: {},
@@ -393,6 +393,34 @@ export function createUI(handlers) {
     }
   };
 
+  const updateCargoShip = (d) => {
+    if (d.cargoWeight == null) return;
+    const cw = clamp(d.cargoWeight / Math.max(0.1, d.cargoMax), 0, 1);
+    if (ui.hudCache.cargoW !== Math.round(cw * 200)) {
+      ui.hudCache.cargoW = Math.round(cw * 200);
+      const bar = $('hud-cargo-bar');
+      bar.style.width = `${cw * 100}%`;
+      bar.parentElement.classList.toggle('full', cw >= 0.995);
+    }
+    setText('hud-cargo-w', 'cargoWt', `${fmtKg(d.cargoWeight)} kg`);
+    setText('hud-weight-max', 'wmax', `max. ${fmtKg(d.cargoMax)} kg`);
+    const oreKey = d.ores.map((o) => `${o.count}`).join(',') + '|' + d.ores.length;
+    if (ui.hudCache.oreKey !== oreKey) {
+      ui.hudCache.oreKey = oreKey;
+      $('hud-ore-row').innerHTML = d.ores.length
+        ? d.ores.map((o) => `<span class="na-ore"><i style="background:${o.color}"></i>${o.count}</span>`).join('')
+        : '<span class="na-ore muted">leer</span>';
+    }
+    if (d.ship) {
+      setText('hud-ship-val', 'shipVal', `${d.shipLevels} / ${d.shipMax}`);
+      const shipKey = d.ship.map((g) => g.lv).join('');
+      if (ui.hudCache.shipKey !== shipKey) {
+        ui.hudCache.shipKey = shipKey;
+        $('hud-ship-row').innerHTML = d.ship.map((g) => `<span class="na-gun">${Array.from({ length: g.max }, (_, k) => `<i class="${k < g.lv ? 'on' : ''}"${k < g.lv ? ` style="background:${g.color};box-shadow:0 0 6px ${g.color}"` : ''}></i>`).join('')}</span>`).join('');
+      }
+    }
+  };
+
   ui.updateInsideHUD = (d) => {
     setText('hud-remaining', 'remaining', fmtSpace(d.remaining));
     setText('hud-day', 'day', String(d.day));
@@ -406,6 +434,7 @@ export function createUI(handlers) {
     }
     setText('hud-air-time', 'airTime', fmtTime(d.airTime));
     setText('hud-jet-val', 'jetVal', '100 %');
+    updateCargoShip(d);
   };
 
   ui.updateHUD = (d) => {
@@ -451,29 +480,8 @@ export function createUI(handlers) {
     setText('hud-scanner-dist', 'scanDist', d.scannerDist == null ? 'KEINE ADER' : `ADER ${Math.max(0, Math.round(d.scannerDist))} M`);
     drawRadar(d.radar);
 
-    // cargo
-    const cw = clamp(d.cargoWeight / Math.max(0.1, d.cargoMax), 0, 1);
-    if (ui.hudCache.cargoW !== Math.round(cw * 200)) {
-      ui.hudCache.cargoW = Math.round(cw * 200);
-      const bar = $('hud-cargo-bar');
-      bar.style.width = `${cw * 100}%`;
-      bar.parentElement.classList.toggle('full', cw >= 0.995);
-    }
-    setText('hud-cargo-w', 'cargoWt', `${fmtKg(d.cargoWeight)} kg`);
-    setText('hud-weight-max', 'wmax', `max. ${fmtKg(d.cargoMax)} kg`);
-    const oreKey = d.ores.map((o) => `${o.count}`).join(',') + '|' + d.ores.length;
-    if (ui.hudCache.oreKey !== oreKey) {
-      ui.hudCache.oreKey = oreKey;
-      $('hud-ore-row').innerHTML = d.ores.length
-        ? d.ores.map((o) => `<span class="na-ore"><i style="background:${o.color}"></i>${o.count}</span>`).join('')
-        : '<span class="na-ore muted">leer</span>';
-    }
-    setText('hud-ship-val', 'shipVal', `${d.shipLevels} / ${d.shipMax}`);
-    const shipKey = d.ship.map((g) => g.lv).join('');
-    if (ui.hudCache.shipKey !== shipKey) {
-      ui.hudCache.shipKey = shipKey;
-      $('hud-ship-row').innerHTML = d.ship.map((g) => `<span class="na-gun">${Array.from({ length: g.max }, (_, k) => `<i class="${k < g.lv ? 'on' : ''}"${k < g.lv ? ` style="background:${g.color};box-shadow:0 0 6px ${g.color}"` : ''}></i>`).join('')}</span>`).join('');
-    }
+    // cargo + ship
+    updateCargoShip(d);
 
     // crosshair + target
     const cross = $('hud-crosshair');
@@ -545,7 +553,18 @@ export function createUI(handlers) {
   // -------------------------------------------------------------------------
   const state = () => handlers.getState();
   const ownedCargo = (st) => ITEM_ORDER.filter((id) => (st.cargo[id] || 0) > 0);
-  const stationList = () => UPGRADES.filter((u) => u.cat === CATEGORIES[ui.tCat].id);
+  const groupTitle = (catId, u) => {
+    if (catId === 'schiff') return u.cat === 'geschuetze' ? 'GESCHÜTZE' : 'SCHIFFSAUSBAU';
+    if (catId === 'werkzeuge') return u.tool ? 'WERKZEUGE' : 'WERKZEUG-VERBESSERUNGEN';
+    if (catId === 'anzug') return 'ANZUG-MODULE';
+    if (catId === 'lander') return 'LANDER-SERVICE';
+    return '';
+  };
+  const stationList = () => {
+    const id = CATEGORIES[ui.tCat].id;
+    if (id === 'schiff') return UPGRADES.filter((u) => u.cat === 'geschuetze' || u.cat === 'schiff');
+    return UPGRADES.filter((u) => u.cat === id);
+  };
   const stationRows = () => (CATEGORIES[ui.tCat].id === 'handel' ? Math.max(1, ownedCargo(state()).length) : stationList().length);
 
   const setStatsRows = (rows) => {
@@ -556,7 +575,17 @@ export function createUI(handlers) {
     const st = state();
     const stats = handlers.getStats();
     const cat = CATEGORIES[ui.tCat];
-    $('terminal-tabs').innerHTML = CATEGORIES.map((c, i) => `<button class="tab tab-${c.color} clickable ${i === ui.tCat ? 'active' : ''}" data-cat="${i}">${c.name}</button>`).join('');
+    const locked = cat.id === 'schiff';
+    ui.tLocked = locked;
+    const tabsEl = $('terminal-tabs');
+    tabsEl.classList.toggle('locked', locked);
+    tabsEl.innerHTML = locked ? '' : CATEGORIES.map((c, i) => `<button class="tab tab-${c.color} clickable ${i === ui.tCat ? 'active' : ''}" data-cat="${i}">${c.name}</button>`).join('');
+    const hints = $('term-hints');
+    if (hints) {
+      hints.innerHTML = locked
+        ? '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> kaufen / anbauen</span><span><span class="key">Esc</span> schließen</span>'
+        : '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">A</span><span class="key">D</span> Reiter</span><span><span class="key">Enter</span> kaufen</span><span><span class="key">Esc</span> schließen</span>';
+    }
     $('term-title').textContent = CATEGORY_TITLES[cat.id] || cat.name.toUpperCase();
     $('term-credits').textContent = fmtInt(st.credits);
     const installed = UPGRADES.reduce((s, u) => s + (st.upgrades[u.id] || 0), 0);
@@ -566,7 +595,8 @@ export function createUI(handlers) {
     if (cat.id === 'handel') {
       const owned = ownedCargo(st);
       const total = owned.reduce((s, id) => s + st.cargo[id], 0);
-      const value = owned.reduce((s, id) => s + st.cargo[id] * ITEMS[id].value, 0);
+      const sellMul = stats.sellMul || 1;
+      const value = cargoValueOf(st.cargo, sellMul);
       $('term-installed-label').textContent = 'GEWICHT';
       $('term-installed').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(stats.cargoMax)} kg`;
       if (owned.length === 0) {
@@ -577,7 +607,8 @@ export function createUI(handlers) {
         rowsEl.innerHTML = owned.map((id, i) => {
           const it = ITEMS[id];
           const n = st.cargo[id];
-          return `<div class="sell-row ${i === ui.tRow ? 'selected' : ''}" data-row="${i}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-count">× ${n}</span><span class="sell-line">${fmtInt(it.value)} cr · <b>${fmtInt(it.value * n)} cr</b></span></div>`;
+          const unit = Math.round(it.value * sellMul);
+          return `<div class="sell-row ${i === ui.tRow ? 'selected' : ''}" data-row="${i}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-count">× ${n}</span><span class="sell-line">${fmtInt(unit)} cr · <b>${fmtInt(Math.round(it.value * n * sellMul))} cr</b></span></div>`;
         }).join('');
       }
       $('detail-icon').innerHTML = icon('rocket');
@@ -586,11 +617,13 @@ export function createUI(handlers) {
       $('detail-desc').textContent = owned.length
         ? 'Die Handelsrakete bringt deine gesamte Fracht – Gestein und Erz – zur Erde und zahlt den vollen Wert sofort aus.'
         : 'Sobald du Gestein oder Erz an Bord hast, bringt die Handelsrakete deine Ladung zur Erde.';
-      setStatsRows([
+      const statRows = [
         ['FRACHT', `${fmtSpace(total)} Stück`],
         ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} kg`],
         ['ERLÖS', `${fmtInt(value)} cr`],
-      ]);
+      ];
+      if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
+      setStatsRows(statRows);
       buy.disabled = value <= 0;
       buy.innerHTML = value > 0 ? `Handelsrakete starten<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Handelsrakete starten';
       return;
@@ -598,14 +631,18 @@ export function createUI(handlers) {
 
     const list = stationList();
     ui.tRow = clamp(ui.tRow, 0, list.length - 1);
-    $('term-installed-label').textContent = 'MONTIERT';
+    $('term-installed-label').textContent = cat.id === 'schiff' ? 'GESCHÜTZE + AUSBAU' : 'MONTIERT';
     $('term-installed').textContent = `${installed} / ${TOTAL_UPGRADE_LEVELS}`;
+    let lastGroup = null;
     rowsEl.innerHTML = list.map((u, i) => {
       const lv = st.upgrades[u.id] || 0;
       const maxed = lv >= u.max;
       const pips = Array.from({ length: u.max }, (_, k) => `<span class="pip ${k < lv ? 'on' : ''}"></span>`).join('');
       const status = u.tool ? (maxed ? 'Im Besitz' : 'Nicht gekauft') : (maxed ? 'Max. Stufe' : `Stufe ${lv}/${u.max}`);
-      return `<div class="up-row ${i === ui.tRow ? 'selected' : ''} ${u.tool ? 'tool-row' : ''}" data-row="${i}"><span class="up-icon">${icon(u.icon)}</span><span class="up-name">${u.name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''}">${status}</span></span></div>`;
+      const grp = groupTitle(cat.id, u);
+      const head = grp && grp !== lastGroup ? `<div class="up-group">${grp}</div>` : '';
+      lastGroup = grp;
+      return `${head}<div class="up-row ${i === ui.tRow ? 'selected' : ''} ${u.tool ? 'tool-row' : ''}" data-row="${i}"><span class="up-icon">${icon(u.icon)}</span><span class="up-name">${u.name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''}">${status}</span></span></div>`;
     }).join('');
     const u = list[ui.tRow];
     const lv = st.upgrades[u.id] || 0;
@@ -613,18 +650,28 @@ export function createUI(handlers) {
     const cost = maxed ? 0 : upgradeCost(u, lv);
     const afford = st.credits >= cost;
     $('detail-icon').innerHTML = icon(u.icon);
-    $('detail-cat').textContent = cat.name;
+    $('detail-cat').textContent = u.cat === 'geschuetze' ? 'Geschütz · montiert' : cat.name;
     $('detail-name').textContent = u.name;
     $('detail-desc').textContent = u.desc;
-    setStatsRows([
-      ['STUFE', `${lv} / ${u.max}`],
-      ['JETZT', u.now(lv)],
-      ['DANACH', maxed ? '–' : u.next(lv)],
-      ['KOSTEN', maxed ? '–' : `${fmtInt(cost)} cr`],
-    ]);
+    if (u.tool) {
+      const tool = TOOLS.find((t) => t.id === u.id);
+      setStatsRows([
+        ['SCHADEN', tool ? fmt1(tool.power) : '–'],
+        ['RADIUS', tool ? `${fmt1(tool.radius)} m` : '–'],
+        ['REICHWEITE', tool ? `${fmt1(tool.range)} m` : '–'],
+        ['KOSTEN', maxed ? '–' : `${fmtInt(cost)} cr`],
+      ]);
+    } else {
+      setStatsRows([
+        ['STUFE', `${lv} / ${u.max}`],
+        ['JETZT', u.now(lv)],
+        ['DANACH', maxed ? '–' : u.next(lv)],
+        ['KOSTEN', maxed ? '–' : `${fmtInt(cost)} cr`],
+      ]);
+    }
     if (maxed) { buy.textContent = u.tool ? 'Im Besitz' : 'Max. Stufe'; buy.disabled = true; }
     else if (!afford) { buy.textContent = 'Zu wenig Credits'; buy.disabled = true; }
-    else { buy.textContent = u.tool ? 'Kaufen' : 'Installieren'; buy.disabled = false; }
+    else { buy.textContent = u.tool ? 'Kaufen' : (u.cat === 'geschuetze' ? 'Kaufen & montieren' : 'Installieren'); buy.disabled = false; }
   };
 
   const tradeSelected = () => {
@@ -649,6 +696,7 @@ export function createUI(handlers) {
     ui.mode = 'station';
     const idx = CATEGORIES.findIndex((c) => c.id === tab);
     ui.tCat = idx >= 0 ? idx : 0; ui.tRow = 0;
+    ui.tLocked = CATEGORIES[ui.tCat].id === 'schiff';
     $('hud').classList.add('hidden');
     $('terminal-modal').classList.remove('hidden');
     renderStation();
@@ -656,6 +704,7 @@ export function createUI(handlers) {
   ui.closeStation = () => {
     $('terminal-modal').classList.add('hidden');
     $('hud').classList.remove('hidden');
+    ui.tLocked = false;
     ui.hudCache = {};
     ui.mode = 'playing';
     audio.close();
@@ -663,6 +712,7 @@ export function createUI(handlers) {
   };
 
   $('terminal-tabs').addEventListener('click', (e) => {
+    if (ui.tLocked) return;
     const tab = e.target.closest('[data-cat]');
     if (!tab) return;
     ui.tCat = Number(tab.dataset.cat); ui.tRow = 0; audio.click(); renderStation();
@@ -734,8 +784,8 @@ export function createUI(handlers) {
   // -------------------------------------------------------------------------
   ui.showClickHint = (on) => { $('click-overlay').classList.toggle('hidden', !on); };
 
-  ui.showRespawn = (lostKg) => {
-    $('respawn-loss').textContent = lostKg > 0 ? `−50 % Fracht verloren · ${fmtKg(lostKg)} kg` : 'Keine Fracht verloren';
+  ui.showRespawn = (lostKg, frac = 0.5) => {
+    $('respawn-loss').textContent = lostKg > 0 ? `−${Math.round(frac * 100)} % Fracht verloren · ${fmtKg(lostKg)} kg` : 'Keine Fracht verloren';
     $('respawn-overlay').classList.remove('hidden');
     clearTimeout(ui.respawnTimer);
     ui.respawnTimer = setTimeout(() => { $('respawn-overlay').classList.add('hidden'); }, 2200);
@@ -814,8 +864,10 @@ export function createUI(handlers) {
       if (code === 'Escape') { e.preventDefault(); ui.closeStation(); return; }
       if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); ui.tRow = (ui.tRow + count - 1) % count; audio.hover(); renderStation(); return; }
       if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); ui.tRow = (ui.tRow + 1) % count; audio.hover(); renderStation(); return; }
-      if (code === 'KeyA' || code === 'ArrowLeft' || code === 'KeyQ') { e.preventDefault(); ui.tCat = (ui.tCat + CATEGORIES.length - 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderStation(); return; }
-      if (code === 'KeyD' || code === 'ArrowRight' || code === 'KeyE') { e.preventDefault(); ui.tCat = (ui.tCat + 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderStation(); return; }
+      if (!ui.tLocked) {
+        if (code === 'KeyA' || code === 'ArrowLeft' || code === 'KeyQ') { e.preventDefault(); ui.tCat = (ui.tCat + CATEGORIES.length - 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderStation(); return; }
+        if (code === 'KeyD' || code === 'ArrowRight' || code === 'KeyE') { e.preventDefault(); ui.tCat = (ui.tCat + 1) % CATEGORIES.length; ui.tRow = 0; audio.click(); renderStation(); return; }
+      }
       if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); buySelected(); return; }
       return;
     }

@@ -18,6 +18,7 @@ const MOUNTS = {
   raketen: [[-1.6, -1.78, -0.3], [1.6, -1.78, -0.3]],
   railgun: [[-1.6, -1.78, -2.3], [1.6, -1.78, -2.3]],
 };
+export const STATION_MOUNTS = MOUNTS;
 
 export function buildStation({ scene, T, earthPos }) {
   const group = new THREE.Group();

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildLander, LANDER_POS } from './lander.js';
 import { createTerrain, ORE_TYPES, AST_CENTER, ASTEROID_R, dirFromTop, topWorld } from './terrain.js';
 import { buildStation } from './station.js';
+import { buildAtmosphere } from './atmosphere.js';
 import { audio } from './audio.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -86,7 +87,7 @@ const rayBox = (o, d, b) => {
   return tmin;
 };
 
-const EARTH_POS = new THREE.Vector3(-72, 102, 214);
+const EARTH_POS = new THREE.Vector3(-230, 210, 560);
 const UP = new THREE.Vector3(0, 1, 0);
 
 export function createWorld(renderer, T) {
@@ -166,19 +167,22 @@ export function createWorld(renderer, T) {
   scene.add(nebula);
 
   const earth = new THREE.Mesh(
-    new THREE.SphereGeometry(34, 64, 40),
+    new THREE.SphereGeometry(30, 64, 40),
     new THREE.MeshStandardMaterial({
       map: regTex(T.earth.map), roughness: 0.92, metalness: 0.0,
-      emissive: 0x0c2244, emissiveIntensity: 0.5, fog: false,
+      emissive: 0x0c2244, emissiveIntensity: 0.42, fog: false,
       emissiveMap: regTex(T.earth.map),
     })
   );
   earth.position.copy(EARTH_POS);
   earth.rotation.set(0.18, 2.4, 0.05);
   scene.add(earth);
-  const earthHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0x4f8fff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  earthHalo.position.copy(EARTH_POS).add(new THREE.Vector3(6, 2, 26));
-  earthHalo.scale.set(150, 150, 1);
+  const earthAir = buildAtmosphere(30, 0x58a8ff);
+  earthAir.position.copy(EARTH_POS);
+  scene.add(earthAir);
+  const earthHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0x4f8fff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  earthHalo.position.copy(EARTH_POS);
+  earthHalo.scale.set(96, 96, 1);
   scene.add(earthHalo);
 
   const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.sun.map), color: 0xfff0cc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
