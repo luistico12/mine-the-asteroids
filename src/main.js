@@ -12,10 +12,9 @@ import { createPlayer } from './player.js';
 import { createUI } from './ui.js';
 import { createTouch } from './touch.js';
 import { audio } from './audio.js';
-import { ORE_UNITS_PER_M3 } from './terrain.js';
-import { LANDER_POS } from './lander.js';
+import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
-  SAVE_KEY, SETTINGS_KEY, ITEMS, ITEM_ORDER, TOOLS, UPGRADES, UPGRADE_BY_ID,
+  SAVE_KEY, SETTINGS_KEY, ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADES, UPGRADE_BY_ID,
   ASTEROID_TOTAL, PROGRESS_PER_M3, upgradeCost, getStats, toolStats, asteroidClock,
   DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS, newSaveState, cargoWeight, fmtInt,
 } from './data.js';
@@ -53,6 +52,7 @@ let camera = null;
 let canvas = null;
 let touch = null;
 let touchOn = false;
+let stationFill = null;
 const shipTimers = { kanone: 1.2, raketen: 2.0, railgun: 2.6 };
 
 // ---------------------------------------------------------------------------
@@ -95,7 +95,7 @@ function loadSave() {
       progress: Number.isFinite(d.progress) ? clamp(d.progress, 0, ASTEROID_TOTAL) : 0,
       tool: Number.isFinite(d.tool) ? clamp(Math.floor(d.tool), 0, TOOLS.length - 1) : 0,
       terrain: d.terrain && typeof d.terrain === 'object' && typeof d.terrain.d === 'string'
-        ? { d: d.terrain.d, v: Array.isArray(d.terrain.v) ? d.terrain.v : [] }
+        ? { d: d.terrain.d, v: Array.isArray(d.terrain.v) ? d.terrain.v : [], o: typeof d.terrain.o === 'string' ? d.terrain.o : '' }
         : null,
       savedAt: d.savedAt || null,
     };
@@ -279,28 +279,75 @@ function resumeFromPause() {
   else { requestLock(); showClickHintIfNeeded(); }
 }
 
-function openModal(kind) {
+// ---------------------------------------------------------------------------
+// Space station: docking refills the tanks, trade rocket + shops live here.
+// ---------------------------------------------------------------------------
+const stationView = { target: new THREE.Vector3(), tmp: new THREE.Vector3(), init: false };
+
+function openStation() {
   if (state.mode !== 'playing') return;
-  state.mode = kind === 'terminal' ? 'terminal' : 'sell';
+  state.mode = 'station';
   player.setActive(false);
   ui.showClickHint(false);
   if (touch) touch.setEnabled(false);
-  // The lander refills the tanks and starts a new shift.
+  // Docking at the station refills the tanks and starts a new shift.
   const stats = getStats(state.upgrades);
   player.oxygen = stats.o2Max;
   player.jetFuel = stats.jetFuelMax;
   state.shiftM3 = 0;
-  if (kind === 'terminal') ui.openTerminal(); else ui.openSell();
+  world.setBeam(false); world.setImpact(false);
+  stationView.init = false;
+  if (stationFill) stationFill.intensity = 1400;
+  camera.fov = 50;
+  camera.updateProjectionMatrix();
+  ui.openStation();
   audio.open();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
+  saveGame();
 }
 
-function onModalClose() {
+function closeStation() {
+  if (state.mode !== 'station') return;
   state.mode = 'playing';
   ui.mode = 'playing';
+  ui.closeStation();
+  if (stationFill) stationFill.intensity = 0;
+  camera.fov = state.settings.fov;
+  camera.updateProjectionMatrix();
   player.setActive(true);
   if (touchOn) touch.setEnabled(true);
   else { requestLock(); showClickHintIfNeeded(); }
+  audio.close();
+  saveGame();
+}
+
+function updateStationCamera(dt, t) {
+  const st = world.station.position, C = world.center;
+  const th = world.station.state.theta;
+  // close cinematic view: outside of the orbit, slightly behind the station,
+  // so the station fills the right half and the asteroid curves below
+  const radX = Math.cos(th), radZ = Math.sin(th);
+  const tanX = -Math.sin(th), tanZ = Math.cos(th);
+  let cx = st.x + radX * 30 - tanX * 38;
+  let cy = st.y + 12 + Math.sin(t * 0.11) * 1.5;
+  let cz = st.z + radZ * 30 - tanZ * 38;
+  // never push the camera into the rock
+  const dc = Math.hypot(cx - C.x, cy - C.y, cz - C.z);
+  if (dc < 96) { const k = 96 / (dc || 1); cx = C.x + (cx - C.x) * k; cy = C.y + (cy - C.y) * k; cz = C.z + (cz - C.z) * k; }
+  camera.position.set(cx, cy, cz);
+  // look a little left and below the station so it sits in the free right half
+  const dx = st.x - cx, dz = st.z - cz;
+  const dl = Math.hypot(dx, dz) || 1;
+  const rx = -dz / dl, rz = dx / dl;
+  const tx = st.x - rx * 19, ty = st.y - 3, tz = st.z - rz * 19;
+  if (!stationView.init) { stationView.target.set(tx, ty, tz); stationView.init = true; }
+  else stationView.target.lerp(stationView.tmp.set(tx, ty, tz), 1 - Math.exp(-6 * dt));
+  camera.lookAt(stationView.target);
+}
+
+function syncShipGuns() {
+  if (!world) return;
+  world.station.setGuns(getStats(state.upgrades).ship);
 }
 
 function winGame() {
@@ -328,12 +375,15 @@ function startGame() {
   for (const k of Object.keys(oreAcc)) delete oreAcc[k];
   for (const k of Object.keys(oreToastPending)) delete oreToastPending[k];
   oreToastTimer = 0;
+  rockAcc = 0;
   cargoFullToastTimer = 0;
   for (const k of SHIP_KINDS) shipTimers[k] = 1.0 + Math.random() * 2;
+  for (const k of SHIP_KINDS) shipMount[k] = 0;
   const stats = getStats(state.upgrades);
   player.resetForNewGame(stats);
   if (state.savedTerrain) world.restoreTerrain(state.savedTerrain); else world.resetTerrain();
   state.savedTerrain = null;
+  syncShipGuns();
   if (state.savedTool > 0 && stats.tools[TOOLS[state.savedTool].id]) player.setTool(state.savedTool);
   state.savedTool = 0;
   player.setActive(true);
@@ -351,7 +401,7 @@ function startGame() {
   if (state.progress >= ASTEROID_TOTAL) { winGame(); return; }
   ui.toast('Willkommen auf Asteroid 2037 XK', 'good', 'rocket');
   setTimeout(() => {
-    if (state.mode === 'playing') ui.toast('Grab die Oberfläche ab. In der Lander-Werkstatt (rechte Luke) kaufst du Werkzeuge.', '', 'pickaxe');
+    if (state.mode === 'playing') ui.toast('Grabe Gestein und Erz ab. Mit E an der Lander-Luke fliegst du zur Raumstation.', '', 'pickaxe');
   }, 1600);
 }
 
@@ -377,7 +427,9 @@ function goToMenu(save = true) {
 const oreAcc = {};
 const oreToastPending = {};
 let oreToastTimer = 0;
+let rockAcc = 0;
 let cargoFullToastTimer = 0;
+const shipMount = { kanone: 0, raketen: 0, railgun: 0 };
 
 function flushOreToasts() {
   oreToastTimer = 0;
@@ -420,9 +472,31 @@ function collectOre(res) {
       oreToastPending[id] = (oreToastPending[id] || 0) + added;
     }
   }
+  // Plain rock fills the space that is left. When the hold is full it is simply
+  // left behind (no warning: rock is cheap and everywhere).
+  if (res.rockM3 > 0) {
+    const it = ITEMS[ROCK_ID];
+    rockAcc += res.rockM3 * ROCK_UNITS_PER_M3;
+    const n = Math.floor(rockAcc);
+    if (n > 0) {
+      rockAcc = 0;
+      let added = 0;
+      let full = false;
+      for (let k = 0; k < n; k++) {
+        if (weight + it.weight <= stats.cargoMax + 0.001) { weight += it.weight; added++; }
+        else { full = true; break; }
+      }
+      if (added > 0) {
+        state.cargo[ROCK_ID] = (state.cargo[ROCK_ID] || 0) + added;
+        state.stats.mined += added;
+        oreToastPending[ROCK_ID] = (oreToastPending[ROCK_ID] || 0) + added;
+      }
+      if (full && res.rockM3 > 0.6) audio.deny();
+    }
+  }
   if (lost && cargoFullToastTimer <= 0) {
     cargoFullToastTimer = 3.0;
-    ui.toast('Frachtraum voll – Erz blieb liegen.', 'warn', 'cargo');
+    ui.toast('Frachtraum voll – Erz blieb liegen. Verkaufe an der Raumstation.', 'warn', 'cargo');
     audio.deny();
   }
 }
@@ -491,30 +565,54 @@ function buyUpgrade(id) {
   const stats = getStats(state.upgrades);
   if (id === 'sauerstofftank') player.oxygen = Math.min(stats.o2Max, player.oxygen + 25);
   if (id === 'jetpack') player.jetFuel = Math.min(stats.jetFuelMax, player.jetFuel + 25);
+  if (UPGRADE_BY_ID[id] && ['kanone', 'raketen', 'railgun'].includes(id)) syncShipGuns();
   saveGame();
   return true;
 }
 
-function sellItem(id, count) {
-  const have = state.cargo[id] || 0;
-  const n = Math.min(have, count);
-  if (n <= 0) return 0;
-  const it = ITEMS[id];
-  const gain = n * it.value;
-  const rest = have - n;
-  if (rest > 0) state.cargo[id] = rest; else delete state.cargo[id];
+function totalCargo() {
+  let total = 0;
+  for (const id of ITEM_ORDER) total += state.cargo[id] || 0;
+  return total;
+}
+
+function cargoValue() {
+  let value = 0;
+  for (const id of ITEM_ORDER) value += (state.cargo[id] || 0) * ITEMS[id].value;
+  return value;
+}
+
+// Sell the whole hold to Earth with the station's trade rocket.
+function sendTradeRocket() {
+  if (state.mode !== 'station') return 0;
+  const total = totalCargo();
+  if (total <= 0) {
+    ui.toast('Frachtraum leer – grabe zuerst Gestein oder Erz ab.', 'warn', 'cargo');
+    audio.deny();
+    return 0;
+  }
+  let gain = 0;
+  for (const id of ITEM_ORDER) {
+    const n = state.cargo[id] || 0;
+    if (n > 0) { gain += n * ITEMS[id].value; state.stats.sold += n; }
+  }
+  state.cargo = {};
+  for (const k of Object.keys(oreAcc)) delete oreAcc[k];
+  rockAcc = 0;
   state.credits += gain;
   state.stats.earned += gain;
-  state.stats.sold += n;
+  world.station.launchTradeRocket();
   audio.sell();
-  ui.toast(`${n} × ${it.name} verkauft: +${fmtInt(gain)} cr`, 'good', 'coin');
+  audio.rocket();
+  ui.toast(`Handelsrakete gestartet: +${fmtInt(gain)} cr`, 'good', 'rocket');
   saveGame();
   return gain;
 }
 
 // ---------------------------------------------------------------------------
-// Ship guns: the lander turrets chip away at the asteroid on their own.
+// Ship guns: the station's mounted guns chip away at the asteroid on their own.
 // ---------------------------------------------------------------------------
+const _shipFrom = new THREE.Vector3();
 function updateShipGuns(dt, stats) {
   if (state.progress >= ASTEROID_TOTAL) return;
   for (const kind of SHIP_KINDS) {
@@ -523,10 +621,13 @@ function updateShipGuns(dt, stats) {
     shipTimers[kind] -= dt;
     if (shipTimers[kind] > 0) continue;
     shipTimers[kind] = g.interval * (0.9 + Math.random() * 0.2);
+    const muzzle = world.stationMuzzle(kind, shipMount[kind]++);
+    if (!muzzle) continue;
+    _shipFrom.copy(muzzle);
     const target = world.shipTarget(player.pos);
     if (!target) continue;
     const radius = g.radius, power = g.power;
-    world.fireShipShot(kind, target, radius, (hit) => {
+    world.fireShipShot(kind, _shipFrom, target, radius, (hit) => {
       const r = world.dig(hit, 1, power, radius);
       if (r.dugM3 > 0) {
         state.stats.dug = (state.stats.dug || 0) + r.dugM3;
@@ -570,8 +671,8 @@ const handlers = {
     }
   },
   onBuyUpgrade: (id) => buyUpgrade(id),
-  onSell: (id, count) => sellItem(id, count),
-  onModalClose: () => onModalClose(),
+  onSendTrade: () => sendTradeRocket(),
+  onCloseStation: () => closeStation(),
   onPauseAction: (action) => {
     if (action === 'resume') resumeFromPause();
     else if (action === 'menu') goToMenu(true);
@@ -601,16 +702,16 @@ const playerHooks = {
   getStats: () => getStats(state.upgrades),
   canMine: () => cargoWeight(state.cargo) < getStats(state.upgrades).cargoMax - 0.01,
   onCargoFull: () => {
-    ui.toast('Frachtraum voll – verkaufe deine Fracht an der Frachtklammer des Landers.', 'warn', 'cargo');
+    ui.toast('Frachtraum voll – schick die Handelsrakete an der Raumstation los.', 'warn', 'cargo');
     audio.deny();
   },
   onDig: (res) => onDig(res),
   onOxygenEmpty: () => handleOxygenEmpty(),
-  onInteract: (kind) => openModal(kind === 'cargo' ? 'sell' : 'terminal'),
+  onInteract: () => openStation(),
   onToolDenied: (i) => {
     audio.deny();
     const t = TOOLS[i];
-    if (t) ui.toast(`${t.name} ist gesperrt – kaufe es in der Lander-Werkstatt.`, 'warn', 'lock');
+    if (t) ui.toast(`${t.name} ist gesperrt – kaufe es auf der Raumstation.`, 'warn', 'lock');
   },
   onToolChange: () => {},
   onLand: () => {},
@@ -622,6 +723,7 @@ const playerHooks = {
 let lastFrame = performance.now();
 let pendingTime = 0;
 const wpVec = new THREE.Vector3();
+const wpA = new THREE.Vector3();
 
 function updateMenuCamera(t) {
   const a = Math.sin(t * 0.11) * 0.55;
@@ -630,8 +732,10 @@ function updateMenuCamera(t) {
 }
 
 function waypointData() {
-  wpVec.set(LANDER_POS.x, 2.4, LANDER_POS.z);
-  const dist = Math.hypot(player.pos.x - LANDER_POS.x, player.pos.z - LANDER_POS.z);
+  const b = world.lander.board;
+  wpA.copy(player.pos).sub(world.center).normalize();
+  wpVec.copy(b).addScaledVector(wpA, 2.2);
+  const dist = player.pos.distanceTo(b);
   const w = window.innerWidth, h = window.innerHeight;
   wpVec.project(camera);
   const inFront = wpVec.z < 1;
@@ -642,6 +746,30 @@ function waypointData() {
     y: clamp((-ny * 0.5 + 0.5) * h, 70, h - 120),
     dist, inFront,
   };
+}
+
+// Radar blips in the miner's own tangent frame (forward = up on the radar).
+function radarData() {
+  const f = player.frame;
+  const p = player.pos;
+  const rel = (x, y, z, out) => {
+    const dx = x - p.x, dy = y - p.y, dz = z - p.z;
+    out.x = dx * f.right.x + dy * f.right.y + dz * f.right.z;
+    out.z = dx * f.fwd.x + dy * f.fwd.y + dz * f.fwd.z;
+    return out;
+  };
+  const tmp = { x: 0, z: 0 };
+  const veins = [];
+  for (const v of world.veins) {
+    if (v.remaining <= 0.01) continue;
+    const wp = world.topWorld(v.cx, v.cz, 0);
+    rel(wp.x, wp.y, wp.z, tmp);
+    if (Math.hypot(tmp.x, tmp.z) > 48) continue;
+    veins.push({ x: tmp.x, z: tmp.z, remaining: v.remaining, r: v.r, glow: v.type.glow });
+  }
+  const lp = rel(world.lander.board.x, world.lander.board.y, world.lander.board.z, { x: 0, z: 0 });
+  const sp = rel(world.station.position.x, world.station.position.y, world.station.position.z, { x: 0, z: 0 });
+  return { veins, lander: lp, station: sp };
 }
 
 function frame(now) {
@@ -686,10 +814,10 @@ function frame(now) {
       tool, toolStats: ts, toolIndex: player.state.toolIndex, flashlightOn: player.state.flashlightOn,
       cargoWeight: weight, cargoMax: stats.cargoMax, ores,
       ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
-      radar: { veins: world.veins, lander: { x: LANDER_POS.x, z: LANDER_POS.z }, yaw: player.state.yaw, px: player.pos.x, pz: player.pos.z },
+      radar: radarData(),
       waypoint: waypointData(),
       aimInfo: player.state.aimInfo, nearInteract: player.state.nearInteract,
-      scannerDist: near ? near.dist : null, atLander: player.state.atLander,
+      scannerDist: near ? near.dist : null,
       dug: state.stats.dug || 0,
     });
     touch.sync();
@@ -697,7 +825,14 @@ function frame(now) {
       state.autosaveTimer += dt;
       if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
     }
-  } else if (state.mode === 'paused' || state.mode === 'terminal' || state.mode === 'sell' || state.mode === 'won' || (state.mode === 'settings' && inGame)) {
+  } else if (state.mode === 'station') {
+    state.stats.playtime += dt;
+    updateShipGuns(dt, stats);
+    world.update(dt, t, player.pos, 'station');
+    updateStationCamera(dt, t);
+    oreToastTimer += dt;
+    if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) { flushOreToasts(); if (ui.refreshStation) ui.refreshStation(); }
+  } else if (state.mode === 'paused' || state.mode === 'won' || (state.mode === 'settings' && inGame)) {
     world.update(dt, t, player.pos, 'paused');
   } else {
     updateMenuCamera(t);
@@ -725,13 +860,17 @@ async function boot() {
 
   camera = new THREE.PerspectiveCamera(menuFov(), window.innerWidth / window.innerHeight, 0.05, 900);
   camera.rotation.order = 'YXZ';
+  stationFill = new THREE.PointLight(0xcfe2ff, 0, 180, 1.4);
+  camera.add(stationFill);
 
   ui = createUI(handlers);
   const tips = [
-    'Tipp: In der Lander-Werkstatt (rechte Luke, E) kaufst du stärkere Werkzeuge. An der Frachtklammer (links) verkaufst du dein Erz.',
-    'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst im Lander auf.',
-    'Tipp: Am Lander füllt sich deine Luft wieder auf. Kehr rechtzeitig zurück.',
-    'Tipp: Schiffsgeschütze feuern von allein auf den Asteroiden, sobald du sie im Lander kaufst.',
+    'Tipp: Mit E an der Lander-Luke fliegst du zur Raumstation NA-1. Dort kaufst du Werkzeuge, Anzug-Teile und Schiffsgeschütze.',
+    'Tipp: Die Luft geht überall auf dem Asteroiden aus – nur an Bord der Raumstation wird sie wieder aufgefüllt.',
+    'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst am Lander auf.',
+    'Tipp: Auf der Raumstation verkauft die Handelsrakete deine ganze Fracht – Gestein und Erz.',
+    'Tipp: Die Geschütze der Raumstation feuern von allein auf den Asteroiden, sobald du sie kaufst.',
+    'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Schwerkraft zieht dich immer zur Mitte.',
     'Tipp: Farbige Adern und leuchtende Kristalle zeigen Erz. Tiefer unten warten seltene Erze.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
@@ -830,7 +969,10 @@ async function boot() {
   }, true);
   window.addEventListener('contextmenu', (e) => { if (touchOn) e.preventDefault(); });
 
-  window.__mta = { state, player, world, ui, touch, openModal, openPause, startGame, goToMenu, applySettings, enableTouchUI, addProgress, getStats: () => getStats(state.upgrades) };
+  window.__mta = {
+    state, player, world, ui, touch, openStation, closeStation, openPause, startGame, goToMenu, applySettings, enableTouchUI,
+    addProgress, sendTrade: sendTradeRocket, buyUpgrade, totalCargo, cargoValue, getStats: () => getStats(state.upgrades),
+  };
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 }
