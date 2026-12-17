@@ -43,9 +43,9 @@ const CONTROLS = [
   ['Bewegen', ['W', 'A', 'S', 'D']],
   ['Umsehen', ['Maus']],
   ['Gestein abbauen', ['LMT']],
-  ['Werkzeug wählen', ['1', '2', '3', '4', '5']],
+  ['Werkzeug wählen', ['1', '2', '3', '4', '5', '6']],
   ['Werkzeug wechseln', ['Q', 'Mausrad']],
-  ['Benutzen (Lander-Luke → Raumstation)', ['E']],
+  ['Benutzen (Lander-Luke → Station, Terminals)', ['E']],
   ['Springen / Jetpack', ['Leertaste']],
   ['Sprint', ['Shift']],
   ['Helmlampe', ['F']],
@@ -359,16 +359,53 @@ export function createUI(handlers) {
 
   const toolLine = (tool, ts) => {
     if (tool.kind === 'melee') return `Schlag ${fmt1(ts.power)} · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'drill') return `Bohren ${fmt1(ts.power * ts.rate)}/s · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
     if (tool.kind === 'beam') return `Leistung ${fmt1(ts.power * ts.rate)}/s · ${fmt1(ts.range)} m`;
     return `Salve ${fmt1(tool.interval / ts.rate)} s · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
   };
 
   ui.showHUD = () => {
     $('screen-menu').classList.add('hidden');
-    $('hud').classList.remove('hidden');
+    $('hud').classList.remove('hidden', 'inside');
     ui.hudCache = {};
     ui.radar = null;
     ui.mode = 'playing';
+  };
+
+  // Inside the station the HUD is reduced: the interior sets the prompt itself.
+  ui.setInterior = (on) => {
+    on = !!on;
+    $('hud').classList.toggle('inside', on);
+    for (const el of document.querySelectorAll('#hud .na-scanner, #hud-crosshair, #hud-waypoint, #na-hints, #hud-vignette')) el.classList.toggle('hidden', on);
+    if (on) $('hud-target').classList.add('hidden');
+    if (!on) ui.setPrompt(null);
+    ui.hudCache = {};
+  };
+
+  ui.setPrompt = (text) => {
+    const prompt = $('hud-prompt');
+    if (!prompt) return;
+    if (text) {
+      prompt.classList.remove('hidden');
+      setText('hud-prompt-text', 'prompt', text);
+    } else {
+      prompt.classList.add('hidden');
+    }
+  };
+
+  ui.updateInsideHUD = (d) => {
+    setText('hud-remaining', 'remaining', fmtSpace(d.remaining));
+    setText('hud-day', 'day', String(d.day));
+    setText('hud-impact', 'impact', String(d.impactIn));
+    setText('hud-shift', 'shift', `−${fmtSpace(d.shiftM3)} m³ in dieser Schicht`);
+    if (ui.hudCache.insideAir !== 1) {
+      ui.hudCache.insideAir = 1;
+      $('hud-o2-bar').style.width = '100%';
+      $('hud-o2-bar').parentElement.classList.remove('mid', 'low');
+      $('hud-jet-bar').style.width = '100%';
+    }
+    setText('hud-air-time', 'airTime', fmtTime(d.airTime));
+    setText('hud-jet-val', 'jetVal', '100 %');
   };
 
   ui.updateHUD = (d) => {
@@ -463,12 +500,10 @@ export function createUI(handlers) {
     }
 
     // prompt
-    const prompt = $('hud-prompt');
     if (d.nearInteract && !d.aimInfo) {
-      prompt.classList.remove('hidden');
-      setText('hud-prompt-text', 'prompt', d.nearInteract === 'lander' ? 'Lander besteigen · Zur Raumstation' : 'Benutzen');
+      ui.setPrompt(d.nearInteract === 'lander' ? 'Lander besteigen · Zur Raumstation' : 'Benutzen');
     } else {
-      prompt.classList.add('hidden');
+      ui.setPrompt(null);
     }
 
     // low air
@@ -610,9 +645,10 @@ export function createUI(handlers) {
     renderStation();
   };
 
-  ui.openStation = () => {
+  ui.openStation = (tab = 'handel') => {
     ui.mode = 'station';
-    ui.tCat = 0; ui.tRow = 0;
+    const idx = CATEGORIES.findIndex((c) => c.id === tab);
+    ui.tCat = idx >= 0 ? idx : 0; ui.tRow = 0;
     $('hud').classList.add('hidden');
     $('terminal-modal').classList.remove('hidden');
     renderStation();
