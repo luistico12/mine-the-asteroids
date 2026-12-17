@@ -10,6 +10,7 @@ import { generateTextures } from './textures.js';
 import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
 import { createUI } from './ui.js';
+import { createTouch } from './touch.js';
 import { audio } from './audio.js';
 import { ORE_UNITS_PER_M3 } from './terrain.js';
 import {
@@ -44,6 +45,8 @@ let ui = null;
 let renderer = null;
 let camera = null;
 let canvas = null;
+let touch = null;
+let touchOn = false;
 
 // ---------------------------------------------------------------------------
 // Settings + save persistence
@@ -163,6 +166,32 @@ function onResize() {
 // ---------------------------------------------------------------------------
 // Pointer lock + modes
 // ---------------------------------------------------------------------------
+function detectTouch() {
+  try {
+    if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+    return (navigator.maxTouchPoints || 0) > 0 && !!window.matchMedia && !window.matchMedia('(any-pointer: fine)').matches;
+  } catch { return false; }
+}
+
+function hasFinePointer() {
+  try { return !!(window.matchMedia && window.matchMedia('(any-pointer: fine)').matches); } catch { return true; }
+}
+
+function enableTouchUI(on) {
+  on = !!on;
+  if (touchOn === on) return;
+  touchOn = on;
+  document.body.classList.toggle('touch-ui', on);
+  window.dispatchEvent(new Event('resize'));
+  if (player) player.setTouchMode(on);
+  if (touch) touch.setEnabled(on && state.mode === 'playing');
+  if (on) {
+    clearLockRetry();
+    ui.showClickHint(false);
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+}
+
 // Chrome blocks pointer lock for about 1.25 s after the user leaves it with Esc.
 // Retry for a short window so Enter/Esc in the pause menu always resumes.
 const lockRetry = { active: false, until: 0, timer: null };
@@ -174,7 +203,7 @@ function clearLockRetry() {
 
 function giveUpLock() {
   clearLockRetry();
-  if (state.mode === 'playing' && !player.state.pointerLocked) ui.showClickHint(true);
+  if (state.mode === 'playing' && !player.state.pointerLocked && !touchOn) ui.showClickHint(true);
 }
 
 function scheduleLockRetry() {
@@ -194,6 +223,7 @@ function attemptLock() {
 }
 
 function requestLock() {
+  if (touchOn) return;
   if (document.pointerLockElement === canvas) return;
   clearLockRetry();
   lockRetry.active = true;
@@ -203,6 +233,7 @@ function requestLock() {
 
 function showClickHintIfNeeded() {
   setTimeout(() => {
+    if (touchOn) return;
     if (state.mode === 'playing' && !player.state.pointerLocked && !lockRetry.active) ui.showClickHint(true);
   }, 260);
 }
@@ -213,6 +244,7 @@ function openPause() {
   state.mode = 'paused';
   player.setActive(false);
   ui.showClickHint(false);
+  if (touch) touch.setEnabled(false);
   ui.openPause();
   audio.open();
 }
@@ -223,8 +255,8 @@ function resumeFromPause() {
   ui.closePause();
   player.setActive(true);
   audio.close();
-  requestLock();
-  showClickHintIfNeeded();
+  if (touchOn) touch.setEnabled(true);
+  else { requestLock(); showClickHintIfNeeded(); }
 }
 
 function openModal(kind) {
@@ -232,6 +264,7 @@ function openModal(kind) {
   state.mode = kind === 'terminal' ? 'terminal' : 'sell';
   player.setActive(false);
   ui.showClickHint(false);
+  if (touch) touch.setEnabled(false);
   if (kind === 'terminal') ui.openTerminal(); else ui.openSell();
   audio.open();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -241,8 +274,8 @@ function onModalClose() {
   state.mode = 'playing';
   ui.mode = 'playing';
   player.setActive(true);
-  requestLock();
-  showClickHintIfNeeded();
+  if (touchOn) touch.setEnabled(true);
+  else { requestLock(); showClickHintIfNeeded(); }
 }
 
 function startGame() {
@@ -258,12 +291,13 @@ function startGame() {
   camera.updateProjectionMatrix();
   ui.showHUD();
   ui.showClickHint(false);
+  if (touch) touch.setEnabled(touchOn);
+  if (touchOn) touch.showHint();
   audio.init();
   audio.startLoop('mine', 'mine');
   audio.startLoop('jet', 'jet');
   audio.open();
-  requestLock();
-  showClickHintIfNeeded();
+  if (!touchOn) { requestLock(); showClickHintIfNeeded(); }
   ui.toast('Willkommen auf Station MTA-01', 'good', 'station');
   setTimeout(() => {
     if (state.mode === 'playing') ui.toast('Fahr mit dem Rover ins Abbaufeld und grabe den Boden ab. Achte auf deine Luft!', '', 'o2');
@@ -278,6 +312,7 @@ function goToMenu(save = true) {
   state.respawning = false;
   player.setActive(false);
   ui.showClickHint(false);
+  if (touch) touch.setEnabled(false);
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   world.mascot.visible = true;
   camera.fov = 50;
@@ -542,6 +577,7 @@ function frame(now) {
       inRover, roverX: world.rover.pos.x, roverZ: world.rover.pos.z,
       dug: state.stats.dug, scanner,
     });
+    touch.sync();
     if (state.settings.autosave) {
       state.autosaveTimer += dt;
       if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
@@ -593,6 +629,12 @@ async function boot() {
   world = createWorld(renderer, T);
   world.scene.add(camera);
   player = createPlayer(camera, world, playerHooks);
+  touch = createTouch({
+    player,
+    getStats: () => getStats(state.upgrades),
+    getSettings: () => state.settings,
+    onPause: () => openPause(),
+  });
   applySettings();
   ui.setLoading(1, 'Startklar');
   await tick();
@@ -611,6 +653,7 @@ async function boot() {
   window.addEventListener('resize', onResize);
 
   canvas.addEventListener('click', () => {
+    if (touchOn) return;
     if (state.mode === 'playing' && !player.state.pointerLocked) {
       audio.init();
       audio.startLoop('mine', 'mine');
@@ -631,7 +674,7 @@ async function boot() {
     if (locked) {
       clearLockRetry();
       ui.showClickHint(false);
-    } else if (state.mode === 'playing' && !state.respawning) {
+    } else if (state.mode === 'playing' && !state.respawning && !touchOn) {
       clearLockRetry();
       openPause();
     }
@@ -660,7 +703,20 @@ async function boot() {
     }
   });
 
-  window.__mta = { state, player, world, rover: world.rover, ui, openModal, openPause, startGame, goToMenu, applySettings };
+  enableTouchUI(detectTouch());
+  // Hybrid devices: the last input wins. A touch switches to the touch controls,
+  // a mouse press outside the touch buttons switches back to mouse and keyboard.
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') { if (!touchOn) enableTouchUI(true); return; }
+    if (e.pointerType === 'mouse' && touchOn && hasFinePointer()) {
+      if (e.target && e.target.closest && e.target.closest('.tbtn')) return;
+      enableTouchUI(false);
+      if (state.mode === 'playing') { requestLock(); showClickHintIfNeeded(); }
+    }
+  }, true);
+  window.addEventListener('contextmenu', (e) => { if (touchOn) e.preventDefault(); });
+
+  window.__mta = { state, player, world, rover: world.rover, ui, touch, openModal, openPause, startGame, goToMenu, applySettings, enableTouchUI };
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 }
