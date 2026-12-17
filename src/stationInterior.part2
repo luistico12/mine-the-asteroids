@@ -1,0 +1,400 @@
+  // ---------------------------------------------------------------------------
+  // Live vista: the real asteroid (shared geometry) + lander outside the window
+  // ---------------------------------------------------------------------------
+  const VISTA_POS = new THREE.Vector3(40, 46, -500);
+  const VISTA_SCALE = 1.42;
+  const vista = new THREE.Group();
+  vista.position.copy(VISTA_POS);
+  vista.rotation.order = 'YXZ';
+  vista.rotation.set(0.82, -0.36, 0);
+  vista.scale.setScalar(VISTA_SCALE);
+  scene.add(vista);
+  const vistaInner = new THREE.Group();
+  vistaInner.position.copy(AST_CENTER).multiplyScalar(-1);
+  vista.add(vistaInner);
+  // faint self-illumination so the asteroid reads clearly against the night sky
+  // (materials are cloned; the real terrain on the surface stays untouched)
+  const vistaLight = (root) => root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const one = (m) => {
+      const c = m.clone();
+      if (c.emissive) {
+        if (!c.emissiveMap && c.map) { c.emissiveMap = c.map; c.emissive = new THREE.Color(0x8fa6bd); c.emissiveIntensity = 0.5; }
+        else if (!c.emissiveMap) { c.emissive = new THREE.Color(0x2c3440); c.emissiveIntensity = 0.6; }
+      }
+      return c;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+  });
+  if (world && world.terrain && world.terrain.faces) {
+    for (const f of world.terrain.faces) {
+      if (!f.mesh) continue;
+      const m = f.mesh.clone();
+      m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false;
+      vistaInner.add(m);
+    }
+    if (world.lander && world.lander.group) {
+      const lc = world.lander.group.clone(true);
+      lc.traverse((o) => { if (o.isLight) o.visible = false; });
+      vistaInner.add(lc);
+    }
+    vistaLight(vistaInner);
+  }
+  // shallow ore veins still present -> AR labels in the window
+  const oreWatch = [];
+  if (world && world.terrain && world.terrain.veins) {
+    for (const v of world.terrain.veins) {
+      // heightAt = current rock surface at the vein centre (same check as the
+      // in-world vein markers); only veins near the surface get an AR label.
+      const surf = world.terrain.heightAt ? world.terrain.heightAt(v.cx, v.cz) : v.wy;
+      if (v.top > surf - 0.8) {
+        oreWatch.push({ v, lx: v.wx, ly: v.wy + 1.1, lz: v.wz });
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Board on the front-left wall: remaining rock, day count, shift
+  // ---------------------------------------------------------------------------
+  const boardCanvas = document.createElement('canvas');
+  boardCanvas.width = 896; boardCanvas.height = 416;
+  const boardTex = new THREE.CanvasTexture(boardCanvas);
+  boardTex.colorSpace = THREE.SRGBColorSpace;
+  boardTex.anisotropy = 4;
+  let boardKey = '';
+  const drawBoard = (info) => {
+    const remaining = info ? info.remaining : 5000000, day = info ? info.day : 1;
+    const impactIn = info ? info.impactIn : 89, shift = info ? info.shiftM3 : 0;
+    const frac = info && info.frac != null ? info.frac : 0;
+    const key = `${Math.round(remaining)}|${day}|${impactIn}|${Math.round(shift)}`;
+    if (key === boardKey) return;
+    boardKey = key;
+    const g = boardCanvas.getContext('2d'), w = boardCanvas.width, h = boardCanvas.height;
+    g.fillStyle = '#07141d'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#ffb14a'; g.lineWidth = 14; g.strokeRect(12, 12, w - 24, h - 24);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#7fcbb9'; g.font = '700 32px sans-serif';
+    g.fillText('ASTEROID 2037 XK · PANORAMAFENSTER', w / 2, 58);
+    g.fillStyle = '#f6fbff'; g.font = '800 112px sans-serif';
+    g.fillText(`${fmtSpace(remaining)} m³`, w / 2, 152);
+    g.fillStyle = '#ffb14a'; g.font = '700 36px sans-serif';
+    g.fillText(`TAG ${day} · EINSCHLAG IN ${impactIn} TAGEN`, w / 2, 240);
+    g.fillStyle = '#25405a'; roundRect(g, 110, 280, w - 220, 26, 12); g.fill();
+    const fw = Math.max(18, (w - 220) * clamp(frac, 0, 1));
+    g.fillStyle = '#ffb14a'; roundRect(g, 110, 280, fw, 26, 12); g.fill();
+    g.fillStyle = '#9fb6c9'; g.font = '700 28px sans-serif';
+    g.fillText(`ABGEBAUT ${(frac * 100).toFixed(1).replace('.', ',')} % · SCHICHT −${fmtSpace(shift)} m³`, w / 2, 342);
+    boardTex.needsUpdate = true;
+  };
+  drawBoard(null);
+  box(5.7, 2.8, 0.12, matDark, -9.9, 3.35, -11.96);
+  const boardScreen = new THREE.Mesh(new THREE.PlaneGeometry(5.3, 2.46), new THREE.MeshBasicMaterial({ map: boardTex, toneMapped: false }));
+  boardScreen.position.set(-9.9, 3.35, -11.89);
+  group.add(boardScreen);
+
+  // ---------------------------------------------------------------------------
+  // Window HUD: progress bar + projected ore markers drawn on the glass
+  // ---------------------------------------------------------------------------
+  const overlayW = 1240, overlayH = 465;
+  const overlayCanvas = document.createElement('canvas');
+  overlayCanvas.width = overlayW; overlayCanvas.height = overlayH;
+  const overlayCtx = overlayCanvas.getContext('2d');
+  const overlayTex = new THREE.CanvasTexture(overlayCanvas);
+  overlayTex.colorSpace = THREE.SRGBColorSpace;
+  overlayTex.anisotropy = 4;
+  const overlayPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(12.4, WIN.y1 - WIN.y0),
+    new THREE.MeshBasicMaterial({ map: overlayTex, transparent: true, depthWrite: false, toneMapped: false })
+  );
+  overlayPlane.position.set(0, (WIN.y0 + WIN.y1) / 2, -11.82);
+  overlayPlane.renderOrder = 2;
+  group.add(overlayPlane);
+
+  const GLASS_Z = -11.82;
+  const _vp = new THREE.Vector3(), _vn = new THREE.Vector3();
+  let overlayInfo = null;
+  let overlayTimer = 0;
+  let overlayKey = '';
+
+  const drawWindowOverlay = (info) => {
+    const g = overlayCtx, W = overlayW, H = overlayH;
+    g.clearRect(0, 0, W, H);
+    if (!info) { overlayTex.needsUpdate = true; return; }
+    const frac = clamp(info.frac != null ? info.frac : 0, 0, 1);
+    // top strip: progress
+    const grd = g.createLinearGradient(0, 0, 0, 92);
+    grd.addColorStop(0, 'rgba(4,12,20,0.82)'); grd.addColorStop(1, 'rgba(4,12,20,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, W, 96);
+    g.fillStyle = 'rgba(95,208,255,0.9)'; g.fillRect(66, 16, 4, 44);
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = '700 16px "Nunito", Arial, sans-serif'; g.fillStyle = '#8fd4f2';
+    g.fillText('ZIEL · ASTEROID 2037 XK', 82, 30);
+    g.font = '800 36px "Nunito", Arial, sans-serif'; g.fillStyle = '#f4fbff';
+    g.fillText(`${fmtSpace(info.remaining)} m³`, 82, 68);
+    const bx = 646, bw = 530, by = 44, bh = 12;
+    g.font = '700 16px "Nunito", Arial, sans-serif'; g.fillStyle = '#8fd4f2'; g.textAlign = 'left';
+    g.fillText('ABGEBAUT', bx, 29);
+    g.textAlign = 'right'; g.fillStyle = '#ffcf8a';
+    g.fillText(`${(frac * 100).toFixed(1).replace('.', ',')} %`, bx + bw, 29);
+    g.fillStyle = 'rgba(120,170,200,0.25)'; roundRect(g, bx, by, bw, bh, 6); g.fill();
+    g.fillStyle = '#ffb14a'; roundRect(g, bx, by, Math.max(10, bw * Math.max(0.012, frac)), bh, 6); g.fill();
+    g.textAlign = 'left'; g.font = '600 15px "Nunito", Arial, sans-serif'; g.fillStyle = '#a9c2d4';
+    g.fillText(`TAG ${info.day} · EINSCHLAG IN ${info.impactIn} TAGEN · SCHICHT −${fmtSpace(info.shiftM3)} m³`, bx, 80);
+    g.textAlign = 'right'; g.font = '700 15px "Nunito", Arial, sans-serif'; g.fillStyle = 'rgba(143,212,242,0.8)';
+    g.fillText('NA-1 · PANORAMAFENSTER', W - 30, H - 26);
+
+    // corner brackets
+    g.strokeStyle = 'rgba(143,212,242,0.45)'; g.lineWidth = 3;
+    const cb = 18, cl = 30;
+    for (const [cx, cy, sx, sy] of [[cb, 104, 1, 1], [W - cb, 104, -1, 1], [cb, H - cb, 1, -1], [W - cb, H - cb, -1, -1]]) {
+      g.beginPath(); g.moveTo(cx + sx * cl, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + sy * cl); g.stroke();
+    }
+
+    // ore markers projected onto the glass plane
+    const cx0 = camera.position.x, cy0 = camera.position.y, cz0 = camera.position.z;
+    const placed = [];
+    g.font = '700 16px "Nunito", Arial, sans-serif';
+    const labels = [];
+    const seenOre = new Set();
+    for (const o of oreWatch) {
+      const v = o.v;
+      if (v.remaining <= 0.02 || seenOre.has(v.name)) continue;
+      // world position of the vein marker (vista rotation + offset)
+      _vp.set(o.lx - AST_CENTER.x, o.ly - AST_CENTER.y, o.lz - AST_CENTER.z).multiplyScalar(VISTA_SCALE).applyQuaternion(vista.quaternion).add(vista.position);
+      _vn.set(o.lx - AST_CENTER.x, o.ly - AST_CENTER.y, o.lz - AST_CENTER.z).normalize().applyQuaternion(vista.quaternion);
+      const dx = cx0 - _vp.x, dy = cy0 - _vp.y, dz = cz0 - _vp.z;
+      const dLen = Math.hypot(dx, dy, dz) || 1;
+      if ((_vn.x * dx + _vn.y * dy + _vn.z * dz) / dLen < 0.06) continue;
+      // ray from camera to marker, intersect the glass plane
+      const rdx = _vp.x - cx0, rdy = _vp.y - cy0, rdz = _vp.z - cz0;
+      if (rdz > -0.2) continue;
+      const t = (GLASS_Z - cz0) / rdz;
+      if (t <= 0 || t >= 1) continue;
+      const gx = cx0 + rdx * t, gy = cy0 + rdy * t;
+      if (gx < WIN.x0 + 0.25 || gx > WIN.x1 - 0.25 || gy < WIN.y0 + 0.3 || gy > 4.55) continue;
+      const px = ((gx - WIN.x0) / (WIN.x1 - WIN.x0)) * W;
+      const py = ((WIN.y1 - gy) / (WIN.y1 - WIN.y0)) * H;
+      const pct = Math.round((v.remaining / v.total) * 100);
+      const text = `${v.name} ${pct} %`;
+      const tw = g.measureText(text).width;
+      seenOre.add(v.name);
+      labels.push({ px, py, tw, text, color: v.type.glow || '#7fd0ff' });
+      if (labels.length >= 5) break;
+    }
+    labels.sort((a, b) => a.py - b.py);
+    for (const l of labels) {
+      const lw = l.tw + 34, lh = 26;
+      let lx = clamp(l.px - lw / 2, 14, W - lw - 14), ly = l.py - 36;
+      let ok = false;
+      for (let tries = 0; tries < 4; tries++) {
+        const rect = { x0: lx - 4, x1: lx + lw + 4, y0: ly - 2, y1: ly + lh + 2 };
+        const hit = placed.some((r) => !(rect.x1 < r.x0 || rect.x0 > r.x1 || rect.y1 < r.y0 || rect.y0 > r.y1));
+        if (!hit && rect.y0 > 100 && rect.y1 < H - 12) { ok = true; break; }
+        ly -= lh + 5;
+      }
+      if (!ok) continue;
+      placed.push({ x0: lx - 4, x1: lx + lw + 4, y0: ly - 2, y1: ly + lh + 2 });
+      // anchor dot + connector
+      g.strokeStyle = l.color; g.globalAlpha = 0.7; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(l.px, l.py); g.lineTo(clamp(l.px, lx + 16, lx + lw - 16), ly + lh); g.stroke();
+      g.beginPath(); g.arc(l.px, l.py, 3.8, 0, Math.PI * 2); g.fillStyle = l.color; g.fill();
+      g.globalAlpha = 1;
+      // pill
+      g.fillStyle = 'rgba(6,16,26,0.72)'; roundRect(g, lx, ly, lw, lh, 8); g.fill();
+      g.strokeStyle = l.color; g.lineWidth = 1.6; g.stroke();
+      g.fillStyle = l.color;
+      g.beginPath(); g.moveTo(lx + 14, ly + lh / 2 - 5); g.lineTo(lx + 19, ly + lh / 2); g.lineTo(lx + 14, ly + lh / 2 + 5); g.lineTo(lx + 9, ly + lh / 2); g.closePath(); g.fill();
+      g.fillStyle = '#eef8ff'; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillText(l.text, lx + 25, ly + lh / 2 + 1);
+    }
+    overlayTex.needsUpdate = true;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Gallery, spiral staircase, railings
+  // ---------------------------------------------------------------------------
+  {
+    // deck
+    const deck = box(GAL.x1 - GAL.x0, GAL.t, GAL.z1 - GAL.z0, matDeck, (GAL.x0 + GAL.x1) / 2, GAL.y - GAL.t / 2, (GAL.z0 + GAL.z1) / 2);
+    deck.material = matDeck;
+    // landing next to the stair top (thin slab: keeps headroom for the lower flight)
+    box(1.71, 0.12, 2.12, matDeck, 12.585, GAL.y - 0.06, 6.5);
+    // fascia + under-deck beam
+    box(0.16, 0.32, GAL.z1 - GAL.z0, matOrange, GAL.x0 - 0.02, GAL.y - 0.26, (GAL.z0 + GAL.z1) / 2);
+    box(0.2, 0.18, GAL.z1 - GAL.z0, matDark, GAL.x0 + 0.08, GAL.y - 0.48, (GAL.z0 + GAL.z1) / 2);
+    box(1.71, 0.24, 0.12, matOrange, 12.585, GAL.y - 0.18, 7.5);
+    box(0.14, 0.22, 2.08, matDark, 11.82, GAL.y - 0.23, 6.5);
+    // support columns
+    for (const z of [-10.9, -6.6, -2.3, 2.0, 5.1]) {
+      box(0.22, GAL.y, 0.22, matDark, 9.78, GAL.y / 2, z);
+      box(0.28, 0.16, 0.28, matOrange, 9.78, 0.08, z);
+      box(0.34, 0.12, 0.34, matOrange, 9.78, GAL.y - 0.36, z);
+      addCol(9.64, 9.92, z - 0.14, z + 0.14, 0, 2.9);
+    }
+    // ceiling lights under the deck (emissive strips already added above)
+  }
+
+  const addRail = (ax, az, bx, bz, yBase) => {
+    const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+    const ang = Math.atan2(-dz, dx);
+    const cx = (ax + bx) / 2, cz = (az + bz) / 2;
+    const rail = (w, h, d, mat, off, y) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(cx + off * Math.cos(ang), yBase + y, cz - off * Math.sin(ang));
+      m.rotation.y = ang;
+      group.add(m);
+      return m;
+    };
+    rail(len, 0.085, 0.1, matOrange, 0, 1.05);
+    rail(len, 0.05, 0.06, matSteel, 0, 0.56);
+    const n = Math.max(2, Math.round(len / 1.6) + 1);
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      box(0.075, 1.05, 0.075, matDark, ax + dx * t, yBase + 0.525, az + dz * t);
+    }
+  };
+  addRail(9.62, GAL.z0, 9.62, GAL.z1, GAL.y);          // gallery open edge
+  addRail(9.62, 5.58, 11.72, 5.58, GAL.y);              // gallery end, left of the landing
+  addRail(9.62, GAL.z0, 13.78, GAL.z0, GAL.y);          // gallery front end
+  addRail(13.48, 5.52, 13.48, 7.5, GAL.y);              // landing, wall side
+  addRail(11.72, 5.58, 11.72, 7.47, GAL.y);             // landing, west side over the stair well
+  addRail(11.74, 7.47, 11.94, 7.47, GAL.y);             // landing, short guard by the top step
+  addCol(9.42, 9.74, GAL.z0, GAL.z1, 3.0, 4.6);
+  addCol(9.42, 11.78, 5.50, 5.66, 3.0, 4.6);
+  addCol(9.42, 13.9, GAL.z0 - 0.14, GAL.z0 + 0.06, 3.0, 4.6);
+  addCol(13.34, 13.96, 5.42, 7.6, 3.0, 4.6);
+  addCol(11.66, 11.80, 5.50, 7.56, 3.0, 4.6);
+  addCol(11.66, 11.98, 7.42, 7.56, 3.0, 4.6);
+
+  // spiral staircase: parameter phi from -2.5pi (bottom, south) to 0 (top, east)
+  {
+    // center column + collars
+    cyl(0.3, 0.34, ST.y, 20, matDark, ST.cx, ST.y / 2, ST.cz);
+    for (const y of [0.5, 1.55, 2.6, 3.12]) torus(0.33, 0.045, matOrange, ST.cx, y, ST.cz);
+    cyl(0.46, 0.52, 0.16, 20, matDark, ST.cx, 0.08, ST.cz);
+    addCol(ST.cx - 0.36, ST.cx + 0.36, ST.cz - 0.36, ST.cz + 0.36, 0, ST.y);
+    // steps
+    const rise = ST.y / ST.steps;
+    for (let k = 0; k < ST.steps; k++) {
+      const phi = -ST.sweep + (k + 0.5) * (ST.sweep / ST.steps);
+      const rMid = (ST.rIn + ST.rOut) / 2;
+      const top = (k + 1) * rise;
+      const step = box(ST.rOut - ST.rIn, 0.075, 0.56, matSteel, ST.cx + Math.cos(phi) * rMid, top - 0.038, ST.cz - Math.sin(phi) * rMid);
+      step.rotation.y = phi;
+      const nose = box(0.06, 0.02, 0.56, matOrange, ST.cx + Math.cos(phi) * (ST.rOut - 0.05), top + 0.01, ST.cz - Math.sin(phi) * (ST.rOut - 0.05));
+      nose.rotation.y = phi;
+      // underside bracket toward the column
+      const brace = box(0.5, 0.06, 0.2, matDark, ST.cx + Math.cos(phi) * 0.62, top - 0.12, ST.cz - Math.sin(phi) * 0.62);
+      brace.rotation.y = phi;
+    }
+    // outer handrail: posts on every step + two rails following the helix.
+    // Node 0 is left open: that is where the bottom step is entered.
+    const railR = ST.rOut + 0.08;
+    const pts = [];
+    for (let k = 1; k <= ST.steps; k++) {
+      const phi = -ST.sweep + (k / ST.steps) * ST.sweep;
+      const baseY = (k / ST.steps) * ST.y;
+      const px = ST.cx + Math.cos(phi) * railR, pz = ST.cz - Math.sin(phi) * railR;
+      const topY = baseY + 0.98;
+      pipe(px, baseY, pz, px, topY, pz, 0.028, matDark, group, 6);
+      if (pts.length) {
+        const prev = pts[pts.length - 1];
+        pipe(prev.x, prev.y, prev.z, px, topY, pz, 0.036, matOrange, group, 8);
+        pipe(prev.x, prev.y - 0.46, prev.z, px, topY - 0.46, pz, 0.022, matSteel, group, 6);
+      }
+      pts.push({ x: px, z: pz, y: topY });
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Terminal spots (kept near the consoles / holo table / lander)
+  // ---------------------------------------------------------------------------
+  const SPOTS = [
+    { id: 'handel', x: 10.4, z: 11.25, r: 2.1, label: 'Handelsterminal · Fracht verkaufen', short: 'Handel' },
+    { id: 'lander_service', x: 6.3, z: 11.25, r: 2.0, label: 'Lander-Service · Frachtraum & Umbau', short: 'Lander' },
+    { id: 'werkzeuge', x: -11.55, z: 2.5, r: 2.3, label: 'Werkstatt · Werkzeuge & Upgrades', short: 'Werkstatt' },
+    { id: 'anzug', x: -11.55, z: -6.5, r: 2.3, label: 'Anzug · Module & Upgrades', short: 'Anzug' },
+    { id: 'holo', x: HOLO.x, z: HOLO.z + 2.35, r: 2.35, label: 'Holo-Tisch · Schiffsbau & Geschütze', short: 'Holo-Tisch' },
+    { id: 'lander', x: 3.05, z: 10.85, r: 2.3, label: 'Lander besteigen · Zurück zum Asteroiden', short: 'Lander' },
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Consoles along the walls
+  // ---------------------------------------------------------------------------
+  const makeConsole = ({ title, sub, accent, x, z, ry, kind }) => {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    g.rotation.y = ry;
+    scene.add(g);
+    const hex = Number.parseInt(accent.slice(1), 16);
+    const wide = kind === 'werkzeuge';
+    const ped = rbox(wide ? 3.2 : 1.9, 1.0, 0.72, 0.12, matDark, 0, 0.5, 0.6, g);
+    rbox(wide ? 3.26 : 1.96, 0.16, 0.78, 0.06, matOrange, 0, 0.88, 0.6, g);
+    ped.receiveShadow = false;
+    const back = new THREE.Mesh(new RoundedBoxGeometry(1.72, 1.05, 0.1, 2, 0.05), matDark);
+    back.position.set(0, 1.4, 0.58); back.rotation.x = -0.55; g.add(back);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.95), new THREE.MeshBasicMaterial({ map: screenTex(title, sub, accent), toneMapped: false }));
+    screen.position.set(0, 1.4, 0.64); screen.rotation.x = -0.55; g.add(screen);
+    const glow = new THREE.PointLight(hex, 4.5, 5.5, 2);
+    glow.position.set(0, 1.6, 1.0); g.add(glow);
+    // wall sign
+    box(3.2, 0.66, 0.12, matDark, 0, 3.35, -0.74, g);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.56), new THREE.MeshBasicMaterial({ map: signTex(title, accent), toneMapped: false }));
+    sign.position.set(0, 3.35, -0.67); g.add(sign);
+    const local = (mesh, px, py, pz, rx = 0, ry2 = 0, rz = 0) => { mesh.position.set(px, py, pz); mesh.rotation.set(rx, ry2, rz); g.add(mesh); return mesh; };
+    if (kind === 'werkzeuge') {
+      // pegboard with hanging tools
+      rbox(3.5, 1.9, 0.1, 0.04, matHull, 0, 2.25, -0.68, g);
+      rbox(3.56, 0.1, 0.14, 0.04, matOrange, 0, 3.2, -0.66, g);
+      rbox(0.07, 0.95, 0.06, 0.02, matDark, -1.25, 2.28, -0.6, g).rotation.z = 0.3;
+      rbox(0.55, 0.14, 0.08, 0.03, matSteel, -1.07, 2.73, -0.6, g).rotation.z = 0.3;
+      rbox(0.08, 0.9, 0.07, 0.02, matOrange, -0.35, 2.25, -0.6, g);
+      rbox(0.42, 0.26, 0.12, 0.04, matSteel, -0.35, 2.72, -0.6, g);
+      rbox(0.34, 0.44, 0.12, 0.04, matOrange, 0.45, 2.48, -0.6, g);
+      local(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.55, 12), matSteel), 0.45, 2.0, -0.6);
+      local(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 12), matDark), 1.2, 2.35, -0.6, 0, 0, -0.25);
+      rbox(0.3, 0.1, 0.1, 0.03, matSteel, 1.13, 2.66, -0.6, g).rotation.z = -0.25;
+    } else if (kind === 'anzug') {
+      // two suit cabinets flat against the wall, flanking the terminal
+      for (const sx of [-1, 1]) {
+        const gx = sx * 1.62;
+        rbox(1.02, 2.1, 0.34, 0.06, matHull, gx, 1.3, -0.5, g);
+        rbox(0.76, 0.62, 0.04, 0.02, matGlass, gx, 1.75, -0.32, g);
+        rbox(1.04, 0.16, 0.38, 0.04, matOrange, gx, 2.42, -0.5, g);
+        rbox(0.5, 0.24, 0.04, 0.02, matDark, gx, 1.16, -0.32, g);
+        rbox(0.14, 0.56, 0.26, 0.03, matOrange, gx + sx * 0.3, 0.38, -0.5, g);
+        rbox(0.2, 0.12, 0.05, 0.02, matCyan, gx - sx * 0.28, 2.42, -0.3, g);
+      }
+      // hanging pressure suits above the console
+      for (const sx of [-1, 1]) {
+        rbox(0.46, 0.62, 0.3, 0.12, matHull, sx * 0.72, 2.5, -0.56, g);
+        rbox(0.34, 0.22, 0.3, 0.1, matGlass, sx * 0.72, 2.86, -0.56, g);
+        rbox(0.5, 0.14, 0.34, 0.06, matOrange, sx * 0.72, 2.21, -0.56, g);
+      }
+    } else if (kind === 'handel') {
+      // trade rocket model standing beside the terminal
+      local(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.19, 1.1, 14), matHull), 1.45, 0.95, 0.8, 0, 0, 0.14);
+      local(new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.42, 14), matOrange), 1.36, 1.7, 0.8, 0, 0, 0.14);
+      local(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.08, 14), matOrange), 1.49, 0.42, 0.8, 0, 0, 0.14);
+      rbox(0.7, 0.14, 0.7, 0.04, matDark, 1.45, 0.07, 0.8, g).rotation.y = 0.2;
+    } else if (kind === 'lander') {
+      // cargo module rack beside the screen
+      rbox(1.15, 0.12, 0.62, 0.04, matDark, -1.35, 0.92, 0.5, g);
+      rbox(0.44, 0.5, 0.5, 0.07, matHull, -1.62, 1.24, 0.5, g);
+      rbox(0.44, 0.5, 0.5, 0.07, matOrange, -1.12, 1.24, 0.5, g);
+      rbox(0.46, 0.08, 0.52, 0.03, matDark, -1.62, 1.34, 0.5, g);
+      rbox(0.46, 0.08, 0.52, 0.03, matDark, -1.12, 1.34, 0.5, g);
+      rbox(0.8, 0.3, 0.08, 0.03, matSteel, -1.37, 1.78, 0.36, g);
+      local(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 8), matSteel), -1.37, 1.3, 0.22);
+    }
+    return g;
+  };
+  makeConsole({ title: 'HANDELSTERMINAL', sub: 'Fracht · Verkauf', accent: '#5fd0ff', x: 10.4, z: 13.15, ry: Math.PI, kind: 'handel' });
+  makeConsole({ title: 'LANDER-SERVICE', sub: 'Frachtraum & Umbau', accent: '#8fe6a9', x: 6.3, z: 13.15, ry: Math.PI, kind: 'lander' });
+  makeConsole({ title: 'WERKSTATT', sub: 'Werkzeuge & Bohrer', accent: '#ffb14a', x: -13.15, z: 2.5, ry: Math.PI / 2, kind: 'werkzeuge' });
+  makeConsole({ title: 'ANZUG', sub: 'Tank, Jetpack, Module', accent: '#cdb8ff', x: -13.15, z: -6.5, ry: Math.PI / 2, kind: 'anzug' });
+  addCol(8.55, 11.55, 12.2, 14);      // handel (incl. rocket model)
+  addCol(4.85, 8.0, 12.2, 14);        // lander service (incl. module rack)
+  addCol(-14, -12.35, 0.5, 4.5);     // werkzeuge
+  addCol(-14, -12.3, -8.3, -4.7);    // anzug (incl. suit cabinets)
+
