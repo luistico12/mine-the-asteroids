@@ -11,6 +11,7 @@ import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
 import { createUI } from './ui.js';
 import { createTouch } from './touch.js';
+import { buildStationInterior } from './stationInterior.js';
 import { audio } from './audio.js';
 import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
@@ -37,6 +38,7 @@ const state = {
   hasSave: false,
   savedAt: null,
   mode: 'loading',
+  inside: false,
   respawning: false,
   won: false,
   autosaveTimer: 0,
@@ -51,8 +53,11 @@ let renderer = null;
 let camera = null;
 let canvas = null;
 let touch = null;
+let interior = null;
 let touchOn = false;
-let stationFill = null;
+// Set while the game itself releases the mouse (station terminal); the unlock
+// event must not open the pause menu then.
+let suppressUnlock = false;
 const shipTimers = { kanone: 1.2, raketen: 2.0, railgun: 2.6 };
 
 // ---------------------------------------------------------------------------
@@ -204,7 +209,8 @@ function enableTouchUI(on) {
   document.body.classList.toggle('touch-ui', on);
   window.dispatchEvent(new Event('resize'));
   if (player) player.setTouchMode(on);
-  if (touch) touch.setEnabled(on && state.mode === 'playing');
+  if (interior) interior.setTouchMode(on);
+  if (touch) touch.setEnabled(on && (state.mode === 'playing' || state.mode === 'inside'));
   if (on) {
     clearLockRetry();
     ui.showClickHint(false);
@@ -221,9 +227,15 @@ function clearLockRetry() {
   if (lockRetry.timer) { clearTimeout(lockRetry.timer); lockRetry.timer = null; }
 }
 
+function releaseLock() {
+  if (document.pointerLockElement !== canvas) return;
+  suppressUnlock = true;
+  document.exitPointerLock();
+}
+
 function giveUpLock() {
   clearLockRetry();
-  if (state.mode === 'playing' && !player.state.pointerLocked && !touchOn) ui.showClickHint(true);
+  if ((state.mode === 'playing' || state.mode === 'inside') && !player.state.pointerLocked && !touchOn) ui.showClickHint(true);
 }
 
 function scheduleLockRetry() {
@@ -235,7 +247,7 @@ function scheduleLockRetry() {
 function attemptLock() {
   if (!lockRetry.active) return;
   if (document.pointerLockElement === canvas) { clearLockRetry(); return; }
-  if (state.mode !== 'playing') { clearLockRetry(); return; }
+  if (state.mode !== 'playing' && state.mode !== 'inside') { clearLockRetry(); return; }
   try {
     const p = canvas.requestPointerLock();
     if (p && typeof p.catch === 'function') p.catch(() => { scheduleLockRetry(); });
@@ -254,15 +266,16 @@ function requestLock() {
 function showClickHintIfNeeded() {
   setTimeout(() => {
     if (touchOn) return;
-    if (state.mode === 'playing' && !player.state.pointerLocked && !lockRetry.active) ui.showClickHint(true);
+    if ((state.mode === 'playing' || state.mode === 'inside') && !player.state.pointerLocked && !lockRetry.active) ui.showClickHint(true);
   }, 260);
 }
 
 function openPause() {
-  if (state.mode !== 'playing') return;
+  if (state.mode !== 'playing' && state.mode !== 'inside') return;
   clearLockRetry();
   state.mode = 'paused';
   player.setActive(false);
+  if (state.inside) interior.setActive(false);
   ui.showClickHint(false);
   if (touch) touch.setEnabled(false);
   ui.openPause();
@@ -270,48 +283,54 @@ function openPause() {
 }
 
 function resumeFromPause() {
-  state.mode = 'playing';
+  state.mode = state.inside ? 'inside' : 'playing';
   ui.mode = 'playing';
   ui.closePause();
-  player.setActive(true);
+  if (state.inside) interior.setActive(true);
+  else player.setActive(true);
   audio.close();
   if (touchOn) touch.setEnabled(true);
   else { requestLock(); showClickHintIfNeeded(); }
 }
 
 // ---------------------------------------------------------------------------
-// Space station: docking refills the tanks, trade rocket + shops live here.
+// Space station NA-1: board the lander (E), walk through the hangar inside,
+// use the terminals there. Only inside the station the tanks refill.
 // ---------------------------------------------------------------------------
-const stationView = { target: new THREE.Vector3(), tmp: new THREE.Vector3(), init: false };
-
-function openStation() {
-  if (state.mode !== 'playing') return;
-  state.mode = 'station';
+function enterStation() {
+  if (state.mode !== 'playing' || state.inside) return;
+  state.inside = true;
+  state.mode = 'inside';
   player.setActive(false);
+  if (player.state.flashlightOn) player.toggleFlashlight();
   ui.showClickHint(false);
-  if (touch) touch.setEnabled(false);
   // Docking at the station refills the tanks and starts a new shift.
   const stats = getStats(state.upgrades);
   player.oxygen = stats.o2Max;
   player.jetFuel = stats.jetFuelMax;
   state.shiftM3 = 0;
   world.setBeam(false); world.setImpact(false);
-  stationView.init = false;
-  if (stationFill) stationFill.intensity = 1400;
-  camera.fov = 50;
+  interior.scene.add(camera);
+  camera.fov = state.settings.fov;
   camera.updateProjectionMatrix();
-  ui.openStation();
+  interior.enter();
+  ui.setInterior(true);
+  audio.startLoop('mine', 'mine');
+  audio.startLoop('jet', 'jet');
   audio.open();
-  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  if (touch) { touch.setEnabled(touchOn); touch.sync(); }
+  else if (document.pointerLockElement !== canvas) { requestLock(); showClickHintIfNeeded(); }
   saveGame();
+  ui.toast('An Bord von Raumstation NA-1 – Luft und Jetpack voll', 'good', 'rocket');
 }
 
-function closeStation() {
-  if (state.mode !== 'station') return;
+function exitStation() {
+  if (!state.inside || state.mode === 'station') return;
+  state.inside = false;
   state.mode = 'playing';
-  ui.mode = 'playing';
-  ui.closeStation();
-  if (stationFill) stationFill.intensity = 0;
+  interior.setActive(false);
+  world.scene.add(camera);
+  ui.setInterior(false);
   camera.fov = state.settings.fov;
   camera.updateProjectionMatrix();
   player.setActive(true);
@@ -319,30 +338,35 @@ function closeStation() {
   else { requestLock(); showClickHintIfNeeded(); }
   audio.close();
   saveGame();
+  ui.toast('Zurück auf Asteroid 2037 XK', '', 'pickaxe');
 }
 
-function updateStationCamera(dt, t) {
-  const st = world.station.position, C = world.center;
-  const th = world.station.state.theta;
-  // close cinematic view: outside of the orbit, slightly behind the station,
-  // so the station fills the right half and the asteroid curves below
-  const radX = Math.cos(th), radZ = Math.sin(th);
-  const tanX = -Math.sin(th), tanZ = Math.cos(th);
-  let cx = st.x + radX * 30 - tanX * 38;
-  let cy = st.y + 12 + Math.sin(t * 0.11) * 1.5;
-  let cz = st.z + radZ * 30 - tanZ * 38;
-  // never push the camera into the rock
-  const dc = Math.hypot(cx - C.x, cy - C.y, cz - C.z);
-  if (dc < 96) { const k = 96 / (dc || 1); cx = C.x + (cx - C.x) * k; cy = C.y + (cy - C.y) * k; cz = C.z + (cz - C.z) * k; }
-  camera.position.set(cx, cy, cz);
-  // look a little left and below the station so it sits in the free right half
-  const dx = st.x - cx, dz = st.z - cz;
-  const dl = Math.hypot(dx, dz) || 1;
-  const rx = -dz / dl, rz = dx / dl;
-  const tx = st.x - rx * 19, ty = st.y - 3, tz = st.z - rz * 19;
-  if (!stationView.init) { stationView.target.set(tx, ty, tz); stationView.init = true; }
-  else stationView.target.lerp(stationView.tmp.set(tx, ty, tz), 1 - Math.exp(-6 * dt));
-  camera.lookAt(stationView.target);
+function useInteract(id) {
+  if (id === 'lander') exitStation();
+  else openStation(id);
+}
+
+function openStation(tab = 'handel') {
+  if (!state.inside || state.mode !== 'inside') return;
+  state.mode = 'station';
+  interior.setActive(false);
+  ui.showClickHint(false);
+  ui.setPrompt(null);
+  if (touch) touch.setEnabled(false);
+  releaseLock();
+  ui.openStation(tab);
+  audio.open();
+  saveGame();
+}
+
+function closeStation() {
+  if (state.mode !== 'station') return;
+  state.mode = 'inside';
+  ui.closeStation();
+  interior.setActive(true);
+  if (touchOn) { touch.setEnabled(true); touch.sync(); }
+  else { requestLock(); showClickHintIfNeeded(); }
+  saveGame();
 }
 
 function syncShipGuns() {
@@ -354,6 +378,12 @@ function winGame() {
   if (state.won) return;
   state.won = true;
   state.mode = 'won';
+  if (state.inside) {
+    state.inside = false;
+    interior.setActive(false);
+    world.scene.add(camera);
+    ui.setInterior(false);
+  }
   player.setActive(false);
   ui.showClickHint(false);
   if (touch) touch.setEnabled(false);
@@ -368,8 +398,12 @@ function winGame() {
 function startGame() {
   inGame = true;
   state.mode = 'playing';
+  state.inside = false;
   state.respawning = false;
   state.won = false;
+  if (interior) interior.setActive(false);
+  world.scene.add(camera);
+  ui.setInterior(false);
   state.autosaveTimer = 0;
   state.shiftM3 = 0;
   for (const k of Object.keys(oreAcc)) delete oreAcc[k];
@@ -410,7 +444,11 @@ function goToMenu(save = true) {
   clearLockRetry();
   inGame = false;
   state.mode = 'menu';
+  state.inside = false;
   state.respawning = false;
+  if (interior) interior.setActive(false);
+  world.scene.add(camera);
+  ui.setInterior(false);
   player.setActive(false);
   ui.showClickHint(false);
   if (touch) touch.setEnabled(false);
@@ -707,7 +745,7 @@ const playerHooks = {
   },
   onDig: (res) => onDig(res),
   onOxygenEmpty: () => handleOxygenEmpty(),
-  onInteract: () => openStation(),
+  onInteract: () => enterStation(),
   onToolDenied: (i) => {
     audio.deny();
     const t = TOOLS[i];
@@ -825,20 +863,34 @@ function frame(now) {
       state.autosaveTimer += dt;
       if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
     }
-  } else if (state.mode === 'station') {
+  } else if (state.mode === 'inside' || state.mode === 'station') {
     state.stats.playtime += dt;
     updateShipGuns(dt, stats);
     world.update(dt, t, player.pos, 'station');
-    updateStationCamera(dt, t);
-    oreToastTimer += dt;
-    if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) { flushOreToasts(); if (ui.refreshStation) ui.refreshStation(); }
+    const clock = asteroidClock(state.progress);
+    const board = { remaining: ASTEROID_TOTAL - state.progress, day: clock.day, impactIn: clock.impactIn, shiftM3: state.shiftM3 };
+    interior.update(dt, t, board);
+    if (state.mode === 'inside') {
+      ui.updateInsideHUD({ ...board, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul) });
+      touch.sync();
+      oreToastTimer += dt;
+      if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) flushOreToasts();
+      if (state.settings.autosave) {
+        state.autosaveTimer += dt;
+        if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
+      }
+    } else {
+      oreToastTimer += dt;
+      if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) { flushOreToasts(); if (ui.refreshStation) ui.refreshStation(); }
+    }
   } else if (state.mode === 'paused' || state.mode === 'won' || (state.mode === 'settings' && inGame)) {
     world.update(dt, t, player.pos, 'paused');
+    if (state.inside) interior.update(dt, t, null);
   } else {
     updateMenuCamera(t);
     world.update(dt, t, null, 'menu');
   }
-  renderer.render(world.scene, camera);
+  renderer.render(state.inside ? interior.scene : world.scene, camera);
 }
 
 // ---------------------------------------------------------------------------
@@ -860,18 +912,16 @@ async function boot() {
 
   camera = new THREE.PerspectiveCamera(menuFov(), window.innerWidth / window.innerHeight, 0.05, 900);
   camera.rotation.order = 'YXZ';
-  stationFill = new THREE.PointLight(0xcfe2ff, 0, 180, 1.4);
-  camera.add(stationFill);
 
   ui = createUI(handlers);
   const tips = [
-    'Tipp: Mit E an der Lander-Luke fliegst du zur Raumstation NA-1. Dort kaufst du Werkzeuge, Anzug-Teile und Schiffsgeschütze.',
+    'Tipp: Mit E an der Lander-Luke fliegst du zur Raumstation NA-1. Dort läufst du durch den Hangar zu den Terminals.',
     'Tipp: Die Luft geht überall auf dem Asteroiden aus – nur an Bord der Raumstation wird sie wieder aufgefüllt.',
     'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst am Lander auf.',
-    'Tipp: Auf der Raumstation verkauft die Handelsrakete deine ganze Fracht – Gestein und Erz.',
+    'Tipp: An Bord der Station verkauft die Handelsrakete deine ganze Fracht – Gestein und Erz.',
     'Tipp: Die Geschütze der Raumstation feuern von allein auf den Asteroiden, sobald du sie kaufst.',
+    'Tipp: Große Felsbrocken brechen beim Graben los und treiben davon. Der Bohrer frisst sich ohne Pause in den Fels.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Schwerkraft zieht dich immer zur Mitte.',
-    'Tipp: Farbige Adern und leuchtende Kristalle zeigen Erz. Tiefer unten warten seltene Erze.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
 
@@ -883,8 +933,14 @@ async function boot() {
   world = createWorld(renderer, T);
   world.scene.add(camera);
   player = createPlayer(camera, world, playerHooks);
+  interior = buildStationInterior({
+    camera, T,
+    hooks: { useInteract, setPrompt: (text) => ui.setPrompt(text) },
+  });
   touch = createTouch({
     player,
+    interior,
+    isInside: () => state.inside,
     getStats: () => getStats(state.upgrades),
     getSettings: () => state.settings,
     onPause: () => openPause(),
@@ -907,7 +963,7 @@ async function boot() {
 
   canvas.addEventListener('click', () => {
     if (touchOn) return;
-    if (state.mode === 'playing' && !player.state.pointerLocked) {
+    if ((state.mode === 'playing' || state.mode === 'inside') && !player.state.pointerLocked) {
       audio.init();
       audio.startLoop('mine', 'mine');
       audio.startLoop('jet', 'jet');
@@ -916,9 +972,9 @@ async function boot() {
   });
 
   document.addEventListener('mousemove', (e) => {
-    if (state.mode === 'playing' && document.pointerLockElement === canvas) {
-      player.onMouseMove(e.movementX || 0, e.movementY || 0, state.settings.sensitivity);
-    }
+    if (document.pointerLockElement !== canvas) return;
+    if (state.mode === 'playing') player.onMouseMove(e.movementX || 0, e.movementY || 0, state.settings.sensitivity);
+    else if (state.mode === 'inside') interior.onMouseMove(e.movementX || 0, e.movementY || 0, state.settings.sensitivity);
   });
 
   document.addEventListener('pointerlockchange', () => {
@@ -927,7 +983,9 @@ async function boot() {
     if (locked) {
       clearLockRetry();
       ui.showClickHint(false);
-    } else if (state.mode === 'playing' && !state.respawning && !touchOn) {
+    } else if (suppressUnlock) {
+      suppressUnlock = false;
+    } else if ((state.mode === 'playing' && !state.respawning && !touchOn) || (state.mode === 'inside' && !touchOn)) {
       clearLockRetry();
       openPause();
     }
@@ -940,7 +998,7 @@ async function boot() {
 
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented) return;
-    if (e.code === 'Escape' && state.mode === 'playing' && !player.state.pointerLocked) {
+    if (e.code === 'Escape' && (state.mode === 'playing' || state.mode === 'inside') && !player.state.pointerLocked) {
       e.preventDefault();
       openPause();
     }
@@ -970,7 +1028,7 @@ async function boot() {
   window.addEventListener('contextmenu', (e) => { if (touchOn) e.preventDefault(); });
 
   window.__mta = {
-    state, player, world, ui, touch, openStation, closeStation, openPause, startGame, goToMenu, applySettings, enableTouchUI,
+    state, player, world, ui, touch, interior, openStation, closeStation, enterStation, exitStation, openPause, startGame, goToMenu, applySettings, enableTouchUI,
     addProgress, sendTrade: sendTradeRocket, buyUpgrade, totalCargo, cargoValue, getStats: () => getStats(state.upgrades),
   };
   lastFrame = performance.now();
