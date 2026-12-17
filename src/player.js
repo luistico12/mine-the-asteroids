@@ -547,9 +547,9 @@ export function createPlayer(camera, world, hooks) {
       if (state.oxygen <= 0) hooks.onOxygenEmpty();
     }
 
-    // interaction proximity: the lander hatch takes the miner back to the station
+    // interaction proximity: every lander airlock takes the miner back to the station
     state.nearInteract = null;
-    if (!state.respawning && pos.distanceTo(world.lander.board) < 2.9) state.nearInteract = 'lander';
+    if (!state.respawning && world.lander.boards.some((b) => pos.distanceTo(b) < 2.7)) state.nearInteract = 'lander';
 
     // -----------------------------------------------------------------------
     // Mining with the active tool
@@ -594,7 +594,6 @@ export function createPlayer(camera, world, hooks) {
             world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd2a0, 3, 2.8);
             if (Math.random() < 0.5) world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, 1, 0.8);
             if (Math.random() < 0.16) world.spawnDust(hitPoint, 1, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
-            if (Math.random() < 0.1) world.spawnDebris(hitPoint, 1, 0.65);
           }
           toolKick = Math.max(toolKick, 0.04);
           if (settings.shake) shake = Math.max(shake, 0.028);
@@ -617,7 +616,6 @@ export function createPlayer(camera, world, hooks) {
             if (oreKey && Math.random() < 0.5) world.spawnChunks(hitPoint, ORE_TYPES[oreKey].chunk, 1);
             else if (!oreKey && Math.random() < 0.2) world.spawnChunks(hitPoint, 0x8d8880, 1);
             if (Math.random() < 0.12) world.spawnDust(hitPoint, 1, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
-            if (Math.random() < 0.05) world.spawnDebris(hitPoint, 1, 0.6);
           }
           toolKick = Math.max(toolKick, tool.id === 'plasma' ? 0.05 : 0.035);
           if (settings.shake) shake = Math.max(shake, tool.id === 'plasma' ? 0.05 : 0.032);
@@ -633,7 +631,6 @@ export function createPlayer(camera, world, hooks) {
             const power = ts.power, radius = ts.radius;
             world.launchMissile(muzzlePos, target, (hit) => {
               world.explode(hit, radius, 0xffa040, 6);
-              world.spawnDebris(hit, 4, 1.3);
               world.spawnDust(hit, 3, 0xb5aea3);
               const dr = world.dig(hit, 1, power, radius);
               if (settings.shake) shake = Math.max(shake, 0.07);
@@ -662,7 +659,6 @@ export function createPlayer(camera, world, hooks) {
           const heavy = tool.id === 'sledge';
           world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd9a8, heavy ? 24 : 14, heavy ? 5.4 : 4.6);
           world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, heavy ? 7 : 4, heavy ? 1.6 : 1.35);
-          world.spawnDebris(hitPoint, heavy ? 3 : 2, heavy ? 1.25 : 0.9);
           world.spawnDust(hitPoint, heavy ? 3 : 2, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
           world.explode(hitPoint, heavy ? 0.55 : 0.35, 0xffcf9a, 0);
           audio.rockBreak();
