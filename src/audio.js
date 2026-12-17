@@ -95,6 +95,18 @@ class AudioSys {
     this.noise(0.32, { vol: 0.24, freq: 420, q: 0.6, type: 'lowpass', slide: -260 });
     this.tone(110, 0.22, { type: 'sine', vol: 0.2, slide: -50 });
   }
+  swing(kind) {
+    if (kind === 'sledge') this.noise(0.2, { vol: 0.1, freq: 520, q: 0.7, slide: -260 });
+    else this.noise(0.12, { vol: 0.07, freq: 820, q: 0.8, slide: -380 });
+  }
+  explode() {
+    this.noise(0.5, { vol: 0.3, freq: 240, q: 0.5, type: 'lowpass', slide: -170 });
+    this.tone(70, 0.38, { type: 'sine', vol: 0.26, slide: -38 });
+  }
+  launch() {
+    this.noise(0.26, { vol: 0.16, freq: 1400, q: 0.9, slide: -950 });
+    this.tone(320, 0.2, { type: 'sawtooth', vol: 0.07, slide: -200 });
+  }
   jump() { this.tone(240, 0.12, { type: 'sine', vol: 0.1, slide: 180 }); }
   land() { this.noise(0.12, { vol: 0.14, freq: 240, q: 0.7, type: 'lowpass' }); }
   step() { this.noise(0.05, { vol: 0.045, freq: 380 + Math.random() * 160, q: 1.2, type: 'lowpass' }); }

@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 
 // ---------------------------------------------------------------------------
-// Editable heightfield terrain. The ground can be dug away with the laser.
-// Ore veins are spheres embedded in the ground; digging through them yields ore.
+// Editable heightfield of the asteroid surface. The rock can be dug away with
+// every tool; ore veins are spheres embedded in the rock. Digging through them
+// yields ore.
 // ---------------------------------------------------------------------------
-export const DIG = { x0: -48, x1: 48, z0: -32, z1: 112, cs: 0.8, maxDepth: 12 };
-export const FIELD = { x: 0, z: 68, r: 30 };
-export const PROTECT = { minX: -14, maxX: 18, minZ: -28, maxZ: 0 };
+export const DIG = { x0: -40, x1: 40, z0: -40, z1: 40, cs: 0.8, maxDepth: 14 };
+export const FIELD = { x: 0, z: 4, r: 25 };
+export const LANDER = { x: 0, z: -13, flatR: 5.6 };
+export const PLAY_RADIUS = 31.5;
+export const DIG_RADIUS = 33;
 export const ORE_UNITS_PER_M3 = 1.1;
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-
 export const ORE_TYPES = {
-  eisen: { key: 'eisen', name: 'Eisenader', tint: [1.7, 1.9, 2.6], spark: 0xc8d0dc, chunk: 0x9aa3ad, weight: 32, rMin: 1.9, rMax: 3.0 },
-  titan: { key: 'titan', name: 'Titanader', tint: [0.9, 3.0, 8.0], spark: 0x7fb7c9, chunk: 0x7fb7c9, weight: 26, rMin: 1.7, rMax: 2.7 },
-  gold: { key: 'gold', name: 'Goldader', tint: [4.6, 3.5, 0.25], spark: 0xffc233, chunk: 0xf5b51f, weight: 18, rMin: 1.5, rMax: 2.4 },
-  kryo: { key: 'kryo', name: 'Kryoader', tint: [0.8, 5.5, 13.0], spark: 0x7fe3ff, chunk: 0x7fe3ff, weight: 13, rMin: 1.3, rMax: 2.1 },
-  iridium: { key: 'iridium', name: 'Iridiumader', tint: [3.0, 1.7, 9.0], spark: 0xd9c2ff, chunk: 0xcbb4ff, weight: 11, rMin: 1.2, rMax: 1.9 },
+  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, weight: 34, rMin: 1.9, rMax: 3.0 },
+  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, weight: 30, rMin: 1.8, rMax: 2.9 },
+  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, weight: 18, rMin: 1.5, rMax: 2.4 },
+  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, weight: 11, rMin: 1.3, rMax: 2.1 },
+  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, weight: 7, rMin: 1.2, rMax: 1.9 },
 };
 
 function makeRng(seed) {
@@ -28,7 +29,9 @@ function makeRng(seed) {
 }
 
 export function isProtected(x, z) {
-  return x > PROTECT.minX && x < PROTECT.maxX && z > PROTECT.minZ && z < PROTECT.maxZ;
+  const dx = x - LANDER.x, dz = z - LANDER.z;
+  if (dx * dx + dz * dz < LANDER.flatR * LANDER.flatR) return true;
+  return x * x + z * z > DIG_RADIUS * DIG_RADIUS;
 }
 
 export function createTerrain(ctx) {
@@ -77,12 +80,13 @@ export function createTerrain(ctx) {
   const mat = new THREE.MeshStandardMaterial({
     map: cloneTex(T.ground.map, 1, 1),
     normalMap: cloneTex(T.ground.normalMap, 1, 1),
-    normalScale: new THREE.Vector2(1.5, 1.5),
+    normalScale: new THREE.Vector2(1.6, 1.6),
     vertexColors: true,
-    roughness: 0.94, metalness: 0.02,
+    roughness: 0.96, metalness: 0.02,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
+  mesh.castShadow = true;
   mesh.frustumCulled = false;
   scene.add(mesh);
 
@@ -111,19 +115,19 @@ export function createTerrain(ctx) {
     const v = {
       id: veins.length, key, type, name: type.name,
       cx: x, cy, cz: z, r, top: cy + r, bottom: cy - r,
-      total, remaining: total, markers: [],
+      total, remaining: total, markers: [], glow: null, phase: rnd() * 6.28,
     };
     veins.push(v);
     return v;
   };
 
-  // starter veins near the field entrance (north side, where the rover arrives)
-  addVein('eisen', -3.6, 46.5, 2.3, 2.3 * 0.62);
-  addVein('titan', 5.6, 48.6, 2.0, 2.0 * 0.7);
-  addVein('gold', 0.6, 53.2, 1.7, 1.7 * 0.55);
+  // starter veins in front of the lander spawn
+  addVein('eisen', -2.6, 0.8, 2.2, 2.2 * 0.62);
+  addVein('eis', 3.4, 2.4, 2.4, 2.4 * 0.55);
+  addVein('gold', 0.6, 6.2, 1.8, 1.8 * 0.58);
 
   let guard = 0;
-  while (veins.length < 33 && guard++ < 600) {
+  while (veins.length < 40 && guard++ < 900) {
     const key = pickOre();
     const type = ORE_TYPES[key];
     const r = type.rMin + rnd() * (type.rMax - type.rMin);
@@ -131,11 +135,12 @@ export function createTerrain(ctx) {
     const d = Math.sqrt(rnd()) * (FIELD.r - 3);
     const x = FIELD.x + Math.cos(a) * d;
     const z = FIELD.z + Math.sin(a) * d;
-    if (veins.some((v) => Math.hypot(v.cx - x, v.cz - z) < 4.6)) continue;
+    if (isProtected(x, z)) continue;
+    if (veins.some((v) => Math.hypot(v.cx - x, v.cz - z) < 4.4)) continue;
     const roll = rnd();
     let depth;
-    if (roll < 0.4) depth = r * (0.58 + rnd() * 0.34); // outcrop
-    else if (roll < 0.75) depth = r + 0.5 + rnd() * 2.0; // medium
+    if (roll < 0.42) depth = r * (0.56 + rnd() * 0.3); // outcrop
+    else if (roll < 0.75) depth = r + 0.6 + rnd() * 2.0; // medium
     else depth = r + 2.5 + rnd() * 4.0; // deep
     addVein(key, x, z, r, depth);
   }
@@ -199,36 +204,49 @@ export function createTerrain(ctx) {
   posAttr.needsUpdate = true; norAttr.needsUpdate = true; colAttr.needsUpdate = true;
 
   // -------------------------------------------------------------------------
-  // Surface markers for shallow veins
+  // Surface markers + glow for shallow veins
   // -------------------------------------------------------------------------
-  const markerMats = {
-    eisen: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.45, metalness: 0.55, emissive: 0x1a1d24, emissiveIntensity: 0.4 }),
-    titan: new THREE.MeshStandardMaterial({ color: 0x7fb7c9, roughness: 0.35, metalness: 0.5, emissive: 0x123a4a, emissiveIntensity: 0.6 }),
-    gold: new THREE.MeshStandardMaterial({ color: 0xf5b51f, roughness: 0.28, metalness: 0.85, emissive: 0x6b4200, emissiveIntensity: 0.55 }),
-    kryo: new THREE.MeshStandardMaterial({ color: 0x7fdcf8, roughness: 0.2, metalness: 0.2, emissive: 0x2fb4f0, emissiveIntensity: 1.05 }),
-    iridium: new THREE.MeshStandardMaterial({ color: 0xcbb4ff, roughness: 0.25, metalness: 0.3, emissive: 0x7a4fff, emissiveIntensity: 1.1 }),
-  };
+  const markerMats = {};
+  for (const key of Object.keys(ORE_TYPES)) {
+    const t = ORE_TYPES[key];
+    const crystal = key === 'eis' || key === 'kryo' || key === 'plasmit';
+    markerMats[key] = new THREE.MeshStandardMaterial({
+      color: t.chunk, roughness: crystal ? 0.22 : 0.42, metalness: key === 'gold' ? 0.8 : 0.3,
+      emissive: t.emissive, emissiveIntensity: crystal ? 1.35 : 0.8, flatShading: true,
+    });
+  }
   const crystalGeo = new THREE.OctahedronGeometry(1, 0);
   const nuggetGeo = new THREE.DodecahedronGeometry(1, 0);
   const markers = [];
   for (const v of veins) {
-    const n = v.top > terrainHeight(v.cx, v.cz) - 0.35 ? 5 : 0;
+    const surf = terrainHeight(v.cx, v.cz);
+    if (v.top > surf - 0.7 && v.top < surf + 4) {
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: T.glow.map, color: v.type.glow, transparent: true, opacity: 0.2,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+      }));
+      sprite.position.set(v.cx, Math.min(v.top, surf + 0.3), v.cz);
+      sprite.scale.set(v.r * 2.6, v.r * 1.3, 1);
+      scene.add(sprite);
+      v.glow = sprite;
+    }
+    const n = v.top > surf - 0.6 ? 8 : 0;
     for (let m = 0; m < n; m++) {
       const a = rnd() * Math.PI * 2;
-      const d = Math.sqrt(rnd()) * v.r * 0.72;
+      const d = Math.sqrt(rnd()) * v.r * 0.74;
       const x = v.cx + Math.cos(a) * d, z = v.cz + Math.sin(a) * d;
       const half = veinHalf(v, x, z);
       if (half <= 0) continue;
-      if (v.cy + half < terrainHeight(x, z) - 0.3) continue;
-      const crystal = v.key === 'kryo' || v.key === 'iridium';
+      if (v.cy + half < terrainHeight(x, z) - 0.45) continue;
+      const crystal = v.key === 'eis' || v.key === 'kryo' || v.key === 'plasmit';
       const mesh = new THREE.Mesh(crystal ? crystalGeo : nuggetGeo, markerMats[v.key]);
-      const s = 0.15 + rnd() * 0.14;
-      mesh.scale.set(s, s * (crystal ? 2.1 : 1.25), s);
-      mesh.rotation.set(rnd() * 0.8 - 0.4, rnd() * 6, rnd() * 0.8 - 0.4);
-      mesh.position.set(x, terrainHeight(x, z) + s * 0.35, z);
+      const s = 0.16 + rnd() * 0.16;
+      mesh.scale.set(s, s * (crystal ? 2.2 : 1.2), s);
+      mesh.rotation.set(rnd() * 0.9 - 0.45, rnd() * 6, rnd() * 0.9 - 0.45);
+      mesh.position.set(x, terrainHeight(x, z) + s * 0.3, z);
       mesh.castShadow = true;
       scene.add(mesh);
-      const marker = { mesh, x, z, vein: v };
+      const marker = { mesh, x, z, vein: v, lift: s * 0.3 };
       markers.push(marker);
       v.markers.push(marker);
     }
@@ -244,6 +262,16 @@ export function createTerrain(ctx) {
     const tx = fx - i, tz = fz - j;
     const k = j * vx + i;
     const h00 = h[k], h10 = h[k + 1], h01 = h[k + vx], h11 = h[k + vx + 1];
+    return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
+  };
+
+  const origAt = (x, z) => {
+    const fx = (x - x0) / cs, fz = (z - z0) / cs;
+    if (fx < 0 || fx > nx || fz < 0 || fz > nz) return terrainHeight(x, z);
+    const i = Math.min(nx - 1, Math.floor(fx)), j = Math.min(nz - 1, Math.floor(fz));
+    const tx = fx - i, tz = fz - j;
+    const k = j * vx + i;
+    const h00 = orig[k], h10 = orig[k + 1], h01 = orig[k + vx], h11 = orig[k + vx + 1];
     return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
   };
 
@@ -330,18 +358,89 @@ export function createTerrain(ctx) {
     return { vein: best, dist: bestD, depth: surf - best.top };
   };
 
-  const update = () => {
+  // Pick a surface point for a ship gun: rock must still be there.
+  const shipTarget = (playerPos) => {
+    for (let tries = 0; tries < 28; tries++) {
+      let x, z;
+      if (playerPos && tries < 16 && Math.random() < 0.5) {
+        const a = Math.random() * Math.PI * 2, d = 7 + Math.random() * 10;
+        x = playerPos.x + Math.cos(a) * d; z = playerPos.z + Math.sin(a) * d;
+        if (isProtected(x, z)) continue;
+      } else {
+        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * (FIELD.r - 2);
+        x = FIELD.x + Math.cos(a) * d; z = FIELD.z + Math.sin(a) * d;
+        if (isProtected(x, z)) continue;
+      }
+      const hh = heightAt(x, z), oo = origAt(x, z);
+      if (oo - hh > 0.45 || tries > 18) return new THREE.Vector3(x, hh, z);
+    }
+    return null;
+  };
+
+  // -------------------------------------------------------------------------
+  // Save / restore of the dug shape and remaining ore
+  // -------------------------------------------------------------------------
+  const redrawAll = () => {
+    for (let j = 0; j < vz; j++) for (let i = 0; i < vx; i++) updateVertex(i, j);
+    posAttr.needsUpdate = true; norAttr.needsUpdate = true; colAttr.needsUpdate = true;
+    dMinI = nx; dMaxI = 0; dMinJ = nz; dMaxJ = 0;
+  };
+
+  const serialize = () => {
+    const out = new Uint16Array(count);
+    for (let k = 0; k < count; k++) out[k] = Math.max(0, Math.min(65535, Math.round((orig[k] - h[k]) * 100)));
+    const bytes = new Uint8Array(out.buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x2000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x2000));
+    return { d: btoa(bin), v: veins.map((v) => Math.round((v.total > 0 ? v.remaining / v.total : 0) * 1000)) };
+  };
+
+  const restore = (data) => {
+    if (!data || typeof data.d !== 'string') return false;
+    try {
+      const bin = atob(data.d);
+      if (bin.length !== count * 2) return false;
+      for (let k = 0; k < count; k++) {
+        const dep = (bin.charCodeAt(k * 2) | (bin.charCodeAt(k * 2 + 1) << 8)) / 100;
+        h[k] = orig[k] - Math.min(maxDepth, dep);
+      }
+      if (Array.isArray(data.v)) {
+        for (let i = 0; i < veins.length; i++) {
+          const frac = i < data.v.length ? Math.max(0, Math.min(1, data.v[i] / 1000)) : 1;
+          veins[i].remaining = veins[i].total * frac;
+        }
+      }
+      redrawAll();
+      return true;
+    } catch { return false; }
+  };
+
+  const reset = () => {
+    h.set(orig);
+    for (const v of veins) v.remaining = v.total;
+    redrawAll();
+  };
+
+  const update = (dt, t) => {
     for (const m of markers) {
       const v = m.vein;
       const th = heightAt(m.x, m.z);
-      const show = v.remaining > 0.01 && th > v.top - 0.35;
+      const show = v.remaining > 0.01 && th < v.top + 0.55 && th > v.top - 0.8;
       m.mesh.visible = show;
-      if (show) m.mesh.position.y = th + m.mesh.scale.y * 0.28;
+      if (show) m.mesh.position.y = th + m.lift;
+    }
+    for (const v of veins) {
+      if (!v.glow) continue;
+      const show = v.remaining > 0.01;
+      v.glow.visible = show;
+      if (show) {
+        v.glow.material.opacity = 0.14 + 0.1 * (0.5 + 0.5 * Math.sin(t * 2.2 + v.phase));
+      }
     }
   };
 
   return {
-    mesh, veins, markers, heightAt, dig, raycast, oreAt, nearestVein, update,
-    isProtected,
+    mesh, veins, markers, heightAt, origAt, dig, raycast, oreAt, nearestVein, update,
+    isProtected, shipTarget, serialize, restore, reset,
   };
 }

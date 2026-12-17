@@ -1,30 +1,49 @@
 import * as THREE from 'three';
-import { buildStationAndRocket } from './world-station.js';
-import { createTerrain, DIG } from './terrain.js';
-import { createRover } from './rover.js';
-
-export const FLOOR_Y = 0.14;
-export const STATION = {
-  minX: -5.6, maxX: 5.6, minZ: -21.2, maxZ: -12.0,
-  innerMinX: -5.22, innerMaxX: 5.22, innerMinZ: -20.8, innerMaxZ: -12.2,
-  floorY: FLOOR_Y,
-};
-export const PAD = { x: 10.6, z: -9.2, r: 4.3, top: 0.26 };
-export const SPAWN = { x: 0, y: FLOOR_Y, z: -14.4, yaw: Math.PI };
-export const TERMINAL_POINT = new THREE.Vector3(-3.95, FLOOR_Y, -16.6);
-export const ROCKET_POINT = new THREE.Vector3(8.0, 0.4, -9.2);
+import { buildLander, LANDER_POS } from './lander.js';
+import { createTerrain, DIG, ORE_TYPES } from './terrain.js';
+import { audio } from './audio.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
+// ---------------------------------------------------------------------------
+// Height of the asteroid surface. Rolling rock, impact craters, a flat pad
+// for the lander and a high rim that frames the horizon against space.
+// ---------------------------------------------------------------------------
+const CRATERS = [
+  { x: 7.5, z: 9.5, r: 5.4, d: 1.9 },
+  { x: -9.5, z: 4.0, r: 4.0, d: 1.35 },
+  { x: 2.0, z: 19.0, r: 4.4, d: 1.4 },
+  { x: -5.0, z: 13.5, r: 2.6, d: 0.8 },
+  { x: 13.0, z: 1.5, r: 3.0, d: 0.95 },
+  { x: -13.0, z: -1.5, r: 3.2, d: 1.0 },
+  { x: 9.0, z: -4.0, r: 2.2, d: 0.6 },
+];
+
 export function terrainHeight(x, z) {
-  const h = 1.7 * Math.sin(x * 0.045) * Math.cos(z * 0.05)
-    + 0.9 * Math.sin(x * 0.11 + 1.3) * Math.sin(z * 0.09 + 0.4)
-    + 0.35 * Math.sin(x * 0.23) * Math.cos(z * 0.19);
-  const dx = Math.abs(x - 2.5) / 14.5;
-  const dz = Math.abs(z + 13.5) / 13.5;
-  const d = Math.max(dx, dz);
-  return h * smoothstep(0.72, 1.3, d);
+  const r = Math.hypot(x, z);
+  const a = Math.atan2(z, x);
+  let h = 0.48 * Math.sin(x * 0.19 + 0.5) * Math.cos(z * 0.17)
+    + 0.3 * Math.sin(x * 0.41 + 1.3) * Math.sin(z * 0.33 + 0.4)
+    + 0.15 * Math.sin(x * 0.85) * Math.cos(z * 0.79 + 2.0);
+  for (const c of CRATERS) {
+    const dx = x - c.x, dz = z - c.z;
+    const dr = Math.hypot(dx, dz) / c.r;
+    if (dr < 1.6) {
+      const bowl = dr < 1 ? -c.d * Math.pow(1 - dr * dr, 1.4) : 0;
+      const rim = c.d * 0.36 * Math.exp(-Math.pow((dr - 1.02) / 0.2, 2));
+      h += bowl + rim;
+    }
+  }
+  h += 1.5 * Math.exp(-(Math.pow(x - 15, 2) + Math.pow(z - 14, 2)) / 34)
+    + 1.2 * Math.exp(-(Math.pow(x + 15, 2) + Math.pow(z - 15, 2)) / 30);
+  const rimWave = 5.6 + 1.8 * Math.sin(a * 3 + 0.8) + 1.0 * Math.sin(a * 7 + 2.1) + 0.5 * Math.sin(a * 13 + 0.3);
+  h += smoothstep(25, 37, r) * rimWave;
+  h += smoothstep(37, 70, r) * (2.4 * Math.sin(x * 0.07 + 0.4) * Math.cos(z * 0.065 + 1.0) + 1.2 * Math.sin(x * 0.15) * Math.sin(z * 0.13));
+  h -= smoothstep(85, 130, r) * 14;
+  const drL = Math.hypot(x - LANDER_POS.x, z - LANDER_POS.z);
+  h *= smoothstep(5.0, 11.5, drL);
+  return h;
 }
 
 function makeRng(seed) {
@@ -33,24 +52,6 @@ function makeRng(seed) {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s / 4294967296;
   };
-}
-
-function ringTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
-  const ctx = c.getContext('2d');
-  const g = ctx.createRadialGradient(128, 128, 40, 128, 128, 128);
-  g.addColorStop(0, 'rgba(255,220,170,0)');
-  g.addColorStop(0.45, 'rgba(255,214,160,0.05)');
-  g.addColorStop(0.62, 'rgba(255,214,160,0.55)');
-  g.addColorStop(0.7, 'rgba(255,236,200,0.15)');
-  g.addColorStop(0.78, 'rgba(255,206,150,0.45)');
-  g.addColorStop(0.92, 'rgba(255,206,150,0.08)');
-  g.addColorStop(1, 'rgba(255,206,150,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
 }
 
 const rayBox = (o, d, b) => {
@@ -79,19 +80,20 @@ const rayBox = (o, d, b) => {
   return tmin;
 };
 
+const EARTH_POS = new THREE.Vector3(-52, 74, 152);
+
 export function createWorld(renderer, T) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x070912);
-  scene.fog = new THREE.FogExp2(0x1a1322, 0.0068);
+  scene.background = new THREE.Color(0x03040a);
+  scene.fog = new THREE.FogExp2(0x06070e, 0.0028);
 
   const colliders = [];
   const textureList = [];
-  const rnd = makeRng(20261216);
+  const rnd = makeRng(20371216);
 
   const addCollider = (cx, cy, cz, w, h, d) => {
     colliders.push({ minX: cx - w / 2, maxX: cx + w / 2, minY: cy - h / 2, maxY: cy + h / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
   };
-
   const cloneTex = (t, rx = 1, ry = 1) => {
     if (!t) return null;
     const c = t.clone();
@@ -103,40 +105,39 @@ export function createWorld(renderer, T) {
   const regTex = (t) => { if (t) textureList.push(t); return t; };
 
   // -------------------------------------------------------------------------
-  // Sky: stars, planet, sun, lights
+  // Sky: stars, nebula, Earth, sun
   // -------------------------------------------------------------------------
+  const sr = makeRng(99);
   const starGeo = new THREE.BufferGeometry();
-  const starCount = 2800;
+  const starCount = 3200;
   const sp = new Float32Array(starCount * 3);
   const sc = new Float32Array(starCount * 3);
-  const sr = makeRng(99);
   for (let i = 0; i < starCount; i++) {
     const theta = sr() * Math.PI * 2;
-    const phi = Math.acos(1 - sr() * 1.25);
+    const phi = Math.acos(1 - sr() * 1.3);
     const r = 430;
     sp[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
     sp[i * 3 + 1] = Math.cos(phi) * r * 0.9 + 20;
     sp[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
     const warm = sr();
-    const b = 0.65 + sr() * 0.35;
-    sc[i * 3] = b * (warm > 0.7 ? 1 : 0.82);
-    sc[i * 3 + 1] = b * 0.9;
-    sc[i * 3 + 2] = b * (warm > 0.7 ? 0.78 : 1);
+    const b = 0.6 + sr() * 0.4;
+    sc[i * 3] = b * (warm > 0.72 ? 1 : 0.82);
+    sc[i * 3 + 1] = b * 0.92;
+    sc[i * 3 + 2] = b * (warm > 0.72 ? 0.8 : 1);
   }
   starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
   starGeo.setAttribute('color', new THREE.BufferAttribute(sc, 3));
-  const starMat = new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, fog: false });
+  const starMat = new THREE.PointsMaterial({ size: 1.8, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, fog: false });
   const stars = new THREE.Points(starGeo, starMat);
   stars.frustumCulled = false;
   scene.add(stars);
 
-  // Big bright stars layer
   const brightGeo = new THREE.BufferGeometry();
-  const bCount = 90;
+  const bCount = 120;
   const bp = new Float32Array(bCount * 3);
   for (let i = 0; i < bCount; i++) {
     const theta = sr() * Math.PI * 2;
-    const phi = Math.acos(1 - sr() * 1.1);
+    const phi = Math.acos(1 - sr() * 1.15);
     const r = 420;
     bp[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
     bp[i * 3 + 1] = Math.cos(phi) * r * 0.9 + 20;
@@ -147,57 +148,61 @@ export function createWorld(renderer, T) {
   brightStars.frustumCulled = false;
   scene.add(brightStars);
 
-  // Planet
-  const planet = new THREE.Mesh(
-    new THREE.SphereGeometry(46, 48, 32),
-    new THREE.MeshBasicMaterial({ map: regTex(T.planet.map), fog: false })
+  const nebula = new THREE.Mesh(
+    new THREE.SphereGeometry(400, 48, 24),
+    new THREE.MeshBasicMaterial({ map: regTex(T.nebula.map), side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false })
   );
-  planet.position.set(-98, 66, -165);
-  planet.rotation.set(0.25, 0.4, 0.32);
-  scene.add(planet);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(58, 92, 96),
-    new THREE.MeshBasicMaterial({ map: ringTexture(), transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false, fog: false })
-  );
-  ring.position.copy(planet.position);
-  ring.rotation.set(1.18, 0.1, 0.42);
-  scene.add(ring);
+  nebula.rotation.set(0.18, 2.1, 0.32);
+  scene.add(nebula);
 
-  // Sun sprite
+  const earth = new THREE.Mesh(
+    new THREE.SphereGeometry(34, 64, 40),
+    new THREE.MeshStandardMaterial({
+      map: regTex(T.earth.map), roughness: 0.92, metalness: 0.0,
+      emissive: 0x0c2244, emissiveIntensity: 0.5, fog: false,
+      emissiveMap: regTex(T.earth.map),
+    })
+  );
+  earth.position.copy(EARTH_POS);
+  earth.rotation.set(0.18, 2.4, 0.05);
+  scene.add(earth);
+  const earthHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0x4f8fff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  earthHalo.position.copy(EARTH_POS).add(new THREE.Vector3(6, 2, 26));
+  earthHalo.scale.set(150, 150, 1);
+  scene.add(earthHalo);
+
   const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.sun.map), color: 0xfff0cc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   sunSprite.position.set(170, 140, 200);
   sunSprite.scale.set(120, 120, 1);
   scene.add(sunSprite);
 
-  const hemi = new THREE.HemisphereLight(0x9db4ff, 0x8a4a2a, 0.85);
+  const hemi = new THREE.HemisphereLight(0xa8bcff, 0x4a4038, 0.72);
   scene.add(hemi);
-
-  const sun = new THREE.DirectionalLight(0xffe0b4, 2.9);
-  sun.position.set(58, 78, 66);
-  sun.target.position.set(0, 0, -10);
+  const sun = new THREE.DirectionalLight(0xfff0dc, 3.15);
+  sun.position.set(48, 64, 44);
+  sun.target.position.set(0, 0, -8);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -42; sun.shadow.camera.right = 42;
-  sun.shadow.camera.top = 42; sun.shadow.camera.bottom = -42;
+  sun.shadow.camera.left = -40; sun.shadow.camera.right = 40;
+  sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 220;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
   scene.add(sun, sun.target);
-
-  const fill = new THREE.DirectionalLight(0x6f86ff, 0.45);
-  fill.position.set(-40, 30, -50);
+  const fill = new THREE.DirectionalLight(0x6280ff, 0.38);
+  fill.position.set(-40, 30, -60);
   scene.add(fill);
 
   // -------------------------------------------------------------------------
-  // Terrain: editable heightfield in the play area + far background strips
+  // Terrain + far background strips (same height function, no visible edge)
   // -------------------------------------------------------------------------
   const terrain = createTerrain({ T, cloneTex, scene, terrainHeight });
 
   const bgMat = new THREE.MeshStandardMaterial({
     map: cloneTex(T.ground.map, 1, 1),
     normalMap: cloneTex(T.ground.normalMap, 1, 1),
-    normalScale: new THREE.Vector2(1.5, 1.5),
-    roughness: 0.94, metalness: 0.02,
+    normalScale: new THREE.Vector2(1.6, 1.6),
+    roughness: 0.96, metalness: 0.02,
   });
   const makeStrip = (xa, xb, za, zb, segX, segZ) => {
     const geo = new THREE.PlaneGeometry(xb - xa, zb - za, segX, segZ);
@@ -216,68 +221,82 @@ export function createWorld(renderer, T) {
     m.receiveShadow = true;
     scene.add(m);
   };
-  makeStrip(-130, 130, -130, DIG.z0, 104, 39);
-  makeStrip(-130, 130, DIG.z1, 130, 104, 8);
-  makeStrip(-130, DIG.x0, DIG.z0, DIG.z1, 33, 58);
-  makeStrip(DIG.x1, 130, DIG.z0, DIG.z1, 33, 58);
+  makeStrip(-130, 130, -130, DIG.z0 + 0.4, 104, 40);
+  makeStrip(-130, 130, DIG.z1 - 0.4, 130, 104, 8);
+  makeStrip(-130, DIG.x0 + 0.4, DIG.z0 + 0.4, DIG.z1 - 0.4, 33, 60);
+  makeStrip(DIG.x1 - 0.4, 130, DIG.z0 + 0.4, DIG.z1 - 0.4, 33, 60);
 
-  // Distant rock spires (north-east and north-west arcs, away from the dig field)
-  const spireMat = new THREE.MeshStandardMaterial({ map: cloneTex(T.rock.map, 2, 2), normalMap: cloneTex(T.rock.normalMap, 2, 2), color: 0x8f7a6a, roughness: 0.95 });
-  for (let i = 0; i < 16; i++) {
-    const half = i < 8 ? 0 : Math.PI;
-    const a = ((i % 8) / 7 - 0.5) * 1.1 + half + (rnd() - 0.5) * 0.12;
-    const r = 100 + rnd() * 18;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r - 8;
-    const h = 9 + rnd() * 20;
-    const baseR = 7 + rnd() * 9;
-    const geo = new THREE.ConeGeometry(baseR, h, 7, 3);
-    const pos = geo.attributes.position;
-    for (let k = 0; k < pos.count; k++) {
-      pos.setX(k, pos.getX(k) * (0.8 + rnd() * 0.4));
-      pos.setZ(k, pos.getZ(k) * (0.8 + rnd() * 0.4));
+  // -------------------------------------------------------------------------
+  // Boulders
+  // -------------------------------------------------------------------------
+  const rockMat = new THREE.MeshStandardMaterial({
+    map: cloneTex(T.rock.map, 1.5, 1.5), normalMap: cloneTex(T.rock.normalMap, 1.5, 1.5),
+    color: 0xb6b0a6, roughness: 0.95, metalness: 0.02,
+  });
+  const boulderGeos = [];
+  for (let v = 0; v < 5; v++) {
+    const g = new THREE.DodecahedronGeometry(1, 1);
+    const p = g.attributes.position;
+    const rr = makeRng(900 + v * 31);
+    for (let i = 0; i < p.count; i++) {
+      const k = 0.78 + rr() * 0.44;
+      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.86, p.getZ(i) * k);
     }
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, spireMat);
-    m.position.set(x, terrainHeight(x, z) + h / 2 - 1.5, z);
-    m.rotation.y = rnd() * 6;
+    g.computeVertexNormals();
+    boulderGeos.push(g);
+  }
+  const placeBoulder = (x, z, size) => {
+    const geo = boulderGeos[Math.floor(rnd() * boulderGeos.length)];
+    const m = new THREE.Mesh(geo, rockMat);
+    const y = terrainHeight(x, z);
+    m.position.set(x, y + size * 0.22, z);
+    m.scale.set(size, size * (0.75 + rnd() * 0.3), size);
+    m.rotation.set(rnd() * 0.6 - 0.3, rnd() * 6.28, rnd() * 0.6 - 0.3);
     m.castShadow = true; m.receiveShadow = true;
     scene.add(m);
-    addCollider(x, terrainHeight(x, z) + h / 2 - 1.5, z, baseR * 1.3, h, baseR * 1.3);
+    if (size >= 0.8) addCollider(x, y + size * 0.35, z, size * 1.5, size * 0.95, size * 1.5);
+  };
+  const nearSpot = (x, z, px, pz, d) => Math.hypot(x - px, z - pz) < d;
+  // small and medium boulders in the field
+  for (let i = 0; i < 110; i++) {
+    const a = rnd() * Math.PI * 2, d = 7 + Math.sqrt(rnd()) * 24;
+    const x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (nearSpot(x, z, LANDER_POS.x, LANDER_POS.z, 8)) continue;
+    if (nearSpot(x, z, 0, 1.5, 4.5)) continue;
+    const size = 0.22 + Math.pow(rnd(), 1.8) * 0.95;
+    placeBoulder(x, z, size);
+  }
+  // large boulders on the rim
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + rnd() * 0.25;
+    const d = 27 + rnd() * 6;
+    placeBoulder(Math.cos(a) * d, Math.sin(a) * d, 1.3 + rnd() * 1.5);
   }
 
-  const { beaconGlow, beaconMat, mascot, rocket, rocketBeaconGlow, rocketBeaconMat, rocketMarker, station, termMarker } = buildStationAndRocket({ T, FLOOR_Y, PAD, ROCKET_POINT, addCollider, cloneTex, regTex, scene, terrainHeight });
+  // -------------------------------------------------------------------------
+  // Lander
+  // -------------------------------------------------------------------------
+  const lander = buildLander({ regTex, scene, addCollider });
 
   // -------------------------------------------------------------------------
-  // Ground height (terrain + station floor + rocket pad) and rover
+  // Dust motes, beam, impact, sparks, chunks
   // -------------------------------------------------------------------------
-  const groundAt = (x, z) => {
-    let g = terrain.heightAt(x, z);
-    if (x >= -6.3 && x <= 6.3 && z >= -21.9 && z <= -11.3) g = Math.max(g, FLOOR_Y);
-    if (Math.hypot(x - PAD.x, z - PAD.z) <= PAD.r) g = Math.max(g, PAD.top);
-    return g;
-  };
-
-  const rover = createRover({ T, scene, cloneTex, regTex, groundAt, colliders });
-
-  // -------------------------------------------------------------------------
-  // Dust, beam, sparks, chunks
-  // -------------------------------------------------------------------------
-  const dustCount = 620;
+  const dustCount = 420;
   const dustGeo = new THREE.BufferGeometry();
   const dustPos = new Float32Array(dustCount * 3);
   for (let i = 0; i < dustCount; i++) {
-    dustPos[i * 3] = (rnd() * 2 - 1) * 50;
-    dustPos[i * 3 + 1] = 0.5 + rnd() * 16;
-    dustPos[i * 3 + 2] = -20 + rnd() * 120;
+    dustPos[i * 3] = (rnd() * 2 - 1) * 34;
+    dustPos[i * 3 + 1] = 0.6 + rnd() * 12;
+    dustPos[i * 3 + 2] = (rnd() * 2 - 1) * 34;
   }
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffd9b0, size: 0.075, transparent: true, opacity: 0.55, depthWrite: false }));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xd6dce8, size: 0.055, transparent: true, opacity: 0.5, depthWrite: false }));
   scene.add(dust);
 
   // beam
   const beamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
-  const beamCoreMat = new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const beamGlowMat = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const beamCoreMat = new THREE.MeshBasicMaterial({ color: 0xeaf8ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const beamGlowMat = new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const beamCore = new THREE.Mesh(beamGeo, beamCoreMat);
   const beamGlow = new THREE.Mesh(beamGeo, beamGlowMat);
   beamCore.visible = false; beamGlow.visible = false;
@@ -285,21 +304,27 @@ export function createWorld(renderer, T) {
   scene.add(beamCore, beamGlow);
   const beam = { active: false, core: beamCore, glow: beamGlow, coreMat: beamCoreMat, glowMat: beamGlowMat };
   const _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3(), _mid = new THREE.Vector3();
-
-  const setBeam = (active, from, to, color) => {
+  const BEAM_STYLES = {
+    laser: { core: 0xeaf8ff, glow: 0x6fd0ff, rCore: 0.024, rGlow: 0.09 },
+    plasma: { core: 0xffd6ff, glow: 0xff3bff, rCore: 0.036, rGlow: 0.14 },
+    cyan: { core: 0xbff4ff, glow: 0x35b8ff, rCore: 0.026, rGlow: 0.095 },
+    orange: { core: 0xffd27a, glow: 0xff8a2a, rCore: 0.024, rGlow: 0.09 },
+  };
+  const setBeam = (active, from, to, style = 'laser') => {
     beam.active = active;
     beamCore.visible = active; beamGlow.visible = active;
     if (!active) return;
-    const isCyan = color === 'cyan';
-    beamCoreMat.color.setHex(isCyan ? 0xbff4ff : 0xffd27a);
-    beamGlowMat.color.setHex(isCyan ? 0x35b8ff : 0xff8a2a);
+    const st = BEAM_STYLES[style] || BEAM_STYLES.laser;
+    beam.style = st;
+    beamCoreMat.color.setHex(st.core);
+    beamGlowMat.color.setHex(st.glow);
     _dir.subVectors(to, from);
     const len = _dir.length();
     if (len < 0.01) { beamCore.visible = false; beamGlow.visible = false; return; }
     _mid.addVectors(from, to).multiplyScalar(0.5);
     _dir.normalize();
     const q = new THREE.Quaternion().setFromUnitVectors(_up, _dir);
-    for (const [m, r] of [[beamCore, 0.022], [beamGlow, 0.085]]) {
+    for (const [m, r] of [[beamCore, st.rCore], [beamGlow, st.rGlow]]) {
       m.position.copy(_mid);
       m.quaternion.copy(q);
       m.scale.set(r, len, r);
@@ -307,24 +332,31 @@ export function createWorld(renderer, T) {
   };
 
   // impact sprite + light
-  const impact = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0xffc46a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const impact = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0xa8e6ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   impact.visible = false;
   scene.add(impact);
-  const impactLight = new THREE.PointLight(0xffa040, 0, 7, 1.8);
+  const impactLight = new THREE.PointLight(0x9fd8ff, 0, 8, 1.8);
   scene.add(impactLight);
-  const setImpact = (active, pos, color) => {
+  const IMPACT_COLORS = {
+    laser: [0xa8e6ff, 0x6fd8ff],
+    plasma: [0xff8ae6, 0xff4ad8],
+    orange: [0xffc46a, 0xffa040],
+    cyan: [0x8fe6ff, 0x6fd8ff],
+  };
+  const setImpact = (active, pos, style = 'laser') => {
     impact.visible = active;
-    impactLight.intensity = active ? 9 : 0;
+    impactLight.intensity = active ? 10 : 0;
     if (!active) return;
+    const cols = IMPACT_COLORS[style] || IMPACT_COLORS.laser;
     impact.position.copy(pos);
-    impact.scale.setScalar(0.55 + Math.random() * 0.25);
-    impact.material.color.setHex(color === 'cyan' ? 0x8fe6ff : 0xffc46a);
-    impactLight.color.setHex(color === 'cyan' ? 0x6fd8ff : 0xffa040);
+    impact.scale.setScalar(0.55 + Math.random() * 0.3);
+    impact.material.color.setHex(cols[0]);
+    impactLight.color.setHex(cols[1]);
     impactLight.position.copy(pos);
   };
 
   // sparks pool
-  const SPARK_N = 90;
+  const SPARK_N = 140;
   const sparkPos = new Float32Array(SPARK_N * 3);
   const sparkCol = new Float32Array(SPARK_N * 3);
   const sparkVel = new Float32Array(SPARK_N * 3);
@@ -333,7 +365,7 @@ export function createWorld(renderer, T) {
   const sparkGeo = new THREE.BufferGeometry();
   sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
   sparkGeo.setAttribute('color', new THREE.BufferAttribute(sparkCol, 3));
-  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
+  const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ size: 0.12, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }));
   sparks.frustumCulled = false;
   scene.add(sparks);
   let sparkCursor = 0;
@@ -343,38 +375,150 @@ export function createWorld(renderer, T) {
     for (let k = 0; k < count; k++) {
       const i = sparkCursor;
       sparkCursor = (sparkCursor + 1) % SPARK_N;
-      sparkPos[i * 3] = pos.x; sparkPos[i * 3 + 1] = pos.y; sparkPos[i * 3 + 2] = pos.z;
-      const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI - Math.PI / 2;
-      const s = speed * (0.35 + Math.random() * 0.8);
+      sparkPos[i * 3] = pos.x; sparkPos[i * 3 + 1] = pos.y + 0.05; sparkPos[i * 3 + 2] = pos.z;
+      const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI * 0.5;
+      const s = speed * (0.35 + Math.random() * 0.85);
       sparkVel[i * 3] = Math.cos(a) * Math.cos(b) * s;
-      sparkVel[i * 3 + 1] = Math.sin(b) * s + 1.2;
+      sparkVel[i * 3 + 1] = Math.abs(Math.sin(b)) * s + 1.4;
       sparkVel[i * 3 + 2] = Math.sin(a) * Math.cos(b) * s;
       sparkCol[i * 3] = _c.r; sparkCol[i * 3 + 1] = _c.g; sparkCol[i * 3 + 2] = _c.b;
-      sparkLife[i] = 0.35 + Math.random() * 0.45;
+      sparkLife[i] = 0.35 + Math.random() * 0.5;
     }
   };
 
   // rock chunk pool
-  const chunkGeo = new THREE.DodecahedronGeometry(0.16, 0);
+  const chunkGeo = new THREE.DodecahedronGeometry(0.17, 0);
   const chunks = [];
-  for (let i = 0; i < 16; i++) {
-    const m = new THREE.Mesh(chunkGeo, new THREE.MeshStandardMaterial({ color: 0x9c8b78, roughness: 0.9 }));
+  for (let i = 0; i < 26; i++) {
+    const m = new THREE.Mesh(chunkGeo, new THREE.MeshStandardMaterial({ color: 0x8d8880, roughness: 0.92 }));
     m.visible = false; m.castShadow = true;
     scene.add(m);
     chunks.push({ mesh: m, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, max: 1 });
   }
   let chunkCursor = 0;
-  const spawnChunks = (pos, colorHex, count = 6) => {
+  const spawnChunks = (pos, colorHex, count = 6, speed = 1) => {
     for (let k = 0; k < count; k++) {
       const c = chunks[chunkCursor];
       chunkCursor = (chunkCursor + 1) % chunks.length;
       c.mesh.visible = true;
       c.mesh.position.copy(pos);
       c.mesh.material.color.setHex(colorHex);
-      c.mesh.scale.setScalar(0.6 + Math.random() * 0.9);
-      c.vel.set((Math.random() - 0.5) * 5, 1.5 + Math.random() * 4, (Math.random() - 0.5) * 5);
+      c.mesh.scale.setScalar((0.55 + Math.random() * 1.0) * (0.8 + speed * 0.35));
+      c.vel.set((Math.random() - 0.5) * 4.5 * speed, 1.4 + Math.random() * 3.4 * speed, (Math.random() - 0.5) * 4.5 * speed);
       c.spin.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
-      c.life = 0; c.max = 1.1 + Math.random() * 0.5;
+      c.life = 0; c.max = 1.2 + Math.random() * 0.6;
+    }
+  };
+
+  // -------------------------------------------------------------------------
+  // Explosions (flash sprites + light)
+  // -------------------------------------------------------------------------
+  const flashes = [];
+  for (let i = 0; i < 8; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    s.visible = false;
+    scene.add(s);
+    flashes.push({ sprite: s, life: 0, max: 0.45, base: 2 });
+  }
+  let flashCursor = 0;
+  const boomLight = new THREE.PointLight(0xffb060, 0, 30, 1.6);
+  scene.add(boomLight);
+
+  const explode = (pos, radius = 1.5, color = 0xffa040, chunkCount = 6) => {
+    const f = flashes[flashCursor];
+    flashCursor = (flashCursor + 1) % flashes.length;
+    f.sprite.visible = true;
+    f.sprite.position.copy(pos);
+    f.sprite.position.y += 0.25;
+    f.life = 0; f.max = 0.42; f.base = radius * 2.4;
+    f.sprite.material.color.setHex(color);
+    f.sprite.material.opacity = 0.95;
+    f.sprite.scale.setScalar(radius * 0.9);
+    spawnSparks(pos, color, 24, 8 + radius * 1.5);
+    spawnChunks(pos, 0x8d8880, chunkCount, 1.2 + radius * 0.35);
+    boomLight.position.copy(pos);
+    boomLight.position.y += 1.2;
+    boomLight.color.setHex(color);
+    boomLight.intensity = 55;
+    audio.explode();
+  };
+
+  // -------------------------------------------------------------------------
+  // Missiles (Raketenschwarm) + ship gun tracers
+  // -------------------------------------------------------------------------
+  const missileBody = new THREE.MeshStandardMaterial({ color: 0xe6e2d8, roughness: 0.4, metalness: 0.4 });
+  const missileTip = new THREE.MeshStandardMaterial({ color: 0xff7a2a, roughness: 0.4, metalness: 0.3, emissive: 0x7a2a00, emissiveIntensity: 0.8 });
+  const missiles = [];
+  for (let i = 0; i < 10; i++) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.34, 8), missileBody);
+    body.rotation.x = Math.PI / 2; g.add(body);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 8), missileTip);
+    tip.rotation.x = Math.PI / 2; tip.position.z = -0.24; g.add(tip);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0xffa040, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    glow.scale.set(0.55, 0.55, 1); glow.position.z = 0.24; g.add(glow);
+    g.visible = false;
+    scene.add(g);
+    missiles.push({ group: g, active: false, from: new THREE.Vector3(), to: new THREE.Vector3(), t: 0, dur: 0.3, arc: 0.6, onHit: null });
+  }
+  let missileCursor = 0;
+  const _mp = new THREE.Vector3(), _md = new THREE.Vector3();
+  const launchMissile = (from, to, onHit) => {
+    const m = missiles[missileCursor];
+    missileCursor = (missileCursor + 1) % missiles.length;
+    m.active = true;
+    m.from.copy(from); m.to.copy(to);
+    m.t = 0;
+    m.dur = clamp(from.distanceTo(to) / 36, 0.18, 0.55);
+    m.arc = 0.5 + Math.random() * 0.9;
+    m.onHit = onHit;
+    m.group.visible = true;
+    m.group.position.copy(from);
+  };
+
+  const shots = [];
+  for (let i = 0; i < 10; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, toneMapped: false, transparent: true, opacity: 0.95 });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
+    mesh.visible = false;
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    shots.push({ mesh, mat, active: false, from: new THREE.Vector3(), to: new THREE.Vector3(), t: 0, dur: 0.2, kind: 'kanone', radius: 1.5, onHit: null, arc: 0, len: 1.4, rail: false });
+  }
+  let shotCursor = 0;
+  let turretCursor = 0;
+  const SHOT_STYLE = {
+    kanone: { color: 0xfff2b8, thick: 0.085, len: 1.6, speed: 90, arc: 0.25 },
+    raketen: { color: 0xffa040, thick: 0.16, len: 2.1, speed: 46, arc: 0.9 },
+    railgun: { color: 0x9fe8ff, thick: 0.07, len: 1, speed: 340, arc: 0, rail: true },
+  };
+  const fireShipShot = (kind, target, radius, onHit) => {
+    const st = SHOT_STYLE[kind] || SHOT_STYLE.kanone;
+    const s = shots[shotCursor];
+    shotCursor = (shotCursor + 1) % shots.length;
+    const from = lander.turrets[turretCursor % lander.turrets.length];
+    turretCursor += 1;
+    s.active = true;
+    s.kind = kind;
+    s.from.copy(from); s.to.copy(target);
+    s.t = 0;
+    const dist = from.distanceTo(target);
+    s.dur = clamp(dist / st.speed, 0.06, 0.7);
+    s.radius = radius;
+    s.onHit = onHit;
+    s.arc = st.arc;
+    s.rail = !!st.rail;
+    s.len = st.len;
+    s.mat.color.setHex(st.color);
+    s.mat.opacity = 0.95;
+    s.mesh.visible = true;
+    s.mesh.scale.set(st.thick, st.thick, s.rail ? dist : st.len);
+    if (s.rail) {
+      s.mesh.position.copy(from).add(target).multiplyScalar(0.5);
+      s.mesh.lookAt(target);
+    } else {
+      s.mesh.position.copy(from);
+      s.mesh.lookAt(target);
     }
   };
 
@@ -392,13 +536,12 @@ export function createWorld(renderer, T) {
     if (!hit) return null;
     if (hit.dist >= blockDist - 0.01) return null;
     if (terrain.isProtected(hit.x, hit.z)) return null;
-    const rdx = hit.x - rover.pos.x, rdz = hit.z - rover.pos.z;
-    if (rdx * rdx + rdz * rdz < 3.0 * 3.0) return null;
     const vein = terrain.oreAt(hit.x, hit.y, hit.z);
     return { point: _hitPoint.set(hit.x, hit.y, hit.z), vein };
   };
 
   const dig = (point, dt, power, radius) => terrain.dig(point, dt, power, radius);
+  const groundAt = (x, z) => terrain.heightAt(x, z);
 
   // -------------------------------------------------------------------------
   // Update + quality
@@ -408,32 +551,29 @@ export function createWorld(renderer, T) {
   const update = (dt, t, playerPos, mode) => {
     elapsed = t;
     terrain.update(dt, t);
-    // keep the sun shadow frustum around the player
     if (playerPos) {
       sun.target.position.set(playerPos.x, 0, playerPos.z);
-      sun.position.set(playerPos.x + 58, 78, playerPos.z + 76);
+      sun.position.set(playerPos.x + 48, 64, playerPos.z + 44);
     }
-    // pulsing glows
-    const pulse = 0.5 + 0.5 * Math.sin(t * 4.2);
-    beaconMat.emissiveIntensity = 1.2 + pulse * 2.2;
-    beaconGlow.material.opacity = 0.35 + pulse * 0.55;
-    rocketBeaconMat.emissiveIntensity = 1.2 + (1 - pulse) * 2.2;
-    rocketBeaconGlow.material.opacity = 0.35 + (1 - pulse) * 0.55;
-    const mp = 0.5 + 0.5 * Math.sin(t * 3);
-    termMarker.material.opacity = 0.35 + mp * 0.45;
-    termMarker.scale.setScalar(0.94 + mp * 0.1);
-    rocketMarker.material.opacity = 0.35 + (1 - mp) * 0.45;
-    rocketMarker.scale.setScalar(0.94 + (1 - mp) * 0.1);
-    // planet
-    planet.rotation.y += dt * 0.004;
-    // dust
+    // Earth + nebula drift
+    earth.rotation.y += dt * 0.0035;
+    nebula.rotation.y += dt * 0.0012;
+    // lander beacons + rings
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
+    lander.beaconMat.emissiveIntensity = 1.1 + pulse * 2.6;
+    lander.hatchRingMat.opacity = 0.45 + pulse * 0.35;
+    lander.cargoRingMat.opacity = 0.45 + (1 - pulse) * 0.35;
+    lander.hatchRing.rotation.z = t * 0.6;
+    lander.cargoRing.rotation.z = -t * 0.6;
+    lander.light.intensity = 24 + Math.sin(t * 5.3) * 2;
+    // dust drift
     if (dust.visible) {
       const dp = dustGeo.attributes.position;
       for (let i = 0; i < dustCount; i++) {
-        let y = dp.getY(i) + dt * 0.18;
-        if (y > 17) y = 0.4;
+        let y = dp.getY(i) + dt * 0.12;
+        if (y > 13) y = 0.5;
         dp.setY(i, y);
-        dp.setX(i, dp.getX(i) + Math.sin(t * 0.3 + i) * dt * 0.12);
+        dp.setX(i, dp.getX(i) + Math.sin(t * 0.3 + i) * dt * 0.1);
       }
       dp.needsUpdate = true;
     }
@@ -442,7 +582,7 @@ export function createWorld(renderer, T) {
     for (let i = 0; i < SPARK_N; i++) {
       if (sparkLife[i] > 0) {
         sparkLife[i] -= dt;
-        sparkVel[i * 3 + 1] -= 9 * dt;
+        sparkVel[i * 3 + 1] -= 6 * dt;
         sparkPos[i * 3] += sparkVel[i * 3] * dt;
         sparkPos[i * 3 + 1] += sparkVel[i * 3 + 1] * dt;
         sparkPos[i * 3 + 2] += sparkVel[i * 3 + 2] * dt;
@@ -455,21 +595,65 @@ export function createWorld(renderer, T) {
     for (const c of chunks) {
       if (!c.mesh.visible) continue;
       c.life += dt;
-      c.vel.y -= 12 * dt;
+      c.vel.y -= 5.5 * dt;
       c.mesh.position.addScaledVector(c.vel, dt);
       c.mesh.rotation.x += c.spin.x * dt; c.mesh.rotation.y += c.spin.y * dt; c.mesh.rotation.z += c.spin.z * dt;
       if (c.life > c.max) c.mesh.visible = false;
     }
     // beam flicker
-    if (beam.active) {
-      const f = 0.85 + Math.random() * 0.3;
-      beamGlow.scale.x = beamGlow.scale.z = 0.085 * f;
-      beamCore.scale.x = beamCore.scale.z = 0.022 * (0.8 + Math.random() * 0.5);
+    if (beam.active && beam.style) {
+      const f = 0.84 + Math.random() * 0.32;
+      beamGlow.scale.x = beamGlow.scale.z = beam.style.rGlow * f;
+      beamCore.scale.x = beamCore.scale.z = beam.style.rCore * (0.8 + Math.random() * 0.5);
     }
-    // mascot idle
-    if (mascot.visible) {
-      mascot.position.y = terrainHeight(mascot.position.x, mascot.position.z) + Math.sin(t * 1.4) * 0.035;
-      mascot.rotation.y = 0.5 + Math.sin(t * 0.5) * 0.1;
+    // explosion flashes
+    for (const f of flashes) {
+      if (!f.sprite.visible) continue;
+      f.life += dt;
+      const s = f.life / f.max;
+      if (s >= 1) { f.sprite.visible = false; continue; }
+      f.sprite.material.opacity = (1 - s) * (1 - s) * 0.95;
+      f.sprite.scale.setScalar(f.base * (0.45 + s * 1.15));
+    }
+    if (boomLight.intensity > 0) boomLight.intensity = Math.max(0, boomLight.intensity - dt * 240);
+    // missiles
+    for (const m of missiles) {
+      if (!m.active) continue;
+      m.t += dt;
+      const s = Math.min(1, m.t / m.dur);
+      _mp.lerpVectors(m.from, m.to, s);
+      _mp.y += Math.sin(Math.PI * s) * m.arc * 0.5;
+      _md.copy(_mp).sub(m.group.position);
+      if (_md.lengthSq() > 1e-6) m.group.lookAt(_mp); // body points +z; cone tip is at -z -> flip below
+      m.group.rotation.y += Math.PI;
+      m.group.position.copy(_mp);
+      if (s >= 1) {
+        m.active = false;
+        m.group.visible = false;
+        const cb = m.onHit; m.onHit = null;
+        if (cb) cb(m.to);
+      }
+    }
+    // ship shots
+    for (const s of shots) {
+      if (!s.active) continue;
+      s.t += dt;
+      const k = Math.min(1, s.t / s.dur);
+      if (s.rail) {
+        s.mat.opacity = 0.95 * (1 - k);
+        if (k >= 1) s.mesh.visible = false;
+      } else {
+        _mp.lerpVectors(s.from, s.to, k);
+        _mp.y += Math.sin(Math.PI * k) * s.arc * 0.5;
+        s.mesh.position.copy(_mp);
+        if (k >= 0.99) s.mesh.visible = false;
+      }
+      if (k >= 1) {
+        s.active = false;
+        explode(s.to, s.radius, s.kind === 'railgun' ? 0x9fe8ff : s.kind === 'raketen' ? 0xff9a40 : 0xffc46a, s.kind === 'kanone' ? 4 : 7);
+        const cb = s.onHit; s.onHit = null;
+        if (cb) cb(s.to, s.kind);
+      }
     }
   };
 
@@ -479,7 +663,7 @@ export function createWorld(renderer, T) {
     for (const t of textureList) { t.anisotropy = aniso; t.needsUpdate = true; }
     dust.visible = q >= 1;
     brightStars.visible = q >= 1;
-    stars.geometry.setDrawRange(0, [900, 1700, 2800, 2800][q] || 2800);
+    stars.geometry.setDrawRange(0, [1200, 2000, 3200, 3200][q] || 3200);
     const size = q >= 3 ? 4096 : q >= 2 ? 2048 : q >= 1 ? 1024 : 512;
     if (sun.shadow.mapSize.x !== size) {
       sun.shadow.mapSize.set(size, size);
@@ -489,10 +673,13 @@ export function createWorld(renderer, T) {
   };
 
   return {
-    scene, sun, hemi, stars, dust, planet, station, rocket, mascot, rover, terrain,
-    colliders, veins: terrain.veins,
+    scene, sun, hemi, stars, dust, earth, nebula, lander, terrain, colliders, veins: terrain.veins,
     groundAt, heightAt: terrain.heightAt, raycastTerrain, dig, nearestVein: terrain.nearestVein,
-    setBeam, setImpact, spawnSparks, spawnChunks, update, setQuality,
+    shipTarget: terrain.shipTarget,
+    serializeTerrain: terrain.serialize, restoreTerrain: terrain.restore, resetTerrain: terrain.reset,
+    setBeam, setImpact, spawnSparks, spawnChunks, explode, launchMissile, fireShipShot,
+    update, setQuality,
+    oreTypes: ORE_TYPES,
     get elapsed() { return elapsed; },
   };
 }

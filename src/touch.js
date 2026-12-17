@@ -1,7 +1,8 @@
 import { icon } from './icons.js';
+import { TOOLS } from './data.js';
 
 // On-screen controls for phones and tablets.
-// Left half: movable joystick (walk on foot, drive the rover in the cabin).
+// Left half: floating joystick (move, push fully forward to sprint).
 // Right half: drag to look around. Buttons: dig, jump/jetpack, use, tool, lamp, pause.
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -14,17 +15,15 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
   const root = document.getElementById('touch-ui');
   const joy = document.getElementById('touch-joy');
   const knob = document.getElementById('touch-joy-knob');
-  const joyTag = document.getElementById('touch-joy-tag');
   const hint = document.getElementById('touch-look-hint');
   const btnMine = document.getElementById('tbtn-mine');
   const btnJump = document.getElementById('tbtn-jump');
   const btnUse = document.getElementById('tbtn-use');
-  const btnBrake = document.getElementById('tbtn-brake');
   const btnTool = document.getElementById('tbtn-tool');
   const btnLamp = document.getElementById('tbtn-lamp');
   const btnPause = document.getElementById('tbtn-pause');
 
-  btnMine.querySelector('.tbtn-ico').innerHTML = icon('laser');
+  btnMine.querySelector('.tbtn-ico').innerHTML = icon('pickaxe');
   btnJump.querySelector('.tbtn-ico').innerHTML = icon('jetpack');
   btnTool.querySelector('.tbtn-ico').innerHTML = icon('beam');
   btnLamp.querySelector('.tbtn-ico').innerHTML = icon('sun');
@@ -144,9 +143,8 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
 
   holdBtn(btnMine, () => player.touchMine(true), () => player.touchMine(false));
   holdBtn(btnJump, () => player.touchJump(true), () => player.touchJump(false));
-  holdBtn(btnBrake, () => player.touchBrake(true), () => player.touchBrake(false));
   tapBtn(btnUse, () => player.interact());
-  tapBtn(btnTool, () => player.setTool(player.state.toolIndex === 0 ? 1 : 0));
+  tapBtn(btnTool, () => player.cycleTool());
   tapBtn(btnLamp, () => player.toggleFlashlight());
   tapBtn(btnPause, () => onPause());
 
@@ -179,7 +177,6 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
       resetAll();
       return;
     }
-    last.driving = undefined;
     last.use = undefined;
     last.tool = undefined;
     last.lamp = undefined;
@@ -189,32 +186,20 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
   const sync = () => {
     const st = player.state;
     const stats = getStats();
-    const driving = !!st.inRover;
-    if (last.driving !== driving) {
-      last.driving = driving;
-      root.classList.toggle('driving', driving);
-      btnMine.classList.toggle('hidden', driving);
-      btnJump.classList.toggle('hidden', driving);
-      btnBrake.classList.toggle('hidden', !driving);
-      joyTag.textContent = driving ? 'Fahren' : 'Bewegen';
-      if (driving) hint.classList.remove('show');
-    }
-    const use = driving ? 'roverExit' : st.nearInteract;
+    const use = st.nearInteract;
     if (last.use !== use) {
       last.use = use;
       btnUse.classList.toggle('hidden', !use);
       if (use) {
-        btnUse.querySelector('.tbtn-label').textContent = use === 'rover' ? 'Rover'
-          : use === 'roverExit' ? 'Aussteigen'
-            : use === 'terminal' ? 'Terminal' : 'Verkaufen';
+        btnUse.querySelector('.tbtn-label').textContent = use === 'werkstatt' ? 'Werkstatt' : 'Verkaufen';
       }
     }
-    const beam = stats.beamLevel >= 1;
-    const toolKey = `${beam}|${driving}|${st.toolIndex}`;
+    const ownedCount = TOOLS.filter((t) => stats.tools[t.id]).length;
+    const toolKey = `${ownedCount}|${st.toolIndex}`;
     if (last.tool !== toolKey) {
       last.tool = toolKey;
-      btnTool.classList.toggle('hidden', !beam || driving);
-      btnTool.classList.toggle('active', st.toolIndex === 1);
+      btnTool.classList.toggle('hidden', ownedCount < 2);
+      btnTool.querySelector('.tbtn-label').textContent = TOOLS[st.toolIndex].name.split(' ')[0];
     }
     if (last.lamp !== st.flashlightOn) {
       last.lamp = st.flashlightOn;
