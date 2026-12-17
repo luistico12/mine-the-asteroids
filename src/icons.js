@@ -39,6 +39,7 @@ export const ICONS = {
   rock: S(`<path d="M4 16l3-8 7-4 6 5-1 8-8 3-7-4z" fill="${G}"/><path d="M7 8l5 4 8-3M12 12l1 8" stroke-width="1.6"/><path d="M9.5 14.5l2 2" stroke-width="1.6"/>`),
   pickaxe: S(`<path d="M4 20L16 8" stroke-width="2.6"/><path d="M8 6c4-3 9-3 12 0-3 1-5 2-7 4" fill="${G}"/><path d="M12 10l4 4" stroke-width="1.8"/>`),
   sledge: S(`<path d="M5 19L15 9" stroke="${O}" stroke-width="2.8"/><rect x="11" y="5" width="11" height="7" rx="1.6" transform="rotate(45 16.5 8.5)" fill="${G}"/>`),
+  drill: S(`<path d="M4 7h11v8H4z" fill="${O}"/><path d="M15 9h4v4h-4z" fill="${G}"/><path d="M19 11l3-3v6l-3-3z" fill="${G}"/><path d="M9 15v4h4v-4z" fill="${Y}"/><path d="M8 11h4" stroke-width="1.6"/><path d="M6 7V5h4v2" stroke-width="1.6"/>`),
   hammer: S(`<path d="M12 12v9" stroke="${O}" stroke-width="2.6"/><path d="M6 4h12l2 4-2 4H6L4 8z" fill="${Y}"/><path d="M9 8h6" stroke-width="1.6"/>`),
   bolt: S(`<path d="M13 2L5 13h6l-1 9 8-12h-6l1-8z" fill="${Y}"/>`),
   plasma: S(`<circle cx="12" cy="12" r="3" fill="${P}"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" stroke="${P}" stroke-width="2.2"/>`),

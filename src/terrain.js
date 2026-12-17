@@ -336,12 +336,15 @@ export function createTerrain(ctx) {
   const updateColorTop = (f, i, j) => {
     const k = j * f.vx + i;
     const x = f.u0 + i * f.du, z = f.v0 + j * f.dv + LANDER.z;
+    // deeper dug rock gets darker, so craters read as real holes
+    const dep = Math.max(0, f.orig[k] - f.h[k]);
+    const shade = 1 - 0.55 * Math.min(1, dep / maxDepth);
     const v = oreAt(x, f.h[k], z);
     if (v) {
       const t = v.type.tint;
-      f.col[k * 3] = t[0]; f.col[k * 3 + 1] = t[1]; f.col[k * 3 + 2] = t[2];
+      f.col[k * 3] = t[0] * shade; f.col[k * 3 + 1] = t[1] * shade; f.col[k * 3 + 2] = t[2] * shade;
     } else {
-      f.col[k * 3] = 1; f.col[k * 3 + 1] = 1; f.col[k * 3 + 2] = 1;
+      f.col[k * 3] = shade; f.col[k * 3 + 1] = shade; f.col[k * 3 + 2] = shade;
     }
   };
 

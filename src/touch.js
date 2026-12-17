@@ -11,7 +11,9 @@ const JOY_RADIUS = 44;
 const JOY_DEADZONE = 0.14;
 const LOOK_SCALE = 2.1;
 
-export function createTouch({ player, getStats, getSettings, onPause }) {
+export function createTouch({ player, interior, isInside, getStats, getSettings, onPause }) {
+  const ctl = () => (isInside && isInside() ? interior : player);
+  const insideNow = () => !!(isInside && isInside());
   const root = document.getElementById('touch-ui');
   const joy = document.getElementById('touch-joy');
   const knob = document.getElementById('touch-joy-knob');
@@ -51,6 +53,7 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
     joy.style.left = '';
     joy.style.top = '';
     player.touchMove(0, 0);
+    if (interior) interior.touchMove(0, 0);
   };
 
   const startJoystick = (e) => {
@@ -74,9 +77,9 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
     const nx = dx / JOY_RADIUS;
     const ny = -dy / JOY_RADIUS;
     const mag = Math.hypot(nx, ny);
-    if (mag < JOY_DEADZONE) { player.touchMove(0, 0); return; }
+    if (mag < JOY_DEADZONE) { ctl().touchMove(0, 0); return; }
     const out = Math.min(1, (mag - JOY_DEADZONE) / (1 - JOY_DEADZONE));
-    player.touchMove((nx / mag) * out, (ny / mag) * out);
+    ctl().touchMove((nx / mag) * out, (ny / mag) * out);
   };
 
   // Empty screen area: left half starts the floating joystick, right half looks around.
@@ -95,7 +98,7 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
       const dy = e.clientY - lookY;
       lookX = e.clientX;
       lookY = e.clientY;
-      player.onMouseMove(dx * LOOK_SCALE, dy * LOOK_SCALE, getSettings().sensitivity);
+      ctl().onMouseMove(dx * LOOK_SCALE, dy * LOOK_SCALE, getSettings().sensitivity);
     }
   });
 
@@ -141,11 +144,11 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
     window.addEventListener('pointercancel', up);
   };
 
-  holdBtn(btnMine, () => player.touchMine(true), () => player.touchMine(false));
-  holdBtn(btnJump, () => player.touchJump(true), () => player.touchJump(false));
-  tapBtn(btnUse, () => player.interact());
-  tapBtn(btnTool, () => player.cycleTool());
-  tapBtn(btnLamp, () => player.toggleFlashlight());
+  holdBtn(btnMine, () => { if (!insideNow()) player.touchMine(true); }, () => player.touchMine(false));
+  holdBtn(btnJump, () => { if (!insideNow()) player.touchJump(true); }, () => player.touchJump(false));
+  tapBtn(btnUse, () => ctl().interact());
+  tapBtn(btnTool, () => { if (!insideNow()) player.cycleTool(); });
+  tapBtn(btnLamp, () => { if (!insideNow()) player.toggleFlashlight(); });
   tapBtn(btnPause, () => onPause());
 
   const resetAll = () => {
@@ -156,6 +159,7 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
     if (joyId !== null || joy.classList.contains('active')) stopJoystick();
     root.querySelectorAll('.tbtn.pressed').forEach((b) => b.classList.remove('pressed'));
     player.touchReset();
+    if (interior) interior.touchReset();
   };
 
   // A lost focus or a hidden tab can swallow the pointerup; release everything so no input sticks.
@@ -184,26 +188,31 @@ export function createTouch({ player, getStats, getSettings, onPause }) {
   };
 
   const sync = () => {
-    const st = player.state;
+    const inside = insideNow();
+    const st = ctl().state;
     const stats = getStats();
     const use = st.nearInteract;
-    if (last.use !== use) {
-      last.use = use;
+    const useKey = `${inside ? 'in' : 'out'}:${use ? (use.id || use) : ''}`;
+    if (last.use !== useKey) {
+      last.use = useKey;
       btnUse.classList.toggle('hidden', !use);
       if (use) {
-        btnUse.querySelector('.tbtn-label').textContent = 'Station';
+        btnUse.querySelector('.tbtn-label').textContent = inside ? (use.short || 'Benutzen') : 'Station';
       }
     }
+    btnMine.classList.toggle('hidden', inside);
+    btnJump.classList.toggle('hidden', inside);
+    btnLamp.classList.toggle('hidden', inside);
     const ownedCount = TOOLS.filter((t) => stats.tools[t.id]).length;
-    const toolKey = `${ownedCount}|${st.toolIndex}`;
+    const toolKey = `${ownedCount}|${st.toolIndex}|${inside}`;
     if (last.tool !== toolKey) {
       last.tool = toolKey;
-      btnTool.classList.toggle('hidden', ownedCount < 2);
-      btnTool.querySelector('.tbtn-label').textContent = TOOLS[st.toolIndex].name.split(' ')[0];
+      btnTool.classList.toggle('hidden', inside || ownedCount < 2);
+      if (!inside) btnTool.querySelector('.tbtn-label').textContent = TOOLS[st.toolIndex].name.split(' ')[0];
     }
-    if (last.lamp !== st.flashlightOn) {
+    if (last.lamp !== st.flashlightOn || inside) {
       last.lamp = st.flashlightOn;
-      btnLamp.classList.toggle('active', !!st.flashlightOn);
+      btnLamp.classList.toggle('active', !inside && !!st.flashlightOn);
     }
   };
 
