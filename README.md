@@ -34,7 +34,7 @@ Switch owned tools with `1`–`6`, `Q` or the mouse wheel. Melee tools hit fast 
 
 Every dug cubic metre gives something: ore from veins first, plain rock (`Gestein`, 2 cr per unit) fills the rest of the hold.
 
-Ores: Raumeis, Meteoreisen, Sternengold, Raumkristall, Plasmit. Glowing veins and crystals show where they are; rarer ores sit deeper in the rock.
+Ores: Raumeis, Meteoreisen, Kobaltblau, Sternengold, Amethyst, Raumkristall, Sternensmaragd, Rubin, Plasmit. Every ore has its own procedural texture (colour, normal and emissive map). Glowing veins and crystals show where they are; veins are spread over the whole asteroid, not just the field around the lander, and rarer ores sit deeper in the rock. While you mine, a glowing target ring (teal-white core, orange rim) marks the impact point on the rock.
 
 ## Controls
 

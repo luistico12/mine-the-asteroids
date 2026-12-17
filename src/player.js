@@ -281,7 +281,7 @@ export function createPlayer(camera, world, hooks) {
     mouseDown = false;
     swing.active = false;
     landDip = 0; shake = 0;
-    world.setBeam(false); world.setImpact(false);
+    world.setBeam(false); world.setImpact(false); world.setMiningRing(false);
     showToolView();
   };
 
@@ -306,7 +306,7 @@ export function createPlayer(camera, world, hooks) {
     if (!stats.tools[TOOLS[i].id]) { hooks.onToolDenied(i); return; }
     state.toolIndex = i;
     swing.active = false;
-    world.setBeam(false); world.setImpact(false);
+    world.setBeam(false); world.setImpact(false); world.setMiningRing(false);
     toolKick = 0.1;
     showToolView();
     audio.click();
@@ -587,6 +587,7 @@ export function createPlayer(camera, world, hooks) {
           hitPoint.copy(res.point);
           world.setBeam(false);
           world.setImpact(false);
+          world.setMiningRing(true, hitPoint, ts.radius);
           mineSparkTimer -= dt;
           if (mineSparkTimer <= 0) {
             mineSparkTimer = 0.04;
@@ -608,6 +609,7 @@ export function createPlayer(camera, world, hooks) {
           const style = tool.id === 'plasma' ? 'plasma' : 'laser';
           world.setBeam(true, muzzlePos, hitPoint, style);
           world.setImpact(true, hitPoint, style);
+          world.setMiningRing(true, hitPoint, ts.radius);
           mineSparkTimer -= dt;
           if (mineSparkTimer <= 0) {
             mineSparkTimer = 0.05;
@@ -631,6 +633,7 @@ export function createPlayer(camera, world, hooks) {
             const power = ts.power, radius = ts.radius;
             world.launchMissile(muzzlePos, target, (hit) => {
               world.explode(hit, radius, 0xffa040, 6);
+              world.pulseMiningRing(hit, radius, 0.3);
               world.spawnDust(hit, 3, 0xb5aea3);
               const dr = world.dig(hit, 1, power, radius);
               if (settings.shake) shake = Math.max(shake, 0.07);
@@ -661,6 +664,7 @@ export function createPlayer(camera, world, hooks) {
           world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, heavy ? 7 : 4, heavy ? 1.6 : 1.35);
           world.spawnDust(hitPoint, heavy ? 3 : 2, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
           world.explode(hitPoint, heavy ? 0.55 : 0.35, 0xffcf9a, 0);
+          world.pulseMiningRing(hitPoint, ts.radius, 0.26);
           audio.rockBreak();
           if (settings.shake) shake = Math.max(shake, heavy ? 0.11 : 0.075);
           toolKick = Math.max(toolKick, 0.06);
@@ -672,6 +676,7 @@ export function createPlayer(camera, world, hooks) {
     if (!miningNow) {
       world.setBeam(false);
       world.setImpact(false);
+      world.setMiningRing(false);
     }
     state.miningActive = miningNow;
     state.aimInfo = aim;
@@ -751,7 +756,7 @@ export function createPlayer(camera, world, hooks) {
     if (!on) {
       keys.clear(); mouseDown = false; jumpQueued = false; resetTouch();
       swing.active = false;
-      world.setBeam(false); world.setImpact(false);
+      world.setBeam(false); world.setImpact(false); world.setMiningRing(false);
       audio.setLoop('mine', 0); audio.setLoop('jet', 0);
       state.nearInteract = null; state.aimInfo = null;
     }

@@ -350,6 +350,48 @@ export function createWorld(renderer, T) {
     impactLight.position.copy(pos);
   };
 
+  // mining target ring: teal-white inner ring + soft fill + orange outer rim
+  const ringGeo = new THREE.PlaneGeometry(1, 1);
+  const ringGroup = new THREE.Group();
+  ringGroup.visible = false;
+  const makeRingLayer = (map, order, opacity) => {
+    const mat = new THREE.MeshBasicMaterial({
+      map: regTex(map), transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false,
+      side: THREE.DoubleSide, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    const mesh = new THREE.Mesh(ringGeo, mat);
+    mesh.renderOrder = order;
+    ringGroup.add(mesh);
+    return mesh;
+  };
+  const ringFill = makeRingLayer(T.ring.fill, 3, 0.6);
+  const ringOuter = makeRingLayer(T.ring.outer, 4, 0.85);
+  const ringInner = makeRingLayer(T.ring.inner, 5, 0.95);
+  scene.add(ringGroup);
+  const Z_AXIS = new THREE.Vector3(0, 0, 1);
+  const ring = {
+    active: false, t: 0, fade: 0, pulse: 0, pulseMax: 0.28, radius: 1.2, targetRadius: 1.2,
+    point: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0),
+  };
+  const _ringQ = new THREE.Quaternion(), _ringN = new THREE.Vector3();
+  const setMiningRing = (active, point, radius = 1.2) => {
+    if (active && point) {
+      ring.point.copy(point);
+      terrain.surfaceNormalAt(point, ring.normal);
+      ring.targetRadius = radius;
+      ring.active = true;
+    } else {
+      ring.active = false;
+    }
+  };
+  const pulseMiningRing = (point, radius = 1.2, dur = 0.28) => {
+    if (!point) return;
+    ring.point.copy(point);
+    terrain.surfaceNormalAt(point, ring.normal);
+    ring.radius = radius; ring.targetRadius = radius;
+    ring.pulse = dur; ring.pulseMax = dur;
+  };
+
   // sparks pool
   const SPARK_N = 140;
   const sparkPos = new Float32Array(SPARK_N * 3);
@@ -556,7 +598,7 @@ export function createWorld(renderer, T) {
     _hitPoint.set(hit.x, hit.y, hit.z);
     const tc = terrain.topCoords(_hitPoint);
     if (tc && terrain.isProtected(tc.x, tc.z)) return null;
-    const vein = tc ? terrain.oreAt(tc.x, terrain.heightAt(tc.x, tc.z), tc.z) : null;
+    const vein = terrain.oreAtPoint(_hitPoint);
     return { point: _hitPoint.clone(), vein };
   };
 
@@ -631,6 +673,31 @@ export function createWorld(renderer, T) {
       const f = 0.84 + Math.random() * 0.32;
       beamGlow.scale.x = beamGlow.scale.z = beam.style.rGlow * f;
       beamCore.scale.x = beamCore.scale.z = beam.style.rCore * (0.8 + Math.random() * 0.5);
+    }
+    // mining target ring
+    if (ring.pulse > 0) ring.pulse = Math.max(0, ring.pulse - dt);
+    const ringOn = ring.active || ring.pulse > 0;
+    ring.fade += ((ringOn ? 1 : 0) - ring.fade) * (1 - Math.exp(-(ringOn ? 24 : 9) * dt));
+    if (ring.fade > 0.01) {
+      ring.t += dt;
+      ring.radius += (ring.targetRadius - ring.radius) * (1 - Math.exp(-18 * dt));
+      ringGroup.visible = true;
+      _ringN.copy(ring.normal);
+      _ringQ.setFromUnitVectors(Z_AXIS, _ringN);
+      ringGroup.quaternion.copy(_ringQ);
+      ringGroup.position.copy(ring.point).addScaledVector(_ringN, 0.12);
+      const pulse = 0.88 + 0.12 * Math.sin(ring.t * 9.0);
+      const burst = ring.pulse > 0 ? 1 + 0.3 * (1 - ring.pulse / Math.max(0.01, ring.pulseMax)) : 1;
+      ringGroup.scale.setScalar(ring.radius * 2.6 * pulse * burst);
+      const k = ring.fade;
+      ringInner.material.opacity = 0.95 * k * (0.82 + 0.18 * Math.sin(ring.t * 12.0));
+      ringOuter.material.opacity = 0.95 * k * (0.8 + 0.2 * Math.sin(ring.t * 7.3 + 1.1));
+      ringFill.material.opacity = 0.62 * k;
+      ringInner.rotation.z = ring.t * 0.55;
+      ringOuter.rotation.z = -ring.t * 0.35;
+      ringFill.rotation.z = ring.t * 0.2;
+    } else if (ringGroup.visible) {
+      ringGroup.visible = false;
     }
     // dust puffs
     for (const d of dustPuffs) {
@@ -717,7 +784,7 @@ export function createWorld(renderer, T) {
     raycastTerrain, dig, nearestVein: terrain.nearestVein,
     shipTarget: terrain.shipTarget,
     serializeTerrain: terrain.serialize, restoreTerrain: terrain.restore, resetTerrain: terrain.reset,
-    setBeam, setImpact, spawnSparks, spawnChunks, spawnDust, explode, launchMissile, fireShipShot, stationMuzzle,
+    setBeam, setImpact, setMiningRing, pulseMiningRing, spawnSparks, spawnChunks, spawnDust, explode, launchMissile, fireShipShot, stationMuzzle,
     update, setQuality,
     oreTypes: ORE_TYPES,
     get elapsed() { return elapsed; },

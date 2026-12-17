@@ -502,11 +502,11 @@ export function buildStationInterior({ camera, T, world, hooks }) {
   const oreWatch = [];
   if (world && world.terrain && world.terrain.veins) {
     for (const v of world.terrain.veins) {
-      // heightAt = current rock surface at the vein centre (same check as the
-      // in-world vein markers); only veins near the surface get an AR label.
-      const surf = world.terrain.heightAt ? world.terrain.heightAt(v.cx, v.cz) : v.wy;
-      if (v.top > surf - 0.8) {
-        oreWatch.push({ v, lx: v.wx, ly: v.wy + 1.1, lz: v.wz });
+      // only veins near the surface get an AR label (same check as the markers)
+      if (v.depth < v.r + 0.8) {
+        const nx = v.wx - AST_CENTER.x, ny = v.wy - AST_CENTER.y, nz = v.wz - AST_CENTER.z;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        oreWatch.push({ v, lx: v.wx + (nx / nl) * 1.0, ly: v.wy + (ny / nl) * 1.0, lz: v.wz + (nz / nl) * 1.0 });
       }
     }
   }
