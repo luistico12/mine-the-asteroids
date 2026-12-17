@@ -17,7 +17,7 @@ import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
   SAVE_KEY, SETTINGS_KEY, ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADES, UPGRADE_BY_ID,
   ASTEROID_TOTAL, PROGRESS_PER_M3, upgradeCost, getStats, toolStats, asteroidClock,
-  DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS, newSaveState, cargoWeight, fmtInt,
+  DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS, newSaveState, cargoWeight, cargoValueOf, fmtInt,
 } from './data.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -341,9 +341,11 @@ function exitStation() {
   ui.toast('Zurück auf Asteroid 2037 XK', '', 'pickaxe');
 }
 
+const SPOT_TAB = { holo: 'schiff', lander_service: 'lander' };
+
 function useInteract(id) {
   if (id === 'lander') exitStation();
-  else openStation(id);
+  else openStation(SPOT_TAB[id] || id);
 }
 
 function openStation(tab = 'handel') {
@@ -549,10 +551,13 @@ function handleOxygenEmpty() {
   if (state.respawning) return;
   state.respawning = true;
   player.beginRespawn();
-  // Lose exactly half of the loot (rounded down), starting with the cheapest stacks.
+  // Lose a share of the loot (rounded down), starting with the cheapest stacks.
+  // The Lander-Service "Sicherungsnetz" lowers that share.
+  const lossStats = getStats(state.upgrades);
+  const lossFrac = lossStats.cargoLossFrac != null ? lossStats.cargoLossFrac : 0.5;
   let total = 0;
   for (const id of ITEM_ORDER) total += state.cargo[id] || 0;
-  let toLose = Math.floor(total / 2);
+  let toLose = Math.floor(total * lossFrac);
   let lostKg = 0;
   for (const id of ITEM_ORDER) {
     if (toLose <= 0) break;
@@ -568,7 +573,7 @@ function handleOxygenEmpty() {
   state.stats.deaths += 1;
   audio.respawn();
   audio.alarm();
-  ui.showRespawn(lostKg);
+  ui.showRespawn(lostKg, lossFrac);
   setTimeout(() => {
     const stats = getStats(state.upgrades);
     player.respawn();
@@ -592,6 +597,7 @@ function buyUpgrade(id) {
   state.credits -= cost;
   state.upgrades[id] = lv + 1;
   audio.buy();
+  if (u.cat === 'geschuetze' && ui && ui.refreshStation) ui.refreshStation();
   if (u.tool) {
     audio.unlock();
     const idx = TOOLS.findIndex((t) => t.id === id);
@@ -615,9 +621,7 @@ function totalCargo() {
 }
 
 function cargoValue() {
-  let value = 0;
-  for (const id of ITEM_ORDER) value += (state.cargo[id] || 0) * ITEMS[id].value;
-  return value;
+  return cargoValueOf(state.cargo, getStats(state.upgrades).sellMul || 1);
 }
 
 // Sell the whole hold to Earth with the station's trade rocket.
@@ -629,11 +633,12 @@ function sendTradeRocket() {
     audio.deny();
     return 0;
   }
-  let gain = 0;
+  const sellMul = getStats(state.upgrades).sellMul || 1;
   for (const id of ITEM_ORDER) {
     const n = state.cargo[id] || 0;
-    if (n > 0) { gain += n * ITEMS[id].value; state.stats.sold += n; }
+    if (n > 0) state.stats.sold += n;
   }
+  const gain = cargoValueOf(state.cargo, sellMul);
   state.cargo = {};
   for (const k of Object.keys(oreAcc)) delete oreAcc[k];
   rockAcc = 0;
@@ -868,10 +873,16 @@ function frame(now) {
     updateShipGuns(dt, stats);
     world.update(dt, t, player.pos, 'station');
     const clock = asteroidClock(state.progress);
-    const board = { remaining: ASTEROID_TOTAL - state.progress, day: clock.day, impactIn: clock.impactIn, shiftM3: state.shiftM3 };
+    const board = { remaining: ASTEROID_TOTAL - state.progress, day: clock.day, impactIn: clock.impactIn, shiftM3: state.shiftM3, frac: state.progress / ASTEROID_TOTAL };
     interior.update(dt, t, board);
     if (state.mode === 'inside') {
-      ui.updateInsideHUD({ ...board, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul) });
+      const weight = cargoWeight(state.cargo);
+      const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
+      const ship = SHIP_KINDS.map((kind) => ({ lv: stats.ship[kind].lv, max: UPGRADE_BY_ID[kind].max, color: SHIP_COLORS[kind] }));
+      ui.updateInsideHUD({
+        ...board, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul),
+        cargoWeight: weight, cargoMax: stats.cargoMax, ores, ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
+      });
       touch.sync();
       oreToastTimer += dt;
       if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) flushOreToasts();
@@ -921,6 +932,8 @@ async function boot() {
     'Tipp: An Bord der Station verkauft die Handelsrakete deine ganze Fracht – Gestein und Erz.',
     'Tipp: Die Geschütze der Raumstation feuern von allein auf den Asteroiden, sobald du sie kaufst.',
     'Tipp: Große Felsbrocken brechen beim Graben los und treiben davon. Der Bohrer frisst sich ohne Pause in den Fels.',
+    'Tipp: Am Holo-Tisch im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein.',
+    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt und den Erzadern. Die Wendeltreppe führt zu den Fenstern im Obergeschoss.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Schwerkraft zieht dich immer zur Mitte.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
@@ -934,8 +947,8 @@ async function boot() {
   world.scene.add(camera);
   player = createPlayer(camera, world, playerHooks);
   interior = buildStationInterior({
-    camera, T,
-    hooks: { useInteract, setPrompt: (text) => ui.setPrompt(text) },
+    camera, T, world,
+    hooks: { useInteract, setPrompt: (text) => ui.setPrompt(text), getStats: () => getStats(state.upgrades) },
   });
   touch = createTouch({
     player,
