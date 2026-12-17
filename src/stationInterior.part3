@@ -1,0 +1,600 @@
+  // ---------------------------------------------------------------------------
+  // The lander in the hangar
+  // ---------------------------------------------------------------------------
+  const lander = buildLander({ regTex: () => null, scene: group, addCollider: () => {} });
+  lander.group.position.set(0, 0, 10);
+  addCol(-2.35, 3.1, 7.25, 13.15);
+
+  // ---------------------------------------------------------------------------
+  // Holo table (shipyard): holographic station, gun hardpoints, console
+  // ---------------------------------------------------------------------------
+  const holoScreenCanvas = document.createElement('canvas');
+  holoScreenCanvas.width = 512; holoScreenCanvas.height = 140;
+  const holoScreenTex = new THREE.CanvasTexture(holoScreenCanvas);
+  holoScreenTex.colorSpace = THREE.SRGBColorSpace;
+  const drawHoloScreen = (stats) => {
+    const g = holoScreenCanvas.getContext('2d'), w = 512, h = 140;
+    g.fillStyle = '#07131d'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#5fd0ff'; g.lineWidth = 6; g.strokeRect(5, 5, w - 10, h - 10);
+    g.textAlign = 'left'; g.textBaseline = 'middle';
+    if (!stats) {
+      g.fillStyle = '#8fd4f2'; g.font = '700 26px sans-serif'; g.fillText('SCHIFFSBAU · HOLO-TISCH', 22, 44);
+      g.fillStyle = '#9fb6c9'; g.font = '600 20px sans-serif'; g.fillText('Geschütze kaufen & montieren', 22, 86);
+      return;
+    }
+    const lv = (k) => stats.ship[k].lv;
+    g.fillStyle = '#8fd4f2'; g.font = '700 22px sans-serif';
+    g.fillText(`GESCHÜTZE ${stats.shipLevels} / ${stats.shipMax}`, 22, 32);
+    g.fillStyle = '#ffcf8a'; g.font = '700 24px sans-serif';
+    g.fillText('TURRET', 22, 70); g.fillText('RAKETEN', 190, 70); g.fillText('RAILGUN', 356, 70);
+    g.fillStyle = '#f4fbff'; g.font = '800 26px sans-serif';
+    g.fillText(`${lv('kanone')}/3`, 22, 100); g.fillText(`${lv('raketen')}/2`, 190, 100); g.fillText(`${lv('railgun')}/2`, 356, 100);
+    g.fillStyle = '#9fb6c9'; g.font = '600 19px sans-serif';
+    g.fillText(`Ausbau: Feuerkraft, Kaliber & Rate auf Stufe ${stats.shipUpgrades || 0}`, 22, 126);
+    holoScreenTex.needsUpdate = true;
+  };
+  drawHoloScreen(null);
+  let holoGuns = { kanone: [], raketen: [], railgun: [] };
+  const holoSpin = new THREE.Group();
+  {
+    const hx = HOLO.x, hz = HOLO.z, ty = 0.94;
+    cyl(1.72, 1.94, 0.22, 24, matDark, hx, 0.11, hz);
+    torus(1.76, 0.06, matOrange, hx, 0.22, hz);
+    cyl(0.76, 0.96, 0.42, 24, matSteel, hx, 0.43, hz);
+    torus(0.8, 0.05, matOrange, hx, 0.64, hz);
+    cyl(1.9, 2.0, 0.14, 44, matDark, hx, 0.87, hz);
+    torus(1.95, 0.055, matOrange, hx, 0.81, hz);
+    torus(1.92, 0.028, matCyan, hx, 0.945, hz);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.86, 48),
+      new THREE.MeshBasicMaterial({ map: holoGridTex(), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    );
+    disc.rotation.x = -Math.PI / 2; disc.position.set(hx, 0.947, hz); group.add(disc);
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + i * Math.PI / 2;
+      const px = hx + Math.cos(a) * 1.66, pz = hz + Math.sin(a) * 1.66;
+      rbox(0.16, 0.3, 0.16, 0.04, matDark, px, 1.09, pz);
+      box(0.065, 0.06, 0.065, matCyan, px, 1.27, pz);
+    }
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 1.35, 1.4, 36, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x4fd0ff, transparent: true, opacity: 0.055, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    );
+    beam.position.set(hx, 1.64, hz); group.add(beam);
+    const beam2 = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.35, 0.14, 36, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x8fe6ff, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    );
+    beam2.position.set(hx, 1.3, hz); group.add(beam2);
+    // hologram
+    holoSpin.position.set(hx, 1.88, hz);
+    group.add(holoSpin);
+    const holoRoot = new THREE.Group();
+    holoRoot.scale.setScalar(0.16);
+    holoSpin.add(holoRoot);
+    const mHolo = new THREE.MeshBasicMaterial({ color: 0x3fb6ff, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const mHoloSolid = new THREE.MeshBasicMaterial({ color: 0x66d8ff, transparent: true, opacity: 0.62, depthWrite: false, toneMapped: false });
+    const mHoloLine = new THREE.LineBasicMaterial({ color: 0xc2f2ff, transparent: true, opacity: 0.95, toneMapped: false });
+    const mHoloWire = new THREE.MeshBasicMaterial({ color: 0x8fe6ff, wireframe: true, transparent: true, opacity: 0.62, toneMapped: false });
+    const mHoloHot = new THREE.MeshBasicMaterial({ color: 0xffcf8a, transparent: true, opacity: 0.95, toneMapped: false });
+    const hBox = (w, h, d, x, y, z, mat = mHolo, parent = holoRoot) => {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo), mHoloLine); e.position.set(x, y, z); parent.add(e);
+      return m;
+    };
+    const hCyl = (rt, rb, h, x, y, z, rx = 0, ry = 0, rz = 0, mat = mHoloWire, parent = holoRoot) => {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 14), mat);
+      m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m;
+    };
+    const hSphere = (r, x, y, z, mat) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat); m.position.set(x, y, z); holoRoot.add(m); return m;
+    };
+    hBox(5.4, 2.5, 11.2, 0, 0, 0);
+    hBox(4.7, 0.34, 10.4, 0, -1.38, 0);
+    hBox(5.5, 0.3, 1.6, 0, 0.72, 2.9, mHoloHot);
+    hBox(5.5, 0.3, 0.7, 0, 0.72, -2.7, mHoloHot);
+    hBox(3.5, 1.75, 2.8, 0, 1.1, 4.0);
+    hBox(2.7, 0.5, 0.18, 0, 1.34, 5.42, mHoloHot);
+    hBox(2.6, 0.85, 4.6, 0, 1.66, -1.3);
+    hBox(1.5, 0.5, 2.4, 0, 2.25, -1.6);
+    hCyl(0.5, 0.62, 0.25, -1.1, 2.95, -2.6, 0.9, 0.4, 0.2);
+    hCyl(0.05, 0.05, 1.2, -1.1, 2.55, -2.6, 0, 0, 0, mHoloSolid);
+    hCyl(0.04, 0.05, 1.1, 1.25, 2.95, -2.9, 0, 0, 0, mHoloSolid);
+    hSphere(0.14, 1.25, 3.52, -2.9, mHoloHot);
+    hSphere(0.11, 0, 1.55, -5.62, mHoloHot);
+    for (const sx of [-1, 1]) {
+      hCyl(0.1, 0.1, 1.9, sx * 3.65, 0.1, -0.5, 0, 0, Math.PI / 2, mHoloSolid);
+      hBox(7.1, 0.1, 3.6, sx * 8.1, 0.22, -0.5);
+      hBox(7.3, 0.14, 0.14, sx * 8.1, 0.24, 1.25, mHoloHot);
+      hBox(7.3, 0.14, 0.14, sx * 8.1, 0.24, -2.25, mHoloHot);
+      hBox(0.14, 0.16, 3.5, sx * 8.1, 0.26, -0.5, mHoloSolid);
+      hCyl(0.72, 0.72, 6.2, sx * 2.55, -0.45, -1.6, Math.PI / 2, 0, 0);
+      hCyl(0.75, 0.75, 0.3, sx * 2.55, -0.45, 1.2, Math.PI / 2, 0, 0, mHoloSolid);
+    }
+    for (const ex of [-1.15, 0, 1.15]) {
+      const ey = ex === 0 ? 0.2 : -0.1;
+      hCyl(0.42, 0.62, 1.1, ex, ey, -5.95, Math.PI / 2, 0, 0);
+      hCyl(0.43, 0.43, 0.06, ex, ey, -6.52, Math.PI / 2, 0, 0, mHoloHot);
+    }
+    // gun hardpoints (shown once bought)
+    const addHoloGun = (kind, [x, y, z]) => {
+      const gg = new THREE.Group(); gg.position.set(x, y - 0.12, z); holoRoot.add(gg);
+      if (kind === 'kanone') {
+        hBox(0.62, 0.32, 0.72, 0, -0.1, 0, mHoloSolid, gg);
+        hCyl(0.07, 0.085, 1.5, 0, -1.0, 0.05, 0, 0, 0, mHoloHot, gg);
+        hCyl(0.11, 0.11, 0.16, 0, -1.8, 0.05, 0, 0, 0, mHoloHot, gg);
+      } else if (kind === 'raketen') {
+        hBox(0.72, 0.44, 1.25, 0, -0.15, 0, mHoloSolid, gg);
+        for (const dz of [-0.28, 0.28]) {
+          hBox(0.28, 0.34, 0.3, 0, -0.55, dz, mHoloHot, gg);
+          hCyl(0.12, 0.12, 0.8, 0, -0.95, dz, 0, 0, 0, mHoloSolid, gg);
+        }
+      } else {
+        hBox(0.7, 0.4, 1.0, 0, -0.12, 0, mHoloSolid, gg);
+        for (const dz of [-0.16, 0.16]) hCyl(0.05, 0.06, 2.2, 0, -1.3, dz, 0, 0, 0, mHoloHot, gg);
+      }
+      gg.visible = false;
+      holoGuns[kind].push(gg);
+    };
+    for (const kind of Object.keys(STATION_MOUNTS)) for (const p of STATION_MOUNTS[kind]) addHoloGun(kind, p);
+    // scanner ring around the holo model
+    const scan = torus(1.1, 0.012, matCyan, hx, 1.56, hz, group);
+    scan.name = 'holoScan';
+    // compact name plate on the front rim, below the projection (keeps the model clear)
+    box(2.3, 0.4, 0.07, matDark, hx, 1.09, hz + 1.88);
+    wallPlane(signTex('HOLO-TISCH · SCHIFFSBAU', '#5fd0ff'), 2.2, 0.4125, hx, 1.09, hz + 1.92, 0);
+    // tilted status console built into the pedestal front
+    const holoFrame = rbox(1.36, 0.5, 0.1, 0.04, matDark, hx, 0.585, hz + 0.87, group);
+    holoFrame.rotation.x = -0.2;
+    const holoScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 0.336), new THREE.MeshBasicMaterial({ map: holoScreenTex, toneMapped: false }));
+    holoScreen.position.set(hx, 0.597, hz + 0.925); holoScreen.rotation.x = -0.2; group.add(holoScreen);
+    const hl = new THREE.PointLight(0x5fd0ff, 9, 8, 2);
+    hl.position.set(hx, 2.05, hz); group.add(hl);
+    addCol(hx - 1.98, hx + 1.98, hz - 1.98, hz + 2.0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Furniture & props
+  // ---------------------------------------------------------------------------
+  const addCrate = (x, z, size, orange = false, rot = 0) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; group.add(g);
+    rbox(size, size, size, 0.08, orange ? matOrange : matHull, 0, size / 2, 0, g);
+    rbox(size * 1.02, size * 0.12, size * 1.02, 0.03, matDark, 0, size * 0.55, 0, g);
+    rbox(size * 0.46, size * 0.03, size * 0.47, 0.015, matDark, 0, size + 0.005, 0, g);
+    rbox(size * 0.2, size * 0.04, size * 0.21, 0.015, orange ? matHull : matOrange, 0, size + 0.03, 0, g);
+    const half = size / 2 + 0.03;
+    addCol(x - half, x + half, z - half, z + half);
+  };
+  const addBench = (x, z, len, rot, yBase = 0) => {
+    const g = new THREE.Group(); g.position.set(x, yBase, z); g.rotation.y = rot; group.add(g);
+    rbox(len, 0.1, 0.52, 0.04, matHull, 0, 0.5, 0, g);
+    rbox(len, 0.12, 0.56, 0.04, matOrange, 0, 0.43, 0, g);
+    rbox(len, 0.62, 0.1, 0.04, matHull, 0, 0.82, -0.26, g);
+    for (const sx of [-1, 1]) {
+      box(0.08, 0.42, 0.44, matDark, sx * (len / 2 - 0.18), 0.21, 0, g);
+      box(0.06, 0.5, 0.06, matSteel, sx * (len / 2 - 0.18), 0.72, -0.24, g);
+    }
+  };
+  const addBarrel = (x, z, colorMat = matHull, h = 1.05, r = 0.3) => {
+    cyl(r, r, h, 16, colorMat, x, h / 2, z);
+    torus(r + 0.01, 0.025, matDark, x, h * 0.3, z);
+    torus(r + 0.01, 0.025, matDark, x, h * 0.72, z);
+    cyl(r * 0.4, r * 0.4, 0.07, 12, matDark, x, h + 0.03, z);
+  };
+
+  // ------- under the gallery: lockers, workbench, shelves, gas bottles -------
+  {
+    // crew lockers along right wall (z -10.8 .. -6.1)
+    for (let i = 0; i < 4; i++) {
+      const z = -10.35 + i * 1.05;
+      rbox(0.58, 2.16, 1.0, 0.06, matHull, 13.52, 1.08, z);
+      rbox(0.04, 1.95, 0.86, 0.03, i % 2 ? matOrange : matHullDim, 13.21, 1.08, z);
+      for (let s = 0; s < 3; s++) box(0.03, 0.045, 0.5, matDark, 13.18, 1.72 + s * 0.09, z);
+      box(0.035, 0.22, 0.05, matDark, 13.17, 1.08, z + (i % 2 ? 0.32 : -0.32));
+      rbox(0.62, 0.1, 1.04, 0.03, matDark, 13.5, 2.2, z);
+    }
+    addCol(13.1, 14, -11.0, -5.9);
+
+    // workbench (z -5.5 .. -1.8)
+    rbox(0.95, 0.1, 3.6, 0.04, matDark, 13.42, 0.95, -3.65);
+    for (const z of [-5.3, -3.65, -2.0]) rbox(0.8, 0.86, 0.1, 0.03, matDark, 13.42, 0.47, z);
+    rbox(0.82, 0.36, 3.2, 0.04, matOrange, 13.42, 0.3, -3.65);
+    rbox(0.08, 1.25, 3.4, 0.04, matHull, 13.86, 1.78, -3.65);
+    rbox(0.06, 0.1, 3.46, 0.03, matOrange, 13.82, 2.42, -3.65);
+    // pegboard tools
+    for (let i = 0; i < 5; i++) {
+      const z = -5.05 + i * 0.42;
+      box(0.03, 0.5 + (i % 3) * 0.14, 0.05, i % 2 ? matSteel : matDark, 13.8, 1.86, z);
+      box(0.04, 0.14, 0.16, matOrange, 13.79, 2.16, z);
+    }
+    // small diagnostic monitor on the bench
+    rbox(0.1, 0.52, 0.84, 0.03, matDark, 13.75, 1.34, -4.55);
+    const mon = wallPlane(screenTex('DIAGNOSE', 'Werkstatt', '#ffb14a'), 0.74, 0.42, 13.69, 1.32, -4.55, -Math.PI / 2);
+    mon.renderOrder = 1;
+    rbox(0.5, 0.18, 0.9, 0.04, matOrange, 13.32, 1.09, -2.55);
+    rbox(0.4, 0.3, 0.5, 0.04, matHullDim, 13.4, 1.15, -3.2);
+    cyl(0.1, 0.1, 0.24, 12, matSteel, 13.35, 1.12, -5.15);
+    addCol(12.88, 14, -5.55, -1.72);
+
+    // shelves with parts (z -1.2 .. 2.5)
+    for (const z of [-1.02, 0.65, 2.32]) rbox(0.08, 2.1, 0.08, 0.02, matDark, 13.78, 1.05, z);
+    for (const y of [0.42, 1.02, 1.62, 2.1]) rbox(0.56, 0.07, 3.4, 0.02, matHullDim, 13.55, y, 0.65);
+    for (let i = 0; i < 4; i++) {
+      const z = -0.6 + i * 0.82;
+      rbox(0.4, 0.34, 0.56, 0.03, i % 2 ? matOrange : matHull, 13.52, 1.24, z);
+      if (i < 3) rbox(0.36, 0.3, 0.48, 0.03, matHullDim, 13.55, 0.64, z + 0.15);
+      rbox(0.32, 0.26, 0.44, 0.03, matDark, 13.56, 1.84, z);
+      if (i % 2 === 0) rbox(0.26, 0.26, 0.36, 0.03, matSteel, 13.55, 0.64, z + 0.45);
+    }
+    addCol(13.1, 14, -1.3, 2.6);
+
+    // gas cylinders rack (z 2.95 .. 4.65)
+    rbox(0.1, 1.5, 1.8, 0.04, matDark, 13.82, 0.85, 3.8);
+    for (const [z, m] of [[3.25, matHull], [3.8, matOrange], [4.35, matHull]]) {
+      cyl(0.2, 0.22, 1.3, 14, m, 13.52, 0.68, z);
+      cyl(0.09, 0.12, 0.16, 12, matSteel, 13.52, 1.41, z);
+      box(0.2, 0.05, 0.5, matSteel, 13.52, 0.92, z);
+    }
+    addCol(13.15, 14, 2.85, 4.72);
+
+    // pipes and cable tray along the right wall under the gallery
+    pipe(13.9, 2.55, -11.2, 13.9, 2.55, 5.2, 0.09, matSteel);
+    pipe(13.88, 2.8, -11.2, 13.88, 2.8, 5.2, 0.055, matOrange);
+    for (let z = -10.6; z < 5.2; z += 2.3) box(0.16, 0.34, 0.08, matDark, 13.88, 2.68, z);
+    // small under-deck work lamp above the lockers
+    box(0.1, 0.06, 0.9, matWarm, 12.95, 2.7, -8.2);
+  }
+
+  // ------- gallery furniture -------
+  {
+    // low wall lockers under the second window
+    for (let i = 0; i < 3; i++) {
+      const z = -9.2 + i * 1.05;
+      rbox(0.46, 1.12, 1.0, 0.05, matHullDim, 13.62, GAL.y + 0.56, z);
+      rbox(0.36, 0.86, 0.84, 0.04, matHull, 13.38, GAL.y + 0.58, z);
+      box(0.03, 0.4, 0.06, matSteel, 13.19, GAL.y + 0.6, z + (i % 2 ? 0.26 : -0.26));
+      rbox(0.5, 0.08, 1.04, 0.03, matOrange, 13.6, GAL.y + 1.16, z);
+    }
+    addCol(13.1, 14, -9.9, -6.5, GAL.y, GAL.y + 1.4);
+
+    // telescope at the gallery front end, aimed at the asteroid window
+    const tz = -10.35, tx = 10.45;
+    for (let i = 0; i < 3; i++) {
+      const a = i * Math.PI * 2 / 3 + 0.4;
+      pipe(tx, GAL.y + 0.92, tz, tx + Math.cos(a) * 0.4, GAL.y + 0.02, tz + Math.sin(a) * 0.4, 0.025, matDark, group, 6);
+    }
+    cyl(0.08, 0.1, 0.18, 12, matSteel, tx, GAL.y + 0.98, tz);
+    const tube = cyl(0.11, 0.13, 1.15, 16, matHull, tx, GAL.y + 1.28, tz);
+    tube.rotation.set(-0.95, -0.5, 0.3);
+    cyl(0.14, 0.14, 0.14, 16, matOrange, tx - 0.2, GAL.y + 1.72, tz - 0.42).rotation.copy(tube.rotation);
+    addCol(tx - 0.42, tx + 0.42, tz - 0.42, tz + 0.42, GAL.y, GAL.y + 1.4);
+
+    // bench on the gallery facing the hall
+    addBench(13.35, -4.0, 1.9, -Math.PI / 2, GAL.y);
+    addCol(13.0, 13.9, -5.0, -3.0, GAL.y, GAL.y + 1.3);
+
+    // small crate stack at the gallery back corner
+    rbox(0.62, 0.6, 0.62, 0.05, matHull, 12.9, GAL.y + 0.3, 4.55);
+    rbox(0.64, 0.08, 0.64, 0.03, matDark, 12.9, GAL.y + 0.52, 4.55);
+    rbox(0.46, 0.42, 0.46, 0.05, matOrange, 12.9, GAL.y + 0.82, 4.55);
+    addCol(12.55, 13.25, 4.2, 4.9, GAL.y, GAL.y + 1.1);
+  }
+
+  // ------- left side: sliding door, bench, pipes, vents -------
+  {
+    // sliding blast door with "A2" stencil
+    rbox(0.16, 3.1, 3.8, 0.05, matDark, -13.9, 1.56, 7.7);
+    rbox(0.08, 2.7, 1.78, 0.04, matHull, -13.8, 1.42, 6.78);
+    rbox(0.08, 2.7, 1.78, 0.04, matHull, -13.8, 1.42, 8.62);
+    box(0.1, 0.26, 3.5, matOrange, -13.76, 2.86, 7.7);
+    box(0.04, 0.5, 0.08, matDark, -13.74, 1.42, 7.68);
+    box(0.06, 0.34, 2.78, hazardMat, -13.866, 0.19, 7.7);
+    box(0.24, 0.1, 0.5, matCyan, -13.7, 3.42, 7.7);
+    wallPlane(stencilTex('A2'), 2.4, 1.2, -13.93, 4.72, 7.7, Math.PI / 2);
+    addCol(-14, -13.55, 5.6, 9.8);
+
+    // wall pipes + brackets between the terminals
+    pipe(-13.9, 4.05, -4.6, -13.9, 4.05, 5.4, 0.075, matSteel);
+    pipe(-13.88, 4.28, -4.6, -13.88, 4.28, 5.4, 0.055, matOrange);
+    pipe(-13.9, 4.05, 9.9, -13.9, 4.05, 13.0, 0.075, matSteel);
+    for (const z of [-4.2, -1.6, 1.0, 3.8, 5.2]) box(0.18, 0.38, 0.1, matDark, -13.9, 4.16, z);
+    // vents / hatches on the left wall
+    rbox(0.1, 0.5, 1.3, 0.04, matDark, -13.9, 3.45, 11.4);
+    for (let i = 0; i < 4; i++) box(0.06, 0.05, 1.1, matSteel, -13.84, 3.27 + i * 0.12, 11.4);
+    rbox(0.1, 0.9, 0.7, 0.04, matHullDim, -13.9, 1.55, 12.0);
+    box(0.06, 0.08, 0.3, matRed, -13.84, 1.86, 12.0);
+
+    // bench left, between suit stand and workshop
+    addBench(-13.5, -2.6, 1.8, Math.PI / 2);
+    addCol(-14, -13.1, -3.6, -1.6);
+
+    // front-right rest bench under the wall, facing the panorama window
+    addBench(7.75, -11.15, 2.4, 0);
+    addCol(6.5, 9.0, -11.75, -10.8);
+
+    // wall panel with station emblem right of the window (below gallery)
+    rbox(0.1, 1.7, 1.5, 0.05, matHullDim, 7.9, 4.35, -11.94);
+    wallPlane(signTex('NA-1 · ORBIT', '#5fd0ff'), 1.36, 0.3, 7.9, 4.5, -11.88, 0);
+    for (let i = 0; i < 3; i++) box(0.9, 0.08, 0.05, matDark, 7.9, 4.05 + i * 0.12, -11.88);
+  }
+
+  // ------- crates in the back-left cargo corner -------
+  addCrate(-11.6, 9.8, 1.3, true, 0.1);
+  addCrate(-12.1, 11.5, 1.0, false, -0.08);
+  addCrate(-9.4, 12.7, 1.15, false, 0.06);
+  addCrate(-8.0, 11.9, 0.85, true, -0.12);
+  addCrate(-10.3, 11.2, 0.7, false, 0.3);
+  addBarrel(-7.0, 13.3, matOrange, 1.0, 0.28);
+  addBarrel(-6.35, 13.25, matHull, 1.0, 0.28);
+  addCol(-7.42, -5.95, 12.95, 13.72);
+  // free-standing supply crates near the stair entry (left of it, clear of the walkway)
+  addCrate(8.45, 8.35, 0.8, false, 0.2);
+  addBarrel(8.35, 9.25, matOrange, 0.95, 0.26);
+  addCol(8.02, 8.72, 8.95, 9.55);
+
+  // extra wall life: red emergency lamps and wall clocks on the back wall
+  for (const x of [-5.4, 5.4]) {
+    box(0.3, 0.16, 0.1, matDark, x, 3.9, 13.92);
+    box(0.22, 0.09, 0.06, matRed, x, 3.9, 13.86);
+  }
+
+  // back wall: service gantry and hanging work lights above the two consoles
+  {
+    box(7.9, 0.26, 0.32, matDark, 8.55, 4.78, 13.82);
+    box(7.9, 0.07, 0.05, matOrange, 8.55, 4.74, 13.65);
+    for (const x of [5.0, 11.9]) box(0.16, 4.3, 0.16, matDark, x, 4.4, 13.86);
+    for (const x of [6.3, 8.35, 10.4]) {
+      box(0.1, 0.5, 0.1, matDark, x, 4.4, 13.72);
+      cyl(0.24, 0.14, 0.32, 14, matDark, x, 4.03, 13.68);
+      cyl(0.16, 0.16, 0.04, 14, matWarm, x, 3.86, 13.68);
+    }
+    pipe(4.62, 2.95, 13.86, 4.62, 6.3, 13.86, 0.045, matSteel);
+    pipe(5.1, 2.95, 13.86, 5.1, 5.6, 13.86, 0.03, matOrange);
+    pipe(12.32, 2.95, 13.86, 12.32, 6.3, 13.86, 0.045, matSteel);
+    box(0.24, 0.34, 0.12, matHullDim, 12.85, 3.5, 13.9);
+    box(0.1, 0.07, 0.04, matRed, 12.85, 3.56, 13.83);
+  }
+
+  // ---------------------------------------------------------------------------
+  // First-person controller
+  // ---------------------------------------------------------------------------
+  const state = { active: false, yaw: SPAWN.yaw, pitch: -0.02, nearInteract: null, touchMode: false, moving: false };
+  const pos = new THREE.Vector3(SPAWN.x, 0, SPAWN.z);
+  const vel = { x: 0, z: 0 };
+  const keys = new Set();
+  const touch = { x: 0, y: 0 };
+  let nearId = null, bobPhase = 0, stepDist = 0;
+
+  const rectIn = (r, x, z) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+  const onUpper = (x, z) => rectIn(GAL, x, z) || rectIn(LAND, x, z);
+
+  // Height of the spiral staircase at (x, z) that the player can step onto.
+  // phi runs from -2.5pi (bottom, south) to 0 (top, east).
+  const stairAt = (x, z, feetY) => {
+    const dx = x - ST.cx, dz = z - ST.cz;
+    const rr = Math.hypot(dx, dz);
+    if (rr < ST.rIn - 0.08 || rr > ST.rOut + 0.22) return null;
+    if (rectIn(LAND, x, z) && feetY > 2.2) return null;
+    const rel = Math.atan2(-(z - ST.cz), x - ST.cx);
+    const stepH = ST.y / ST.steps;
+    let best = null;
+    for (let k = 0; k < 3; k++) {
+      const cand = rel - k * Math.PI * 2;
+      if (cand < -ST.sweep - 1e-6 || cand > 1e-6) continue;
+      const tt = clamp((cand + ST.sweep) / ST.sweep, 0, 0.999999);
+      const step = Math.min(ST.steps - 1, Math.floor(tt * ST.steps));
+      const h = (step + 1) * stepH;
+      if (h <= feetY + 0.47 && (best === null || h > best)) best = h;
+    }
+    return best;
+  };
+
+  // Resolves the floor under the player and keeps them on the stairs.
+  const resolveFloor = () => {
+    // gallery / landing deck
+    if (onUpper(pos.x, pos.z) && pos.y > 2.2) return ST.y;
+    const sf = stairAt(pos.x, pos.z, pos.y);
+    const dx = pos.x - ST.cx, dz = pos.z - ST.cz;
+    const rr = Math.hypot(dx, dz);
+    if (sf !== null) {
+      // From the second step up, stay between the column and the outer handrail.
+      // The two bottom steps are open so the entry / exit works radially.
+      if (sf > 0.45) {
+        if (rr < ST.rWalkIn || rr > ST.rWalkOut) {
+          const k = clamp(rr, ST.rWalkIn, ST.rWalkOut) / (rr || 1);
+          pos.x = ST.cx + dx * k;
+          pos.z = ST.cz + dz * k;
+        }
+      }
+      return sf;
+    }
+    if (pos.y > 0.2) return 0; // stepped off somewhere: settle back on the hangar floor
+    // At ground level the stair footprint is solid; only the bottom entry
+    // (south / south-east of the column) is open.
+    if (rr < ST.rOut + 0.32) {
+      const rel = Math.atan2(-(pos.z - ST.cz), pos.x - ST.cx);
+      const inEntry = rel >= -2.0 && rel <= -0.8;
+      if (!inEntry) {
+        const k = (ST.rOut + 0.32) / (rr || 1);
+        pos.x = ST.cx + dx * k;
+        pos.z = ST.cz + dz * k;
+      }
+    }
+    return 0;
+  };
+
+  const collide = () => {
+    for (const b of colliders) {
+      if (pos.y + 1.55 < b.y0 || pos.y + 0.12 > b.y1) continue;
+      const cx = clamp(pos.x, b.x0, b.x1), cz = clamp(pos.z, b.z0, b.z1);
+      const dx = pos.x - cx, dz = pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > RADIUS * RADIUS) continue;
+      if (d2 > 1e-8) {
+        const d = Math.sqrt(d2);
+        pos.x = cx + (dx / d) * RADIUS; pos.z = cz + (dz / d) * RADIUS;
+      } else {
+        const l = pos.x - b.x0, r = b.x1 - pos.x, t = pos.z - b.z0, bt = b.z1 - pos.z;
+        const m = Math.min(l, r, t, bt);
+        if (m === l) pos.x = b.x0 - RADIUS; else if (m === r) pos.x = b.x1 + RADIUS;
+        else if (m === t) pos.z = b.z0 - RADIUS; else pos.z = b.z1 + RADIUS;
+      }
+    }
+    pos.x = clamp(pos.x, ROOM.x0 + RADIUS + 0.25, ROOM.x1 - RADIUS - 0.25);
+    pos.z = clamp(pos.z, ROOM.z0 + RADIUS + 0.25, ROOM.z1 - RADIUS - 0.25);
+  };
+
+  const interact = () => {
+    if (!state.active || !state.nearInteract) return;
+    hooks.useInteract(state.nearInteract.id);
+  };
+
+  const onKeyDown = (e) => {
+    if (!state.active) return;
+    const code = e.code;
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)) e.preventDefault();
+    if (e.repeat) return;
+    keys.add(code);
+    if (code === 'KeyE' || code === 'Enter') interact();
+  };
+  const onKeyUp = (e) => { keys.delete(e.code); };
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', () => keys.clear());
+
+  const setActive = (on) => {
+    on = !!on;
+    state.active = on;
+    if (!on) {
+      keys.clear();
+      touch.x = 0; touch.y = 0;
+      vel.x = 0; vel.z = 0;
+      nearId = null;
+      state.nearInteract = null;
+      state.moving = false;
+      if (hooks.setPrompt) hooks.setPrompt(null);
+    }
+  };
+
+  const enter = () => {
+    pos.set(SPAWN.x, 0, SPAWN.z);
+    vel.x = 0; vel.z = 0;
+    state.yaw = SPAWN.yaw; state.pitch = -0.02;
+    keys.clear();
+    touch.x = 0; touch.y = 0;
+    nearId = null; state.nearInteract = null; bobPhase = 0; stepDist = 0;
+    state.active = true;
+  };
+
+  const onMouseMove = (dx, dy, sens) => {
+    if (!state.active) return;
+    const k = 0.0022 * sens;
+    state.yaw -= dx * k;
+    state.pitch = clamp(state.pitch - dy * k, -1.25, 1.25);
+  };
+
+  let holoSig = '';
+  let pulseT = 0;
+  const update = (dt, t, info) => {
+    if (info) {
+      overlayInfo = info;
+      drawBoard(info);
+    }
+    if (earth) earth.rotation.y += dt * 0.006;
+    // holo table animation + gun loadout
+    pulseT += dt;
+    holoSpin.rotation.y += dt * 0.22;
+    holoSpin.position.y = 1.88 + Math.sin(t * 1.1) * 0.025;
+    const statsNow = hooks.getStats ? hooks.getStats() : null;
+    if (statsNow) {
+      const sig = `${statsNow.ship.kanone.lv}|${statsNow.ship.raketen.lv}|${statsNow.ship.railgun.lv}|${statsNow.shipUpgrades}`;
+      if (sig !== holoSig) {
+        holoSig = sig;
+        for (const kind of Object.keys(holoGuns)) holoGuns[kind].forEach((g, i) => { g.visible = i < statsNow.ship[kind].lv; });
+        drawHoloScreen(statsNow);
+      }
+    }
+    // live window HUD (progress + ore markers), redrawn a few times per second
+    overlayTimer -= dt;
+    const key = overlayInfo ? `${Math.round(overlayInfo.remaining)}|${overlayInfo.frac}|${Math.round(camera.position.x * 10)}|${Math.round(camera.position.z * 10)}|${Math.round(state.yaw * 50)}|${Math.round(state.pitch * 50)}|${Math.round(state.y)}` : 'none';
+    if (overlayTimer <= 0 || key !== overlayKey) {
+      overlayTimer = 0.11;
+      overlayKey = key;
+      drawWindowOverlay(overlayInfo);
+    }
+
+    if (state.active) {
+      let f = 0, s = 0;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) f += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) s += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
+      f = clamp(f + touch.y, -1, 1);
+      s = clamp(s + touch.x, -1, 1);
+      const sprint = (keys.has('ShiftLeft') || keys.has('ShiftRight') || (state.touchMode && touch.y > 0.85)) && f > 0.1;
+      // forward = (-sin yaw, -cos yaw), right = (cos yaw, -sin yaw)
+      const fx = -Math.sin(state.yaw), fz = -Math.cos(state.yaw);
+      const rx = Math.cos(state.yaw), rz = -Math.sin(state.yaw);
+      let wx = fx * f + rx * s, wz = fz * f + rz * s;
+      const wl = Math.hypot(wx, wz);
+      if (wl > 1) { wx /= wl; wz /= wl; }
+      const max = sprint ? SPRINT : WALK;
+      const k = 1 - Math.exp(-14 * dt);
+      vel.x += (wx * max - vel.x) * k;
+      vel.z += (wz * max - vel.z) * k;
+      // Sub-step the move so floors, stairs and rails resolve cleanly even at
+      // low frame rates (never jump across the gallery edge or a step).
+      const stepN = Math.max(1, Math.ceil((Math.hypot(vel.x, vel.z) * dt) / 0.09));
+      let floorY = pos.y;
+      for (let s = 0; s < stepN; s++) {
+        pos.x += (vel.x * dt) / stepN; pos.z += (vel.z * dt) / stepN;
+        floorY = resolveFloor();
+        collide();
+      }
+      // smooth vertical motion for the stair steps
+      const kf = 1 - Math.exp(-15 * dt);
+      pos.y += (floorY - pos.y) * kf;
+      if (Math.abs(floorY - pos.y) < 0.003) pos.y = floorY;
+      const sp = Math.hypot(vel.x, vel.z);
+      state.moving = sp > 0.6;
+      if (state.moving && !state.touchMode) {
+        stepDist += sp * dt;
+        if (stepDist > (sprint ? 2.3 : 1.9)) { stepDist = 0; audio.step(); }
+      }
+      bobPhase += dt * (6.2 + sp * 0.9);
+
+      // nearest terminal in front of the player
+      let best = null, bestD = Infinity;
+      for (const sp2 of SPOTS) {
+        const dx = sp2.x - pos.x, dz = sp2.z - pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d > sp2.r) continue;
+        if (d > 0.9 && (dx * fx + dz * fz) / d < 0.1) continue;
+        if (d < bestD) { bestD = d; best = sp2; }
+      }
+      const key2 = best ? best.id : null;
+      if (key2 !== nearId) {
+        nearId = key2;
+        state.nearInteract = best ? { id: best.id, label: best.label, short: best.short } : null;
+        if (hooks.setPrompt) hooks.setPrompt(best ? best.label : null);
+      }
+    }
+
+    const bob = state.active && state.moving ? Math.sin(bobPhase * 2) * 0.03 : 0;
+    camera.position.set(pos.x, pos.y + EYE + bob, pos.z);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(state.pitch, state.yaw, 0);
+  };
+
+  const setTouchMode = (on) => { state.touchMode = !!on; if (!on) { touch.x = 0; touch.y = 0; } };
+  const touchMove = (x, y) => { touch.x = clamp(x, -1, 1); touch.y = clamp(y, -1, 1); };
+  const touchReset = () => { touch.x = 0; touch.y = 0; };
+
+  return {
+    scene, state, pos, update, enter, setActive, interact, onMouseMove,
+    setTouchMode, touchMove, touchReset,
+    spots: SPOTS, holoSpin, holoGuns, get floorY() { return pos.y; },
+    get yaw() { return state.yaw; },
+  };
+}
