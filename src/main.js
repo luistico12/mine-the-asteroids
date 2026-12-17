@@ -13,27 +13,33 @@ import { createUI } from './ui.js';
 import { createTouch } from './touch.js';
 import { audio } from './audio.js';
 import { ORE_UNITS_PER_M3 } from './terrain.js';
+import { LANDER_POS } from './lander.js';
 import {
-  SAVE_KEY, SETTINGS_KEY, ITEMS, ITEM_ORDER, UPGRADES, UPGRADE_BY_ID,
-  upgradeCost, getStats, DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS,
-  newSaveState, cargoWeight, fmtInt, fmtKg,
+  SAVE_KEY, SETTINGS_KEY, ITEMS, ITEM_ORDER, TOOLS, UPGRADES, UPGRADE_BY_ID,
+  ASTEROID_TOTAL, PROGRESS_PER_M3, upgradeCost, getStats, toolStats, asteroidClock,
+  DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS, newSaveState, cargoWeight, fmtInt,
 } from './data.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const tick = () => new Promise((r) => setTimeout(r, 0));
+const SHIP_KINDS = ['kanone', 'raketen', 'railgun'];
+const SHIP_COLORS = { kanone: '#ffb14a', raketen: '#ff7a4a', railgun: '#7fe3ff' };
 
 const state = {
   credits: 0,
   upgrades: {},
   cargo: {},
-  stats: { playtime: 0, sold: 0, mined: 0, dug: 0, lostCargo: 0, deaths: 0, earned: 0 },
-  sol: 1,
-  clock: 8 * 60,
+  progress: 0,
+  savedTool: 0,
+  savedTerrain: null,
+  shiftM3: 0,
+  stats: { playtime: 0, sold: 0, mined: 0, dug: 0, shipDug: 0, lostCargo: 0, deaths: 0, earned: 0 },
   settings: { ...DEFAULT_SETTINGS },
   hasSave: false,
   savedAt: null,
   mode: 'loading',
   respawning: false,
+  won: false,
   autosaveTimer: 0,
   elapsed: 0,
 };
@@ -47,6 +53,7 @@ let camera = null;
 let canvas = null;
 let touch = null;
 let touchOn = false;
+const shipTimers = { kanone: 1.2, raketen: 2.0, railgun: 2.6 };
 
 // ---------------------------------------------------------------------------
 // Settings + save persistence
@@ -85,8 +92,11 @@ function loadSave() {
       upgrades: {},
       cargo: {},
       stats: { ...base.stats },
-      sol: Number.isFinite(d.sol) ? Math.max(1, Math.floor(d.sol)) : 1,
-      clock: Number.isFinite(d.clock) ? ((d.clock % 1440) + 1440) % 1440 : 480,
+      progress: Number.isFinite(d.progress) ? clamp(d.progress, 0, ASTEROID_TOTAL) : 0,
+      tool: Number.isFinite(d.tool) ? clamp(Math.floor(d.tool), 0, TOOLS.length - 1) : 0,
+      terrain: d.terrain && typeof d.terrain === 'object' && typeof d.terrain.d === 'string'
+        ? { d: d.terrain.d, v: Array.isArray(d.terrain.v) ? d.terrain.v : [] }
+        : null,
       savedAt: d.savedAt || null,
     };
     if (d.stats && typeof d.stats === 'object') {
@@ -109,21 +119,23 @@ function applySave(save) {
   state.upgrades = { ...save.upgrades };
   state.cargo = { ...save.cargo };
   state.stats = { ...save.stats };
-  state.sol = save.sol;
-  state.clock = save.clock;
+  state.progress = save.progress || 0;
+  state.savedTool = save.tool || 0;
+  state.savedTerrain = save.terrain || null;
   state.savedAt = save.savedAt || null;
 }
 
 function saveGame(force = false) {
   if (!force && !inGame) return;
   const data = {
-    v: 1,
+    v: 2,
     credits: state.credits,
     upgrades: state.upgrades,
     cargo: state.cargo,
     stats: state.stats,
-    sol: state.sol,
-    clock: state.clock,
+    progress: state.progress,
+    tool: player ? player.state.toolIndex : 0,
+    terrain: world ? world.serializeTerrain() : null,
     savedAt: Date.now(),
   };
   try {
@@ -134,12 +146,19 @@ function saveGame(force = false) {
 }
 
 function saveInfo() {
-  return { sol: state.sol, playtime: state.stats.playtime, credits: state.credits, savedAt: state.savedAt };
+  return {
+    day: asteroidClock(state.progress).day,
+    playtime: state.stats.playtime,
+    credits: state.credits,
+    savedAt: state.savedAt,
+  };
 }
 
 // ---------------------------------------------------------------------------
 // Renderer / settings
 // ---------------------------------------------------------------------------
+const menuFov = () => (window.innerWidth / Math.max(1, window.innerHeight) < 0.85 ? 70 : 50);
+
 function applySettings() {
   const s = state.settings;
   const q = s.quality;
@@ -151,7 +170,7 @@ function applySettings() {
   world.setQuality(s);
   audio.setVolume(s.volume / 100);
   audio.setEnabled(s.sfx);
-  camera.fov = inGame ? s.fov : 50;
+  camera.fov = inGame ? s.fov : menuFov();
   camera.updateProjectionMatrix();
   saveSettings();
 }
@@ -160,6 +179,7 @@ function onResize() {
   if (!renderer) return;
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   camera.aspect = window.innerWidth / window.innerHeight;
+  if (!inGame) camera.fov = menuFov();
   camera.updateProjectionMatrix();
 }
 
@@ -265,6 +285,11 @@ function openModal(kind) {
   player.setActive(false);
   ui.showClickHint(false);
   if (touch) touch.setEnabled(false);
+  // The lander refills the tanks and starts a new shift.
+  const stats = getStats(state.upgrades);
+  player.oxygen = stats.o2Max;
+  player.jetFuel = stats.jetFuelMax;
+  state.shiftM3 = 0;
   if (kind === 'terminal') ui.openTerminal(); else ui.openSell();
   audio.open();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -278,15 +303,40 @@ function onModalClose() {
   else { requestLock(); showClickHintIfNeeded(); }
 }
 
+function winGame() {
+  if (state.won) return;
+  state.won = true;
+  state.mode = 'won';
+  player.setActive(false);
+  ui.showClickHint(false);
+  if (touch) touch.setEnabled(false);
+  clearLockRetry();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  audio.unlock();
+  saveGame(true);
+  ui.closeAllModals();
+  ui.showWin({ playtime: state.stats.playtime, shipDug: state.stats.shipDug || 0, dug: state.stats.dug || 0, earned: state.stats.earned || 0 });
+}
+
 function startGame() {
   inGame = true;
   state.mode = 'playing';
   state.respawning = false;
+  state.won = false;
   state.autosaveTimer = 0;
+  state.shiftM3 = 0;
+  for (const k of Object.keys(oreAcc)) delete oreAcc[k];
+  for (const k of Object.keys(oreToastPending)) delete oreToastPending[k];
+  oreToastTimer = 0;
+  cargoFullToastTimer = 0;
+  for (const k of SHIP_KINDS) shipTimers[k] = 1.0 + Math.random() * 2;
   const stats = getStats(state.upgrades);
   player.resetForNewGame(stats);
+  if (state.savedTerrain) world.restoreTerrain(state.savedTerrain); else world.resetTerrain();
+  state.savedTerrain = null;
+  if (state.savedTool > 0 && stats.tools[TOOLS[state.savedTool].id]) player.setTool(state.savedTool);
+  state.savedTool = 0;
   player.setActive(true);
-  world.mascot.visible = false;
   camera.fov = state.settings.fov;
   camera.updateProjectionMatrix();
   ui.showHUD();
@@ -298,10 +348,11 @@ function startGame() {
   audio.startLoop('jet', 'jet');
   audio.open();
   if (!touchOn) { requestLock(); showClickHintIfNeeded(); }
-  ui.toast('Willkommen auf Station MTA-01', 'good', 'station');
+  if (state.progress >= ASTEROID_TOTAL) { winGame(); return; }
+  ui.toast('Willkommen auf Asteroid 2037 XK', 'good', 'rocket');
   setTimeout(() => {
-    if (state.mode === 'playing') ui.toast('Fahr mit dem Rover ins Abbaufeld und grabe den Boden ab. Achte auf deine Luft!', '', 'o2');
-  }, 1400);
+    if (state.mode === 'playing') ui.toast('Grab die Oberfläche ab. In der Lander-Werkstatt (rechte Luke) kaufst du Werkzeuge.', '', 'pickaxe');
+  }, 1600);
 }
 
 function goToMenu(save = true) {
@@ -314,8 +365,7 @@ function goToMenu(save = true) {
   ui.showClickHint(false);
   if (touch) touch.setEnabled(false);
   if (document.pointerLockElement === canvas) document.exitPointerLock();
-  world.mascot.visible = true;
-  camera.fov = 50;
+  camera.fov = menuFov();
   camera.updateProjectionMatrix();
   audio.stopAllLoops();
   ui.showMenu(state.hasSave ? saveInfo() : null);
@@ -340,8 +390,15 @@ function flushOreToasts() {
   audio.loot();
 }
 
-function onDig(res) {
-  state.stats.dug = (state.stats.dug || 0) + res.dugM3;
+function addProgress(m3) {
+  if (m3 <= 0 || state.progress >= ASTEROID_TOTAL) return;
+  const before = state.progress;
+  state.progress = Math.min(ASTEROID_TOTAL, state.progress + m3 * PROGRESS_PER_M3);
+  state.shiftM3 += state.progress - before;
+  if (state.progress >= ASTEROID_TOTAL) winGame();
+}
+
+function collectOre(res) {
   const stats = getStats(state.upgrades);
   let weight = cargoWeight(state.cargo);
   let lost = false;
@@ -370,10 +427,16 @@ function onDig(res) {
   }
 }
 
+function onDig(res) {
+  state.stats.dug = (state.stats.dug || 0) + res.dugM3;
+  addProgress(res.dugM3);
+  collectOre(res);
+}
+
 function handleOxygenEmpty() {
   if (state.respawning) return;
   state.respawning = true;
-  player.state.respawning = true;
+  player.beginRespawn();
   // Lose exactly half of the loot (rounded down), starting with the cheapest stacks.
   let total = 0;
   for (const id of ITEM_ORDER) total += state.cargo[id] || 0;
@@ -403,7 +466,7 @@ function handleOxygenEmpty() {
   }, 900);
   setTimeout(() => {
     state.respawning = false;
-    player.state.respawning = false;
+    player.endRespawn();
   }, 2200);
 }
 
@@ -417,10 +480,13 @@ function buyUpgrade(id) {
   state.credits -= cost;
   state.upgrades[id] = lv + 1;
   audio.buy();
-  ui.toast(`${u.name} auf Stufe ${lv + 1} installiert`, 'good', u.icon);
-  if (id === 'breitstrahl' && lv === 0) {
+  if (u.tool) {
     audio.unlock();
-    ui.toast('Neues Werkzeug: Breitstrahl (Taste 2)', 'good', 'beam');
+    const idx = TOOLS.findIndex((t) => t.id === id);
+    if (idx >= 0) player.setTool(idx);
+    ui.toast(`Neues Werkzeug: ${u.name} – ausgerüstet (Taste ${idx + 1})`, 'good', u.icon);
+  } else {
+    ui.toast(`${u.name} auf Stufe ${lv + 1} installiert`, 'good', u.icon);
   }
   const stats = getStats(state.upgrades);
   if (id === 'sauerstofftank') player.oxygen = Math.min(stats.o2Max, player.oxygen + 25);
@@ -444,6 +510,32 @@ function sellItem(id, count) {
   ui.toast(`${n} × ${it.name} verkauft: +${fmtInt(gain)} cr`, 'good', 'coin');
   saveGame();
   return gain;
+}
+
+// ---------------------------------------------------------------------------
+// Ship guns: the lander turrets chip away at the asteroid on their own.
+// ---------------------------------------------------------------------------
+function updateShipGuns(dt, stats) {
+  if (state.progress >= ASTEROID_TOTAL) return;
+  for (const kind of SHIP_KINDS) {
+    const g = stats.ship[kind];
+    if (!g || !g.interval) { shipTimers[kind] = 1.0 + Math.random() * 2.5; continue; }
+    shipTimers[kind] -= dt;
+    if (shipTimers[kind] > 0) continue;
+    shipTimers[kind] = g.interval * (0.9 + Math.random() * 0.2);
+    const target = world.shipTarget(player.pos);
+    if (!target) continue;
+    const radius = g.radius, power = g.power;
+    world.fireShipShot(kind, target, radius, (hit) => {
+      const r = world.dig(hit, 1, power, radius);
+      if (r.dugM3 > 0) {
+        state.stats.dug = (state.stats.dug || 0) + r.dugM3;
+        state.stats.shipDug = (state.stats.shipDug || 0) + r.dugM3;
+        collectOre(r);
+        addProgress(r.dugM3);
+      }
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -484,6 +576,18 @@ const handlers = {
     if (action === 'resume') resumeFromPause();
     else if (action === 'menu') goToMenu(true);
   },
+  onWinAction: (action) => {
+    if (action === 'continue') {
+      ui.hideWin();
+      state.mode = 'playing';
+      player.setActive(true);
+      if (touchOn) touch.setEnabled(true);
+      else { requestLock(); showClickHintIfNeeded(); }
+    } else if (action === 'menu') {
+      ui.hideWin();
+      goToMenu(true);
+    }
+  },
   onQuitBack: () => {
     ui.mode = 'menu';
     ui.showMenu(state.hasSave ? saveInfo() : null);
@@ -497,20 +601,19 @@ const playerHooks = {
   getStats: () => getStats(state.upgrades),
   canMine: () => cargoWeight(state.cargo) < getStats(state.upgrades).cargoMax - 0.01,
   onCargoFull: () => {
-    ui.toast('Frachtraum voll – verkaufe deine Fracht an der Handelsrakete.', 'warn', 'cargo');
+    ui.toast('Frachtraum voll – verkaufe deine Fracht an der Frachtklammer des Landers.', 'warn', 'cargo');
     audio.deny();
   },
   onDig: (res) => onDig(res),
   onOxygenEmpty: () => handleOxygenEmpty(),
-  onInteract: (kind) => openModal(kind),
+  onInteract: (kind) => openModal(kind === 'cargo' ? 'sell' : 'terminal'),
   onToolDenied: (i) => {
     audio.deny();
-    if (i === 1) ui.toast('Breitstrahl ist gesperrt – installiere die Breitstrahl-Düse im Terminal.', 'warn', 'lock');
-    else ui.toast('Dieses Werkzeug ist nicht verfügbar.', 'warn', 'lock');
+    const t = TOOLS[i];
+    if (t) ui.toast(`${t.name} ist gesperrt – kaufe es in der Lander-Werkstatt.`, 'warn', 'lock');
   },
   onToolChange: () => {},
   onLand: () => {},
-  onRover: () => {},
 };
 
 // ---------------------------------------------------------------------------
@@ -518,11 +621,27 @@ const playerHooks = {
 // ---------------------------------------------------------------------------
 let lastFrame = performance.now();
 let pendingTime = 0;
+const wpVec = new THREE.Vector3();
 
 function updateMenuCamera(t) {
-  const a = t * 0.07;
-  camera.position.set(14.2 + Math.sin(a) * 1.1, 4.9 + Math.sin(t * 0.21) * 0.2, 10.6 + Math.cos(a) * 0.7);
-  camera.lookAt(2.2, 2.75, -11.6);
+  const a = Math.sin(t * 0.11) * 0.55;
+  camera.position.set(6.0 + a, 5.5 + Math.sin(t * 0.23) * 0.18, -28.0 + Math.sin(t * 0.09) * 0.5);
+  camera.lookAt(1.0 + a * 0.3, 6.9, -8.64);
+}
+
+function waypointData() {
+  wpVec.set(LANDER_POS.x, 2.4, LANDER_POS.z);
+  const dist = Math.hypot(player.pos.x - LANDER_POS.x, player.pos.z - LANDER_POS.z);
+  const w = window.innerWidth, h = window.innerHeight;
+  wpVec.project(camera);
+  const inFront = wpVec.z < 1;
+  const nx = inFront ? wpVec.x : -wpVec.x;
+  const ny = inFront ? wpVec.y : -wpVec.y;
+  return {
+    x: clamp((nx * 0.5 + 0.5) * w, 64, w - 64),
+    y: clamp((-ny * 0.5 + 0.5) * h, 70, h - 120),
+    dist, inFront,
+  };
 }
 
 function frame(now) {
@@ -546,43 +665,39 @@ function frame(now) {
 
   if (state.mode === 'playing') {
     state.stats.playtime += dt;
-    state.clock += dt;
-    if (state.clock >= 1440) { state.clock -= 1440; state.sol += 1; }
     player.update(dt, stats, state.settings);
-    const inStation = player.state.inStation;
-    const inRover = player.state.inRover;
-    // while driving, the rover is where the player is
-    const viewPos = inRover ? world.rover.pos : player.pos;
-    const viewYaw = inRover ? world.rover.yaw + Math.PI : player.state.yaw;
-    world.update(dt, t, viewPos, 'play');
+    world.update(dt, t, player.pos, 'play');
     if (cargoFullToastTimer > 0) cargoFullToastTimer -= dt;
     oreToastTimer += dt;
     if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) flushOreToasts();
-    const zone = inRover ? 'ROVER · UNTERWEGS' : inStation ? 'STATION MTA-01' : (viewPos.z < 0 ? 'STATION MTA-01 · VORPLATZ' : 'ABBAUFELD · SEKTOR 7');
-    const near = world.nearestVein(viewPos.x, viewPos.z);
-    let scanner = 'SCANNER · keine Ader in der Nähe';
-    if (near) {
-      const depthTxt = near.depth > 0.3 ? `${fmtKg(near.depth)} m tief` : 'Oberfläche';
-      scanner = `SCANNER · ${near.vein.name} ${Math.round(near.dist)} m · ${depthTxt}`;
-    }
+    updateShipGuns(dt, stats);
+    const clock = asteroidClock(state.progress);
+    const weight = cargoWeight(state.cargo);
+    const tool = TOOLS[player.state.toolIndex];
+    const ts = toolStats(tool, stats);
+    const near = world.nearestVein(player.pos.x, player.pos.z);
+    const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
+    const ship = SHIP_KINDS.map((kind) => ({ lv: stats.ship[kind].lv, max: UPGRADE_BY_ID[kind].max, color: SHIP_COLORS[kind] }));
     ui.updateHUD({
-      yaw: viewYaw, px: viewPos.x, pz: viewPos.z,
-      oxygen: player.oxygen, o2Max: stats.o2Max,
-      jetFuel: player.jetFuel, jetMax: stats.jetFuelMax,
-      weight: cargoWeight(state.cargo), cargoMax: stats.cargoMax,
-      credits: state.credits, sol: state.sol, clock: state.clock, zone,
-      toolIndex: player.state.toolIndex, beamLevel: stats.beamLevel,
-      flashlightOn: player.state.flashlightOn,
-      aimInfo: player.state.aimInfo, nearInteract: player.state.nearInteract, inStation,
-      inRover, roverX: world.rover.pos.x, roverZ: world.rover.pos.z,
-      dug: state.stats.dug, scanner,
+      remaining: ASTEROID_TOTAL - state.progress, day: clock.day, impactIn: clock.impactIn,
+      shiftM3: state.shiftM3,
+      airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul), airFrac: player.oxygen / stats.o2Max,
+      jetFrac: player.jetFuel / stats.jetFuelMax,
+      tool, toolStats: ts, toolIndex: player.state.toolIndex, flashlightOn: player.state.flashlightOn,
+      cargoWeight: weight, cargoMax: stats.cargoMax, ores,
+      ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
+      radar: { veins: world.veins, lander: { x: LANDER_POS.x, z: LANDER_POS.z }, yaw: player.state.yaw, px: player.pos.x, pz: player.pos.z },
+      waypoint: waypointData(),
+      aimInfo: player.state.aimInfo, nearInteract: player.state.nearInteract,
+      scannerDist: near ? near.dist : null, atLander: player.state.atLander,
+      dug: state.stats.dug || 0,
     });
     touch.sync();
     if (state.settings.autosave) {
       state.autosaveTimer += dt;
       if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
     }
-  } else if (state.mode === 'paused' || state.mode === 'terminal' || state.mode === 'sell' || (state.mode === 'settings' && inGame)) {
+  } else if (state.mode === 'paused' || state.mode === 'terminal' || state.mode === 'sell' || state.mode === 'won' || (state.mode === 'settings' && inGame)) {
     world.update(dt, t, player.pos, 'paused');
   } else {
     updateMenuCamera(t);
@@ -608,22 +723,22 @@ async function boot() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 
-  camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.05, 900);
+  camera = new THREE.PerspectiveCamera(menuFov(), window.innerWidth / window.innerHeight, 0.05, 900);
   camera.rotation.order = 'YXZ';
 
   ui = createUI(handlers);
   const tips = [
-    'Tipp: An der Handelsrakete verkaufst du dein Erz. Im Versorgungsterminal rüstest du deinen Anzug auf.',
-    'Tipp: Ist der Sauerstoff leer, verlierst du die Hälfte deiner Fracht und wachst auf der Station auf.',
-    'Tipp: Im Rover füllt sich deine Luft wieder auf. Fahr mit ihm zwischen Station und Abbaufeld.',
-    'Tipp: Grabe den Boden ab – farbige Stellen und Kristalle zeigen Erzadern. Tiefer unten warten seltene Erze.',
-    'Tipp: Mit dem Breitstrahl (Taste 2) hebst du eine größere Fläche Gestein aus.',
+    'Tipp: In der Lander-Werkstatt (rechte Luke, E) kaufst du stärkere Werkzeuge. An der Frachtklammer (links) verkaufst du dein Erz.',
+    'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst im Lander auf.',
+    'Tipp: Am Lander füllt sich deine Luft wieder auf. Kehr rechtzeitig zurück.',
+    'Tipp: Schiffsgeschütze feuern von allein auf den Asteroiden, sobald du sie im Lander kaufst.',
+    'Tipp: Farbige Adern und leuchtende Kristalle zeigen Erz. Tiefer unten warten seltene Erze.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
 
   try { await document.fonts.ready; } catch { /* fonts may not be ready; fallback is fine */ }
   const T = await generateTextures((p, text) => ui.setLoading(p * 0.9, text));
-  ui.setLoading(0.93, 'Baue Station MTA-01 …');
+  ui.setLoading(0.93, 'Baue Asteroid 2037 XK …');
   await tick();
 
   world = createWorld(renderer, T);
@@ -640,12 +755,11 @@ async function boot() {
   await tick();
 
   inGame = false;
-  world.mascot.visible = true;
-  camera.fov = 50;
+  camera.fov = menuFov();
   camera.updateProjectionMatrix();
   updateMenuCamera(0);
   state.mode = 'menu';
-  ui.showMenu(save ? { sol: save.sol, playtime: save.stats.playtime, credits: save.credits, savedAt: save.savedAt } : null);
+  ui.showMenu(save ? { day: asteroidClock(save.progress).day, playtime: save.stats.playtime, credits: save.credits, savedAt: save.savedAt } : null);
 
   // -------------------------------------------------------------------------
   // Global listeners
@@ -716,7 +830,7 @@ async function boot() {
   }, true);
   window.addEventListener('contextmenu', (e) => { if (touchOn) e.preventDefault(); });
 
-  window.__mta = { state, player, world, rover: world.rover, ui, touch, openModal, openPause, startGame, goToMenu, applySettings, enableTouchUI };
+  window.__mta = { state, player, world, ui, touch, openModal, openPause, startGame, goToMenu, applySettings, enableTouchUI, addProgress, getStats: () => getStats(state.upgrades) };
   lastFrame = performance.now();
   requestAnimationFrame(frame);
 }
