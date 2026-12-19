@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // Walkable inside of space station NA-1. Own scene, flat floor, artificial
 // gravity. The compact hangar has a panorama window with a live view of the
 // real asteroid, a holo table for the shipyard, the terminals along the walls,
-// a small crew cabin and a ship engine room. Everything sits on one cozy deck:
+// a small crew cabin and two lounge corners. Everything sits on one cozy deck:
 // no gallery and no staircase.
 // Local coordinates: x -10..10, z -8..11, floor at y = 0, window at -z.
 // ---------------------------------------------------------------------------
@@ -18,11 +18,11 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // Compact panorama window on the front wall (-z).
 export const WIN = { x0: -4.8, x1: 4.8, y0: 1.1, y1: 3.55 };
-export const HOLO = { x: -2.7, z: -1.6 };
+// Holo table: open floor left of the hangar centre, well clear of the lander.
+export const HOLO = { x: -4.8, z: -1.4 };
 export const LANDER_SPOT = { x: 0, z: 5.4 };
-// Small rooms along the left wall, each with an open doorway.
+// Small crew cabin along the left wall with an open doorway.
 export const CABIN_DOOR = { z0: -4.7, z1: -3.5 };
-export const ENGINE_DOOR = { z0: 5.9, z1: 7.1 };
 
 export function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -155,8 +155,6 @@ export function floorDecalTex() {
     // room labels
     g.fillStyle = 'rgba(255,177,74,0.72)'; g.font = `800 ${Math.round(S * 0.26)}px sans-serif`;
     g.fillText('SCHLAFKABINE', X(-5.05), Y(-4.1));
-    g.fillStyle = 'rgba(143,212,242,0.68)';
-    g.fillText('MASCHINENRAUM', X(-4.95), Y(6.5));
     // floor lettering
     g.fillStyle = 'rgba(190,200,210,0.2)'; g.font = `900 ${Math.round(S * 0.95)}px sans-serif`;
     g.textAlign = 'left'; g.fillText('HANGAR A', X(4.2), Y(2.2));
