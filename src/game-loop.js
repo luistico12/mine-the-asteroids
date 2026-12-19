@@ -1,0 +1,110 @@
+import {
+  ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, ASTEROID_TOTAL, getStats, toolStats, asteroidClock, cargoWeight,
+} from './data.js';
+import { updateMenuCamera, waypointData, radarData } from './hud-data.js';
+import { SHIP_KINDS, SHIP_COLORS } from './game-actions.js';
+
+// Main loop: fixed clamped delta from real elapsed time, per-mode updates and
+// HUD data assembly. Everything else is reached through ctx getters.
+export function createLoop(ctx) {
+  const { state, actions, saveGame, env, isTouchOn, getCanvas } = ctx;
+  let lastFrame = performance.now();
+  let pendingTime = 0;
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    let real = (now - lastFrame) / 1000;
+    lastFrame = now;
+    if (real <= 0) return;
+    if (real > 0.25) real = 0.25;
+    pendingTime += real;
+
+    const limit = state.settings.fpsLimit;
+    if (limit > 0 && pendingTime < 1 / limit) return;
+    // Use the real elapsed time since the last rendered frame so a frame limit
+    // never slows down game time.
+    const dt = Math.min(pendingTime, 0.1);
+    pendingTime = 0;
+
+    state.elapsed += dt;
+    const t = state.elapsed;
+    const stats = getStats(state.upgrades);
+    const { world, player, interior, ui, touch, camera, renderer } = env();
+    if (!world || !renderer) return;
+    if (player) player.state.freeMouse = state.mode === 'playing' && !isTouchOn() && document.pointerLockElement !== getCanvas();
+    const clock = asteroidClock(state.progress, state.restDays);
+
+    if (state.mode === 'playing') {
+      state.stats.playtime += dt;
+      player.update(dt, stats, state.settings);
+      world.setEarthDay(clock.day);
+      world.update(dt, t, player.pos, 'play');
+      actions.tickToasts(dt);
+      actions.updateShipGuns(dt, stats);
+      const weight = cargoWeight(state.cargo);
+      const tool = TOOLS[player.state.toolIndex];
+      const ts = toolStats(tool, stats);
+      const near = world.nearestVein(player.pos);
+      const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
+      const ship = SHIP_KINDS.map((kind) => ({ lv: stats.ship[kind].lv, max: UPGRADE_BY_ID[kind].max, color: SHIP_COLORS[kind] }));
+      ui.updateHUD({
+        remaining: ASTEROID_TOTAL - state.progress, day: clock.day, impactIn: clock.impactIn,
+        shiftM3: state.shiftM3,
+        airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul), airFrac: player.oxygen / stats.o2Max,
+        jetFrac: player.jetFuel / stats.jetFuelMax,
+        tool, toolStats: ts, toolIndex: player.state.toolIndex, flashlightOn: player.state.flashlightOn,
+        cargoWeight: weight, cargoMax: stats.cargoMax, ores,
+        ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
+        radar: radarData(world, player),
+        waypoint: waypointData(world, player, camera),
+        aimInfo: player.state.aimInfo, nearInteract: player.state.nearInteract,
+        scannerDist: near ? near.dist : null,
+        scannerHeight: near ? near.height : null,
+        dug: state.stats.dug || 0,
+      });
+      touch.sync();
+      if (state.settings.autosave) {
+        state.autosaveTimer += dt;
+        if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
+      }
+    } else if (state.mode === 'inside' || state.mode === 'station') {
+      state.stats.playtime += dt;
+      actions.updateShipGuns(dt, stats);
+      world.setEarthDay(clock.day);
+      world.update(dt, t, player.pos, 'station');
+      const board = { remaining: ASTEROID_TOTAL - state.progress, day: clock.day, impactIn: clock.impactIn, shiftM3: state.shiftM3, frac: state.progress / ASTEROID_TOTAL };
+      interior.update(dt, t, board);
+      if (state.mode === 'inside') {
+        const weight = cargoWeight(state.cargo);
+        const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
+        const ship = SHIP_KINDS.map((kind) => ({ lv: stats.ship[kind].lv, max: UPGRADE_BY_ID[kind].max, color: SHIP_COLORS[kind] }));
+        ui.updateInsideHUD({
+          ...board, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul),
+          cargoWeight: weight, cargoMax: stats.cargoMax, ores, ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
+        });
+        touch.sync();
+        actions.tickToasts(dt);
+        if (state.settings.autosave) {
+          state.autosaveTimer += dt;
+          if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
+        }
+      } else {
+        actions.tickToasts(dt, true);
+      }
+    } else if (state.mode === 'paused' || state.mode === 'sleeping' || state.mode === 'won' || (state.mode === 'settings' && ctx.inGame())) {
+      world.update(dt, t, player.pos, 'paused');
+      if (state.inside) interior.update(dt, t, null);
+    } else {
+      updateMenuCamera(camera, t);
+      world.update(dt, t, null, 'menu');
+    }
+    renderer.render(state.inside ? interior.scene : world.scene, camera);
+  }
+
+  function start() {
+    lastFrame = performance.now();
+    requestAnimationFrame(frame);
+  }
+
+  return { frame, start };
+}

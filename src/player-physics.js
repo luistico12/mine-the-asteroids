@@ -1,0 +1,96 @@
+// Movement integration on the spherical asteroid: lander hull boxes, boulder
+// spheres, dug walls (slide or stop), ground contact, gravity toward the
+// centre. Pure geometry helpers shared scratch vectors come from the caller.
+export function stepPlayer(dt, o) {
+  const { pos, vel, nCur, frameRight, frameFwd, world, state, CENTER, RADIUS, STEP, HEIGHT, tmpA, tmpB, tmpC } = o;
+  const wasGround = state.onGround;
+  state.onGround = false;
+  let landImpact = 0;
+  const steps = Math.max(1, Math.ceil(dt / 0.012));
+  const h = dt / steps;
+  for (let s = 0; s < steps; s++) {
+    pos.addScaledVector(vel, h);
+    // lander hull boxes (right at the pole, so world axes line up with up)
+    for (const b of world.colliders) {
+      if (b.kind !== 'box') continue;
+      const cx = Math.min(Math.max(pos.x, b.minX), b.maxX);
+      const cz = Math.min(Math.max(pos.z, b.minZ), b.maxZ);
+      const ddx = pos.x - cx, ddz = pos.z - cz;
+      if (ddx * ddx + ddz * ddz >= RADIUS * RADIUS) continue;
+      const prevY = pos.y - vel.y * h;
+      if (vel.y <= 0) {
+        if (prevY >= b.maxY - STEP - 0.03 && pos.y < b.maxY) {
+          pos.y = b.maxY;
+          if (vel.y < -9) landImpact = Math.max(landImpact, -vel.y);
+          vel.y = 0; state.onGround = true;
+        }
+      } else if (prevY + HEIGHT <= b.minY + 0.06 && pos.y + HEIGHT > b.minY) {
+        pos.y = b.minY - HEIGHT; vel.y = 0;
+      }
+    }
+    // boulders: push the miner out along the surface
+    for (const b of world.colliders) {
+      if (b.kind !== 'sphere') continue;
+      const dx = pos.x - b.x, dy = pos.y + 0.9 - b.y, dz = pos.z - b.z;
+      const d = Math.hypot(dx, dy, dz);
+      const minD = b.r + RADIUS;
+      if (d >= minD || d < 1e-5) continue;
+      const nx = dx / d, ny = dy / d, nz = dz / d;
+      const tn = nx * nCur.x + ny * nCur.y + nz * nCur.z;
+      const tx = nx - nCur.x * tn, ty = ny - nCur.y * tn, tz = nz - nCur.z * tn;
+      const tl = Math.hypot(tx, ty, tz);
+      if (tl < 1e-4) continue;
+      const push = minD - d;
+      pos.x += (tx / tl) * push; pos.y += (ty / tl) * push; pos.z += (tz / tl) * push;
+      const vn = vel.x * (tx / tl) + vel.y * (ty / tl) + vel.z * (tz / tl);
+      if (vn < 0) { vel.x -= vn * (tx / tl); vel.y -= vn * (ty / tl); vel.z -= vn * (tz / tl); }
+    }
+    // spherical ground, dug walls and the pull toward the centre
+    tmpA.copy(pos).sub(CENTER);
+    let rr = tmpA.length();
+    nCur.copy(tmpA).divideScalar(rr || 1);
+    let surfR = world.radiusAt(pos);
+    if (surfR - rr > STEP) {
+      // too steep to step up: slide along the tangent instead
+      const oldPos = tmpB.copy(pos).addScaledVector(vel, -h);
+      const dx = pos.x - oldPos.x, dy = pos.y - oldPos.y, dz = pos.z - oldPos.z;
+      const dr = dx * frameRight.x + dy * frameRight.y + dz * frameRight.z;
+      const df = dx * frameFwd.x + dy * frameFwd.y + dz * frameFwd.z;
+      let slid = false;
+      for (const [a, b2] of [[dr, 0], [0, df], [0, 0]]) {
+        tmpC.copy(oldPos).addScaledVector(frameRight, a).addScaledVector(frameFwd, b2);
+        const r2 = tmpC.distanceTo(CENTER) || 1;
+        if (world.radiusAt(tmpC) - r2 <= STEP) {
+          pos.copy(tmpC);
+          if (b2 === 0) { const vf = vel.dot(frameFwd); vel.addScaledVector(frameFwd, -vf); }
+          if (a === 0) { const vr = vel.dot(frameRight); vel.addScaledVector(frameRight, -vr); }
+          slid = true;
+          break;
+        }
+      }
+      if (!slid) { pos.copy(oldPos); vel.set(0, 0, 0); }
+      tmpA.copy(pos).sub(CENTER);
+      rr = tmpA.length();
+      nCur.copy(tmpA).divideScalar(rr || 1);
+      surfR = world.radiusAt(pos);
+    }
+    if (rr <= surfR) {
+      const vn = vel.dot(nCur);
+      if (vn < -9) landImpact = Math.max(landImpact, -vn);
+      pos.copy(CENTER).addScaledVector(nCur, surfR);
+      if (vn < 0) vel.addScaledVector(nCur, -vn);
+      state.onGround = true;
+    }
+  }
+  // final settle onto the surface
+  const rr = pos.distanceTo(CENTER);
+  const sr = world.radiusAt(pos);
+  if (rr <= sr + 0.002) {
+    tmpA.copy(pos).sub(CENTER).divideScalar(rr || 1);
+    pos.copy(CENTER).addScaledVector(tmpA, sr);
+    const vn = vel.dot(tmpA);
+    if (vn < 0) vel.addScaledVector(tmpA, -vn);
+    state.onGround = true;
+  }
+  return { wasGround, landImpact };
+}
