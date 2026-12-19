@@ -1,0 +1,86 @@
+import { audio } from './audio.js';
+import { SAVE_KEY, TOOLS, getStats, cargoWeight, newSaveState } from './data.js';
+import { loadSave, applySave } from './persistence.js';
+
+// UI handlers + player hooks: thin wiring between the UI/player and the game
+// flow functions in main.js.
+export function createHandlers(ctx) {
+  const { state, env, actions, saveInfo, startGame, goToMenu, wakeUp, applySettings, closeStation, resumeFromPause, requestLock, isTouchOn, guardPause } = ctx;
+  return {
+    getState: () => state,
+    getSettings: () => state.settings,
+    getStats: () => getStats(state.upgrades),
+    getOrbitTheta: () => { const w = env().world; return w && w.station && w.station.state ? w.station.state.theta : 0; },
+    onSleepWake: () => wakeUp(),
+    onMenuAction: (action) => {
+      if (action === 'continue') {
+        const save = loadSave();
+        if (save) applySave(state, save);
+        startGame();
+      } else if (action === 'new') {
+        applySave(state, newSaveState());
+        state.hasSave = false;
+        startGame();
+      } else if (action === 'delete') {
+        try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+        state.hasSave = false;
+        env().ui.showMenu(null);
+      }
+    },
+    onSettingsChange: () => { applySettings(); },
+    onSettingsClose: (from) => {
+      const ui = env().ui;
+      if (from === 'pause') {
+        ui.mode = 'paused';
+        ui.openPause();
+      } else {
+        ui.mode = 'menu';
+      }
+    },
+    onBuyUpgrade: (id) => actions.buyUpgrade(id),
+    onSendTrade: () => actions.sendTradeRocket(),
+    onCloseStation: () => closeStation(),
+    onPauseAction: (action) => {
+      if (action === 'resume') resumeFromPause();
+      else if (action === 'menu') goToMenu(true);
+    },
+    onWinAction: (action) => {
+      const { ui, player, touch } = env();
+      if (action === 'continue') {
+        ui.hideWin();
+        state.mode = 'playing';
+        guardPause();
+        player.setActive(true);
+        if (isTouchOn()) touch.setEnabled(true);
+        else requestLock();
+      } else if (action === 'menu') {
+        ui.hideWin();
+        goToMenu(true);
+      }
+    },
+    onQuitBack: () => {
+      const ui = env().ui;
+      ui.mode = 'menu';
+      ui.showMenu(state.hasSave ? saveInfo() : null);
+    },
+  };
+}
+
+export function createPlayerHooks(ctx) {
+  const { state, actions, enterStation } = ctx;
+  return {
+    getStats: () => getStats(state.upgrades),
+    canMine: () => cargoWeight(state.cargo) < getStats(state.upgrades).cargoMax - 0.01,
+    onCargoFull: () => actions.onCargoFull(),
+    onDig: (res) => actions.onDig(res),
+    onOxygenEmpty: () => actions.handleOxygenEmpty(),
+    onInteract: () => enterStation(),
+    onToolDenied: (i) => {
+      audio.deny();
+      const t = TOOLS[i];
+      if (t) ctx.ui().toast(`${t.name} ist gesperrt – kaufe es auf der Raumstation.`, 'warn', 'lock');
+    },
+    onToolChange: () => {},
+    onLand: () => {},
+  };
+}
