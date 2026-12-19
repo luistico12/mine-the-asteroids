@@ -8,6 +8,9 @@ import {
 
 export const SHIP_KINDS = ['kanone', 'raketen', 'railgun'];
 export const SHIP_COLORS = { kanone: '#ffb14a', raketen: '#ff7a4a', railgun: '#7fe3ff' };
+// Ship guns are support: each hit chips a shallow column (metres per point of
+// gun damage) instead of the full circle the player's tools dig in one hit.
+const GUN_DIG_DEPTH = 1.5;
 
 // ---------------------------------------------------------------------------
 // Gameplay actions: ore collection, progress, oxygen loss, upgrades, trade
@@ -228,7 +231,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
       if (!target) continue;
       const radius = g.radius, power = g.power;
       world.fireShipShot(kind, _shipFrom, target, radius, (hit) => {
-        const r = world.dig(hit, 1, power, radius);
+        const r = world.dig(hit, radius, power * GUN_DIG_DEPTH);
         if (r.dugM3 > 0) {
           state.stats.dug = (state.stats.dug || 0) + r.dugM3;
           state.stats.shipDug = (state.stats.shipDug || 0) + r.dugM3;
