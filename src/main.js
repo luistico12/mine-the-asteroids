@@ -8,6 +8,7 @@ import './hud-dig.css';
 import './menu.css';
 import * as THREE from 'three';
 import { generateTextures } from './textures.js';
+import { loadKenneyAssets } from './kenney-assets.js';
 import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
 import { createUI } from './ui.js';
@@ -420,15 +421,18 @@ async function boot() {
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
 
   try { await document.fonts.ready; } catch { /* fonts may not be ready; fallback is fine */ }
-  const T = await generateTextures((p, text) => ui.setLoading(p * 0.9, text));
+  const [T, K] = await Promise.all([
+    generateTextures((p, text) => ui.setLoading(p * 0.86, text)),
+    loadKenneyAssets(),
+  ]);
   ui.setLoading(0.93, 'Baue Asteroid 2037 XK …');
   await tick();
 
-  world = createWorld(renderer, T);
+  world = createWorld(renderer, T, K);
   world.scene.add(camera);
   player = createPlayer(camera, world, playerHooks);
   interior = buildStationInterior({
-    camera, T, world,
+    camera, T, world, K,
     hooks: { useInteract, setPrompt: (text) => ui.setPrompt(text), getStats: () => getStats(state.upgrades) },
   });
   touch = createTouch({
