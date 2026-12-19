@@ -346,7 +346,6 @@ export function makeFlameMaterial({ core = 0xfff2cf, mid = 0xffb24a, edge = 0xff
       '  col = mix(col, uCore, smoothstep(0.45, 0.95, along));',
       '  float hot = smoothstep(0.72, 1.0, along);',
       '  gl_FragColor = vec4(col * (1.0 + hot * 0.9), a * uOpacity);',
-      '  gl_FragColor = vec4(col * (1.0 + hot * 0.9), a * uOpacity);',
       '}',
     ].join('\n'),
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
