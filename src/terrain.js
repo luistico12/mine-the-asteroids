@@ -202,13 +202,16 @@ export function createTerrain(ctx) {
     _snA.set(0, 1, 0); if (Math.abs(ny) > 0.9) _snA.set(1, 0, 0);
     _snA.cross(_snP.set(nx, ny, nz)).normalize();
     _snB.crossVectors(_snP, _snA).normalize();
-    const eps = 0.35;
+    const h0 = surfaceRadius(nx, ny, nz);
+    // Sample about one metre to each side so the normal follows the rock
+    // right at the hit point: natural slopes, crater floors and steep dug
+    // walls alike (the target ring and the dig column use this normal).
+    const eps = 1.0 / Math.max(1, h0);
     const hAt = (du, dv) => {
       const dx = nx + _snA.x * du + _snB.x * dv, dy = ny + _snA.y * du + _snB.y * dv, dz = nz + _snA.z * du + _snB.z * dv;
       const l = Math.hypot(dx, dy, dz) || 1;
       return surfaceRadius(dx / l, dy / l, dz / l);
     };
-    const h0 = hAt(0, 0);
     const dA = (hAt(eps, 0) - hAt(-eps, 0)) / (2 * eps);
     const dB = (hAt(0, eps) - hAt(0, -eps)) / (2 * eps);
     out.set(nx, ny, nz).addScaledVector(_snA, -dA / Math.max(1, h0)).addScaledVector(_snB, -dB / Math.max(1, h0)).normalize();
