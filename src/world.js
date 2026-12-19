@@ -121,7 +121,7 @@ export function createWorld(renderer, T, K = null) {
     return { point: _hitPoint.clone(), vein };
   };
 
-  const dig = (point, dt, power, radius) => terrain.dig(point, dt, power, radius);
+  const dig = (point, radius, maxLen) => terrain.dig(point, radius, maxLen);
   const groundPointTop = (x, z) => terrain.topWorld(x, z, terrain.heightAt(x, z));
 
   // -------------------------------------------------------------------------

@@ -70,21 +70,22 @@ export function createMiningRingFx({ scene, T, regTex, terrain }) {
     showShock: false, shockT: 0, shockDur: 0.36,
   };
   const _ringQ = new THREE.Quaternion(), _ringN = new THREE.Vector3(), _boreQ = new THREE.Quaternion(), _boreOrigin = new THREE.Vector3();
+  const BORE_MAX = 14; // matches the full dig depth of a shaft
   const measureBore = (point, normal) => {
     // Depth of the current hole along the digging axis: how far a ray from the
-    // hit point straight up the bore travels before it leaves the untouched
-    // rock surface, or reaches rock again across the cavity (capped).
+    // hit point straight down the bore travels before it leaves the untouched
+    // rock surface, or reaches rock again across the cavity.
     let d = Infinity;
     _boreOrigin.copy(point).addScaledVector(normal, 0.12);
-    const hit = terrain.raycast(_boreOrigin, normal, 7.5);
+    const hit = terrain.raycast(_boreOrigin, normal, BORE_MAX);
     if (hit) d = hit.dist + 0.12;
     const ox = point.x - AST_CENTER.x, oy = point.y - AST_CENTER.y, oz = point.z - AST_CENTER.z;
-    for (let t = 0.2; t < 7.5 && t < d; t += 0.08) {
+    for (let t = 0.2; t < BORE_MAX && t < d; t += 0.08) {
       const px = ox + normal.x * t, py = oy + normal.y * t, pz = oz + normal.z * t;
       const pr = Math.hypot(px, py, pz) || 1;
       if (pr >= terrain.origRadius(px / pr, py / pr, pz / pr)) { d = t; break; }
     }
-    return d > 0.35 && d < Infinity ? Math.min(5.0, d) : 0;
+    return d > 0.35 && d < Infinity ? Math.min(BORE_MAX, d) : 0;
   };
   const setMiningRing = (active, point, radius = 1.2) => {
     if (active && point) {

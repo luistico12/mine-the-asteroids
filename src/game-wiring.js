@@ -1,5 +1,5 @@
 import { audio } from './audio.js';
-import { SAVE_KEY, TOOLS, getStats, cargoWeight, newSaveState } from './data.js';
+import { SAVE_KEY, TOOLS, ITEMS, ROCK_ID, getStats, cargoWeight, newSaveState } from './data.js';
 import { loadSave, applySave } from './persistence.js';
 
 // UI handlers + player hooks: thin wiring between the UI/player and the game
@@ -70,7 +70,9 @@ export function createPlayerHooks(ctx) {
   const { state, actions, enterStation } = ctx;
   return {
     getStats: () => getStats(state.upgrades),
-    canMine: () => cargoWeight(state.cargo) < getStats(state.upgrades).cargoMax - 0.01,
+    // Stop when not even one more piece of plain rock fits: the hold has to
+    // be sold before digging continues (rock is the lightest common load).
+    canMine: () => cargoWeight(state.cargo) + ITEMS[ROCK_ID].weight <= getStats(state.upgrades).cargoMax + 0.001,
     onCargoFull: () => actions.onCargoFull(),
     onDig: (res) => actions.onDig(res),
     onOxygenEmpty: () => actions.handleOxygenEmpty(),
