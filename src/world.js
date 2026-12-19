@@ -2,93 +2,14 @@ import * as THREE from 'three';
 import { buildLander, LANDER_POS } from './lander.js';
 import { createTerrain, ORE_TYPES, AST_CENTER, ASTEROID_R, dirFromTop, topWorld } from './terrain.js';
 import { buildStation } from './station.js';
-import { buildAtmosphere } from './atmosphere.js';
+import { terrainHeight, raySphere, rayBox, makeRng } from './world-util.js';
+import { buildSky, EARTH_POS } from './sky.js';
+import { buildBoulders } from './boulders.js';
 import { audio } from './audio.js';
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-
-// ---------------------------------------------------------------------------
-// Local height of the asteroid surface above the sphere around the lander:
-// rolling rock, impact craters and a flat pad for the lander. The curvature
-// of the asteroid itself comes from the spherical mapping in terrain.js.
-// ---------------------------------------------------------------------------
-const CRATERS = [
-  { x: 7.5, z: 9.5, r: 5.4, d: 1.9 },
-  { x: -9.5, z: 4.0, r: 4.0, d: 1.35 },
-  { x: 2.0, z: 19.0, r: 4.4, d: 1.4 },
-  { x: -5.0, z: 13.5, r: 2.6, d: 0.8 },
-  { x: 13.0, z: 1.5, r: 3.0, d: 0.95 },
-  { x: -13.0, z: -1.5, r: 3.2, d: 1.0 },
-  { x: 9.0, z: -4.0, r: 2.2, d: 0.6 },
-];
-
-export function terrainHeight(x, z) {
-  let h = 0.48 * Math.sin(x * 0.19 + 0.5) * Math.cos(z * 0.17)
-    + 0.3 * Math.sin(x * 0.41 + 1.3) * Math.sin(z * 0.33 + 0.4)
-    + 0.15 * Math.sin(x * 0.85) * Math.cos(z * 0.79 + 2.0);
-  for (const c of CRATERS) {
-    const dx = x - c.x, dz = z - c.z;
-    const dr = Math.hypot(dx, dz) / c.r;
-    if (dr < 1.6) {
-      const bowl = dr < 1 ? -c.d * Math.pow(1 - dr * dr, 1.4) : 0;
-      const rim = c.d * 0.36 * Math.exp(-Math.pow((dr - 1.02) / 0.2, 2));
-      h += bowl + rim;
-    }
-  }
-  h += 1.5 * Math.exp(-(Math.pow(x - 15, 2) + Math.pow(z - 14, 2)) / 34)
-    + 1.2 * Math.exp(-(Math.pow(x + 15, 2) + Math.pow(z - 15, 2)) / 30);
-  const drL = Math.hypot(x - LANDER_POS.x, z - LANDER_POS.z);
-  h *= smoothstep(5.0, 11.5, drL);
-  return h;
-}
-
-const raySphere = (o, d, s) => {
-  const ox = o.x - s.x, oy = o.y - s.y, oz = o.z - s.z;
-  const b = ox * d.x + oy * d.y + oz * d.z;
-  const c = ox * ox + oy * oy + oz * oz - s.r * s.r;
-  const disc = b * b - c;
-  if (disc < 0) return null;
-  const t = -b - Math.sqrt(disc);
-  return t > 0 ? t : null;
-};
-
-function makeRng(seed) {
-  let s = seed >>> 0;
-  return () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
-
-const rayBox = (o, d, b) => {
-  let tmin = 0, tmax = Infinity, t1, t2, tt;
-  if (Math.abs(d.x) < 1e-8) { if (o.x < b.minX || o.x > b.maxX) return null; }
-  else {
-    t1 = (b.minX - o.x) / d.x; t2 = (b.maxX - o.x) / d.x;
-    if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
-    if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
-    if (tmin > tmax) return null;
-  }
-  if (Math.abs(d.y) < 1e-8) { if (o.y < b.minY || o.y > b.maxY) return null; }
-  else {
-    t1 = (b.minY - o.y) / d.y; t2 = (b.maxY - o.y) / d.y;
-    if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
-    if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
-    if (tmin > tmax) return null;
-  }
-  if (Math.abs(d.z) < 1e-8) { if (o.z < b.minZ || o.z > b.maxZ) return null; }
-  else {
-    t1 = (b.minZ - o.z) / d.z; t2 = (b.maxZ - o.z) / d.z;
-    if (t1 > t2) { tt = t1; t1 = t2; t2 = tt; }
-    if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2;
-    if (tmin > tmax) return null;
-  }
-  return tmin;
-};
-
-const EARTH_POS = new THREE.Vector3(-230, 210, 560);
 const UP = new THREE.Vector3(0, 1, 0);
+
+export { terrainHeight };
 
 export function createWorld(renderer, T) {
   const scene = new THREE.Scene();
@@ -118,77 +39,7 @@ export function createWorld(renderer, T) {
   // -------------------------------------------------------------------------
   // Sky: stars, nebula, Earth, sun
   // -------------------------------------------------------------------------
-  const sr = makeRng(99);
-  const starGeo = new THREE.BufferGeometry();
-  const starCount = 3200;
-  const sp = new Float32Array(starCount * 3);
-  const sc = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i++) {
-    const theta = sr() * Math.PI * 2;
-    const phi = Math.acos(1 - sr() * 1.3);
-    const r = 430;
-    sp[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
-    sp[i * 3 + 1] = Math.cos(phi) * r * 0.9 + 20;
-    sp[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
-    const warm = sr();
-    const b = 0.6 + sr() * 0.4;
-    sc[i * 3] = b * (warm > 0.72 ? 1 : 0.82);
-    sc[i * 3 + 1] = b * 0.92;
-    sc[i * 3 + 2] = b * (warm > 0.72 ? 0.8 : 1);
-  }
-  starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-  starGeo.setAttribute('color', new THREE.BufferAttribute(sc, 3));
-  const starMat = new THREE.PointsMaterial({ size: 1.8, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false, fog: false });
-  const stars = new THREE.Points(starGeo, starMat);
-  stars.frustumCulled = false;
-  scene.add(stars);
-
-  const brightGeo = new THREE.BufferGeometry();
-  const bCount = 120;
-  const bp = new Float32Array(bCount * 3);
-  for (let i = 0; i < bCount; i++) {
-    const theta = sr() * Math.PI * 2;
-    const phi = Math.acos(1 - sr() * 1.15);
-    const r = 420;
-    bp[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
-    bp[i * 3 + 1] = Math.cos(phi) * r * 0.9 + 20;
-    bp[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
-  }
-  brightGeo.setAttribute('position', new THREE.BufferAttribute(bp, 3));
-  const brightStars = new THREE.Points(brightGeo, new THREE.PointsMaterial({ size: 3.4, sizeAttenuation: false, color: 0xfff2dc, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
-  brightStars.frustumCulled = false;
-  scene.add(brightStars);
-
-  const nebula = new THREE.Mesh(
-    new THREE.SphereGeometry(400, 48, 24),
-    new THREE.MeshBasicMaterial({ map: regTex(T.nebula.map), side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false })
-  );
-  nebula.rotation.set(0.18, 2.1, 0.32);
-  scene.add(nebula);
-
-  const earth = new THREE.Mesh(
-    new THREE.SphereGeometry(30, 64, 40),
-    new THREE.MeshStandardMaterial({
-      map: regTex(T.earth.map), roughness: 0.92, metalness: 0.0,
-      emissive: 0x0c2244, emissiveIntensity: 0.42, fog: false,
-      emissiveMap: regTex(T.earth.map),
-    })
-  );
-  earth.position.copy(EARTH_POS);
-  earth.rotation.set(0.18, 2.4, 0.05);
-  scene.add(earth);
-  const earthAir = buildAtmosphere(30, 0x58a8ff);
-  earthAir.position.copy(EARTH_POS);
-  scene.add(earthAir);
-  const earthHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0x4f8fff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  earthHalo.position.copy(EARTH_POS);
-  earthHalo.scale.set(96, 96, 1);
-  scene.add(earthHalo);
-
-  const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.sun.map), color: 0xfff0cc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  sunSprite.position.set(170, 140, 200);
-  sunSprite.scale.set(120, 120, 1);
-  scene.add(sunSprite);
+  const { stars, brightStars, nebula, earthRig, earth, sunSprite } = buildSky({ scene, T, regTex });
 
   const hemi = new THREE.HemisphereLight(0xa8bcff, 0x4a4038, 0.72);
   scene.add(hemi);
@@ -210,62 +61,15 @@ export function createWorld(renderer, T) {
   // -------------------------------------------------------------------------
   // Spherical, diggable asteroid (six face grids)
   // -------------------------------------------------------------------------
-  const terrain = createTerrain({ T, cloneTex, scene, terrainHeight });
+  const markerGroup = new THREE.Group();
+  markerGroup.name = 'oreMarkers';
+  scene.add(markerGroup);
+  const terrain = createTerrain({ T, cloneTex, scene, terrainHeight, fxGroup: markerGroup });
 
   // -------------------------------------------------------------------------
   // Boulders
   // -------------------------------------------------------------------------
-  const rockMat = new THREE.MeshStandardMaterial({
-    map: cloneTex(T.rock.map, 1.5, 1.5), normalMap: cloneTex(T.rock.normalMap, 1.5, 1.5),
-    color: 0xb6b0a6, roughness: 0.95, metalness: 0.02,
-  });
-  const boulderGeos = [];
-  for (let v = 0; v < 5; v++) {
-    const g = new THREE.DodecahedronGeometry(1, 1);
-    const p = g.attributes.position;
-    const rr = makeRng(900 + v * 31);
-    for (let i = 0; i < p.count; i++) {
-      const k = 0.78 + rr() * 0.44;
-      p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.86, p.getZ(i) * k);
-    }
-    g.computeVertexNormals();
-    boulderGeos.push(g);
-  }
-  const placeBoulderAt = (pos, normal, size, collide) => {
-    const geo = boulderGeos[Math.floor(rnd() * boulderGeos.length)];
-    const m = new THREE.Mesh(geo, rockMat);
-    m.position.copy(pos).addScaledVector(normal, size * 0.22);
-    m.quaternion.setFromUnitVectors(UP, normal);
-    m.rotateY(rnd() * 6.28);
-    m.scale.set(size, size * (0.75 + rnd() * 0.3), size);
-    m.castShadow = true; m.receiveShadow = true;
-    scene.add(m);
-    if (collide && size >= 0.8) {
-      addSphereCollider(pos.x + normal.x * size * 0.3, pos.y + normal.y * size * 0.3, pos.z + normal.z * size * 0.3, size * 0.7);
-    }
-  };
-  const nearSpot = (x, z, px, pz, d) => Math.hypot(x - px, z - pz) < d;
-  // small and medium boulders in the field around the lander
-  for (let i = 0; i < 110; i++) {
-    const a = rnd() * Math.PI * 2, d = 7 + Math.sqrt(rnd()) * 24;
-    const x = Math.cos(a) * d, z = Math.sin(a) * d;
-    if (nearSpot(x, z, LANDER_POS.x, LANDER_POS.z, 8)) continue;
-    if (nearSpot(x, z, 0, 1.5, 4.5)) continue;
-    const size = 0.22 + Math.pow(rnd(), 1.8) * 0.95;
-    const n = dirFromTop(x, z).clone();
-    placeBoulderAt(topWorld(x, z, terrainHeight(x, z)), n, size, true);
-  }
-  // boulders all around the rest of the asteroid
-  for (let i = 0; i < 130; i++) {
-    const a = rnd() * Math.PI * 2, y = rnd() * 1.7 - 0.85;
-    const rr = Math.sqrt(Math.max(0, 1 - y * y));
-    const n = new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
-    const surfP = new THREE.Vector3().copy(AST_CENTER).addScaledVector(n, terrain.surfaceRadius(n.x, n.y, n.z));
-    const tc = terrain.topCoords(surfP);
-    if (tc && (nearSpot(tc.x, tc.z, LANDER_POS.x, LANDER_POS.z, 9) || nearSpot(tc.x, tc.z, 0, 1.5, 5))) continue;
-    const size = 0.3 + Math.pow(rnd(), 1.7) * 1.9;
-    placeBoulderAt(surfP, n, size, true);
-  }
+  const { boulderGroup, rockMat } = buildBoulders({ scene, T, cloneTex, rnd, terrain, addSphereCollider });
 
   // -------------------------------------------------------------------------
   // Lander, orbiting station
@@ -350,7 +154,10 @@ export function createWorld(renderer, T) {
     impactLight.position.copy(pos);
   };
 
-  // mining target ring: teal-white inner ring + soft fill + orange outer rim
+  // Mining target: a flat ring that matches the dig circle exactly (teal-white
+  // core at 0.88 R, orange rim at 1.0 R) plus a glowing bore column that runs
+  // from the hit point up the hole along the normal. In a shaft the column
+  // shows how deep the bore already is, and pulse rings travel up it.
   const ringGeo = new THREE.PlaneGeometry(1, 1);
   const ringGroup = new THREE.Group();
   ringGroup.visible = false;
@@ -364,21 +171,77 @@ export function createWorld(renderer, T) {
     ringGroup.add(mesh);
     return mesh;
   };
-  const ringFill = makeRingLayer(T.ring.fill, 3, 0.6);
+  const ringFill = makeRingLayer(T.ring.fill, 3, 0.5);
   const ringOuter = makeRingLayer(T.ring.outer, 4, 0.85);
   const ringInner = makeRingLayer(T.ring.inner, 5, 0.95);
   scene.add(ringGroup);
-  const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
+  // bore column: open cylinder standing on the hit point, opening along +normal
+  const boreGeo = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true);
+  boreGeo.translate(0, 0.5, 0);
+  const boreMat = new THREE.MeshBasicMaterial({
+    map: regTex(T.ring.bore), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide, toneMapped: false, fog: false,
+  });
+  const boreMesh = new THREE.Mesh(boreGeo, boreMat);
+  boreMesh.renderOrder = 2;
+  boreMesh.visible = false;
+  boreMesh.frustumCulled = false;
+  scene.add(boreMesh);
+  const boreRings = [];
+  const boreRingGeo = new THREE.TorusGeometry(1, 0.018, 8, 56);
+  boreRingGeo.rotateX(Math.PI / 2);
+  for (let i = 0; i < 3; i++) {
+    const bm = new THREE.Mesh(boreRingGeo, new THREE.MeshBasicMaterial({
+      color: i === 1 ? 0xffc27a : 0x9feaff, transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+    }));
+    bm.visible = false; bm.renderOrder = 6; bm.frustumCulled = false;
+    scene.add(bm);
+    boreRings.push(bm);
+  }
+
+  // shockwave ring for melee hits and explosions
+  const shockMat = new THREE.MeshBasicMaterial({
+    map: regTex(T.ring.shock), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+    side: THREE.DoubleSide, toneMapped: false, fog: false,
+  });
+  const shockMesh = new THREE.Mesh(ringGeo, shockMat);
+  shockMesh.visible = false; shockMesh.renderOrder = 7; shockMesh.frustumCulled = false;
+  scene.add(shockMesh);
+
+  const Z_AXIS = new THREE.Vector3(0, 0, 1), Y_AXIS = new THREE.Vector3(0, 1, 0);
+  const RING_SPAN = 1.15; // quad half-size = ring radius * RING_SPAN (see makeMiningRing)
   const ring = {
-    active: false, t: 0, fade: 0, pulse: 0, pulseMax: 0.28, radius: 1.2, targetRadius: 1.2,
+    active: false, t: 0, fade: 0, appear: 0, pulse: 0, pulseMax: 0.28, radius: 1.2, targetRadius: 1.2,
     point: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0),
+    boreLen: 0, boreCur: 0,
+    shockPoint: new THREE.Vector3(), shockNormal: new THREE.Vector3(0, 1, 0), shockRadius: 1.2,
+    showShock: false, shockT: 0, shockDur: 0.36,
   };
-  const _ringQ = new THREE.Quaternion(), _ringN = new THREE.Vector3();
+  const _ringQ = new THREE.Quaternion(), _ringN = new THREE.Vector3(), _boreQ = new THREE.Quaternion(), _boreOrigin = new THREE.Vector3();
+  const measureBore = (point, normal) => {
+    // Depth of the current hole along the digging axis: how far a ray from the
+    // hit point straight up the bore travels before it leaves the untouched
+    // rock surface, or reaches rock again across the cavity (capped).
+    let d = Infinity;
+    _boreOrigin.copy(point).addScaledVector(normal, 0.12);
+    const hit = terrain.raycast(_boreOrigin, normal, 7.5);
+    if (hit) d = hit.dist + 0.12;
+    const ox = point.x - AST_CENTER.x, oy = point.y - AST_CENTER.y, oz = point.z - AST_CENTER.z;
+    for (let t = 0.2; t < 7.5 && t < d; t += 0.08) {
+      const px = ox + normal.x * t, py = oy + normal.y * t, pz = oz + normal.z * t;
+      const pr = Math.hypot(px, py, pz) || 1;
+      if (pr >= terrain.origRadius(px / pr, py / pr, pz / pr)) { d = t; break; }
+    }
+    return d > 0.35 && d < Infinity ? Math.min(5.0, d) : 0;
+  };
   const setMiningRing = (active, point, radius = 1.2) => {
     if (active && point) {
       ring.point.copy(point);
       terrain.surfaceNormalAt(point, ring.normal);
       ring.targetRadius = radius;
+      ring.boreLen = measureBore(ring.point, ring.normal);
       ring.active = true;
     } else {
       ring.active = false;
@@ -388,8 +251,13 @@ export function createWorld(renderer, T) {
     if (!point) return;
     ring.point.copy(point);
     terrain.surfaceNormalAt(point, ring.normal);
-    ring.radius = radius; ring.targetRadius = radius;
+    ring.targetRadius = radius; ring.radius = radius;
+    ring.boreLen = measureBore(ring.point, ring.normal);
     ring.pulse = dur; ring.pulseMax = dur;
+    ring.shockPoint.copy(point);
+    ring.shockNormal.copy(ring.normal);
+    ring.shockRadius = radius;
+    ring.showShock = true; ring.shockT = 0; ring.shockDur = 0.36;
   };
 
   // sparks pool
@@ -407,17 +275,31 @@ export function createWorld(renderer, T) {
   scene.add(sparks);
   let sparkCursor = 0;
   const _c = new THREE.Color();
-  const spawnSparks = (pos, colorHex, count = 8, speed = 3.2) => {
+  const _n0 = new THREE.Vector3(), _t1 = new THREE.Vector3(), _t2 = new THREE.Vector3(), _ax = new THREE.Vector3();
+  // Debris always bursts out of the rock along the local surface normal (the
+  // mining ring normal when given), so it works on every side of the asteroid
+  // and at the bottom of a shaft just as well as on the top.
+  const normalBasis = (pos, normal) => {
+    if (normal && normal.lengthSq() > 1e-4) _n0.copy(normal).normalize();
+    else _n0.copy(pos).sub(AST_CENTER).normalize();
+    _ax.set(0, 1, 0); if (Math.abs(_n0.y) > 0.9) _ax.set(1, 0, 0);
+    _t1.crossVectors(_n0, _ax).normalize();
+    _t2.crossVectors(_n0, _t1).normalize();
+  };
+  const spawnSparks = (pos, colorHex, count = 8, speed = 3.2, normal = null) => {
     _c.setHex(colorHex);
+    normalBasis(pos, normal);
     for (let k = 0; k < count; k++) {
       const i = sparkCursor;
       sparkCursor = (sparkCursor + 1) % SPARK_N;
-      sparkPos[i * 3] = pos.x; sparkPos[i * 3 + 1] = pos.y + 0.05; sparkPos[i * 3 + 2] = pos.z;
-      const a = Math.random() * Math.PI * 2, b = Math.random() * Math.PI * 0.5;
-      const s = speed * (0.35 + Math.random() * 0.85);
-      sparkVel[i * 3] = Math.cos(a) * Math.cos(b) * s;
-      sparkVel[i * 3 + 1] = Math.abs(Math.sin(b)) * s + 1.4;
-      sparkVel[i * 3 + 2] = Math.sin(a) * Math.cos(b) * s;
+      sparkPos[i * 3] = pos.x + _n0.x * 0.06; sparkPos[i * 3 + 1] = pos.y + _n0.y * 0.06; sparkPos[i * 3 + 2] = pos.z + _n0.z * 0.06;
+      const a = Math.random() * Math.PI * 2;
+      const out = speed * (0.55 + Math.random() * 0.95);
+      const tan = speed * (0.15 + Math.random() * 0.55);
+      const cx = Math.cos(a) * tan, cy = Math.sin(a) * tan;
+      sparkVel[i * 3] = _n0.x * out + _t1.x * cx + _t2.x * cy;
+      sparkVel[i * 3 + 1] = _n0.y * out + _t1.y * cx + _t2.y * cy;
+      sparkVel[i * 3 + 2] = _n0.z * out + _t1.z * cx + _t2.z * cy;
       sparkCol[i * 3] = _c.r; sparkCol[i * 3 + 1] = _c.g; sparkCol[i * 3 + 2] = _c.b;
       sparkLife[i] = 0.35 + Math.random() * 0.5;
     }
@@ -433,15 +315,22 @@ export function createWorld(renderer, T) {
     chunks.push({ mesh: m, vel: new THREE.Vector3(), spin: new THREE.Vector3(), life: 0, max: 1 });
   }
   let chunkCursor = 0;
-  const spawnChunks = (pos, colorHex, count = 6, speed = 1) => {
+  const spawnChunks = (pos, colorHex, count = 6, speed = 1, normal = null) => {
+    normalBasis(pos, normal);
     for (let k = 0; k < count; k++) {
       const c = chunks[chunkCursor];
       chunkCursor = (chunkCursor + 1) % chunks.length;
       c.mesh.visible = true;
-      c.mesh.position.copy(pos);
+      c.mesh.position.copy(pos).addScaledVector(_n0, 0.16);
       c.mesh.material.color.setHex(colorHex);
       c.mesh.scale.setScalar((0.55 + Math.random() * 1.0) * (0.8 + speed * 0.35));
-      c.vel.set((Math.random() - 0.5) * 4.5 * speed, 1.4 + Math.random() * 3.4 * speed, (Math.random() - 0.5) * 4.5 * speed);
+      const out = (1.2 + Math.random() * 2.6) * speed;
+      const a = Math.random() * Math.PI * 2, tan = (Math.random() - 0.5) * 3.2 * speed;
+      c.vel.set(
+        _n0.x * out + _t1.x * Math.cos(a) * tan + _t2.x * Math.sin(a) * tan,
+        _n0.y * out + _t1.y * Math.cos(a) * tan + _t2.y * Math.sin(a) * tan,
+        _n0.z * out + _t1.z * Math.cos(a) * tan + _t2.z * Math.sin(a) * tan,
+      );
       c.spin.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
       c.life = 0; c.max = 1.2 + Math.random() * 0.6;
     }
@@ -452,22 +341,23 @@ export function createWorld(renderer, T) {
   // -------------------------------------------------------------------------
   // dust puffs (soft sprites that bloom out of the broken rock)
   const dustPuffs = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 16; i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.glow.map), color: 0xb5aea3, transparent: true, opacity: 0, depthWrite: false }));
     s.visible = false;
     scene.add(s);
-    dustPuffs.push({ sprite: s, life: 0, max: 0.8, base: 1 });
+    dustPuffs.push({ sprite: s, life: 0, max: 0.8, base: 1, vel: new THREE.Vector3() });
   }
   let dustCursor = 0;
-  const spawnDust = (pos, count = 2, colorHex = 0xb5aea3) => {
+  const spawnDust = (pos, count = 2, colorHex = 0xb5aea3, normal = null) => {
+    normalBasis(pos, normal);
     for (let k = 0; k < count; k++) {
       const d = dustPuffs[dustCursor];
       dustCursor = (dustCursor + 1) % dustPuffs.length;
       d.sprite.visible = true;
-      d.sprite.position.copy(pos);
-      d.sprite.position.x += (Math.random() - 0.5) * 0.9;
-      d.sprite.position.y += (Math.random() - 0.5) * 0.9;
-      d.sprite.position.z += (Math.random() - 0.5) * 0.9;
+      d.sprite.position.copy(pos).addScaledVector(_n0, 0.28 + Math.random() * 0.5);
+      d.sprite.position.addScaledVector(_t1, (Math.random() - 0.5) * 0.7).addScaledVector(_t2, (Math.random() - 0.5) * 0.7);
+      const a = Math.random() * Math.PI * 2, side = 0.25 + Math.random() * 0.4;
+      d.vel.copy(_n0).multiplyScalar(0.55 + Math.random() * 0.75).addScaledVector(_t1, Math.cos(a) * side).addScaledVector(_t2, Math.sin(a) * side);
       d.sprite.material.color.setHex(colorHex);
       d.sprite.material.opacity = 0.5;
       d.life = 0; d.max = 0.65 + Math.random() * 0.45; d.base = 0.9 + Math.random() * 0.7;
@@ -619,8 +509,9 @@ export function createWorld(renderer, T) {
       sun.position.set(playerPos.x + 48, playerPos.y + 64, playerPos.z + 44);
       dust.position.set(playerPos.x, playerPos.y - 2, playerPos.z);
     }
-    // Earth + nebula drift
-    earth.rotation.y += dt * 0.0035;
+    // Earth (surface + clouds) + nebula drift
+    earthRig.surface.rotation.y += dt * 0.012;
+    if (earthRig.clouds) earthRig.clouds.rotation.y += dt * 0.018;
     nebula.rotation.y += dt * 0.0012;
     // lander beacons + rings
     const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
@@ -674,10 +565,11 @@ export function createWorld(renderer, T) {
       beamGlow.scale.x = beamGlow.scale.z = beam.style.rGlow * f;
       beamCore.scale.x = beamCore.scale.z = beam.style.rCore * (0.8 + Math.random() * 0.5);
     }
-    // mining target ring
+    // mining target ring (steady size that matches the dug circle)
     if (ring.pulse > 0) ring.pulse = Math.max(0, ring.pulse - dt);
     const ringOn = ring.active || ring.pulse > 0;
     ring.fade += ((ringOn ? 1 : 0) - ring.fade) * (1 - Math.exp(-(ringOn ? 24 : 9) * dt));
+    ring.appear += ((ring.active ? 1 : 0) - ring.appear) * (1 - Math.exp(-22 * dt));
     if (ring.fade > 0.01) {
       ring.t += dt;
       ring.radius += (ring.targetRadius - ring.radius) * (1 - Math.exp(-18 * dt));
@@ -685,26 +577,80 @@ export function createWorld(renderer, T) {
       _ringN.copy(ring.normal);
       _ringQ.setFromUnitVectors(Z_AXIS, _ringN);
       ringGroup.quaternion.copy(_ringQ);
-      ringGroup.position.copy(ring.point).addScaledVector(_ringN, 0.12);
-      const pulse = 0.88 + 0.12 * Math.sin(ring.t * 9.0);
-      const burst = ring.pulse > 0 ? 1 + 0.3 * (1 - ring.pulse / Math.max(0.01, ring.pulseMax)) : 1;
-      ringGroup.scale.setScalar(ring.radius * 2.6 * pulse * burst);
+      ringGroup.position.copy(ring.point).addScaledVector(_ringN, 0.055);
+      const ap = Math.max(0, Math.min(1, ring.appear));
+      const grow = 0.7 + 0.3 * (1 - Math.pow(1 - ap, 3));
+      ringGroup.scale.setScalar(ring.radius * 2 * RING_SPAN * grow);
       const k = ring.fade;
-      ringInner.material.opacity = 0.95 * k * (0.82 + 0.18 * Math.sin(ring.t * 12.0));
-      ringOuter.material.opacity = 0.95 * k * (0.8 + 0.2 * Math.sin(ring.t * 7.3 + 1.1));
-      ringFill.material.opacity = 0.62 * k;
-      ringInner.rotation.z = ring.t * 0.55;
-      ringOuter.rotation.z = -ring.t * 0.35;
-      ringFill.rotation.z = ring.t * 0.2;
+      const beat = 0.5 + 0.5 * Math.sin(ring.t * 7.0);
+      ringInner.material.opacity = 0.95 * k * (0.8 + 0.2 * beat);
+      ringOuter.material.opacity = 0.9 * k * (0.7 + 0.3 * beat);
+      ringFill.material.opacity = (0.46 + 0.14 * beat) * k;
+      ringOuter.rotation.z = Math.sin(ring.t * 1.3) * 0.22;
+      ringInner.rotation.z = Math.sin(ring.t * 0.85) * 0.12;
+      ringFill.rotation.z = 0;
     } else if (ringGroup.visible) {
       ringGroup.visible = false;
     }
-    // dust puffs
+    // bore column inside a shaft: scrolls upward and carries pulse rings
+    {
+      const target = ring.active || ring.pulse > 0 ? ring.boreLen : 0;
+      ring.boreCur += (target - ring.boreCur) * (1 - Math.exp(-12 * dt));
+      const showBore = ring.boreCur > 0.22 && ring.fade > 0.02;
+      boreMesh.visible = showBore;
+      const showRings = showBore && ring.boreCur > 0.75;
+      for (const bm of boreRings) bm.visible = showRings;
+      if (showBore) {
+        const len = ring.boreCur;
+        _ringN.copy(ring.normal);
+        _boreQ.setFromUnitVectors(Y_AXIS, _ringN);
+        const rr = ring.radius * 0.97;
+        boreMesh.position.copy(ring.point).addScaledVector(_ringN, 0.03);
+        boreMesh.quaternion.copy(_boreQ);
+        boreMesh.scale.set(rr, len, rr);
+        boreMat.opacity = 0.5 * ring.fade * (0.72 + 0.28 * Math.sin(ring.t * 5.0)) * Math.min(1, len / 0.9);
+        if (boreMat.map) {
+          boreMat.map.offset.y = -ring.t * 0.55;
+          boreMat.map.repeat.set(1, Math.max(1, len / 0.7));
+        }
+        if (showRings) {
+          for (let i = 0; i < boreRings.length; i++) {
+            const bm = boreRings[i];
+            const ph = (ring.t * 0.75 + i / boreRings.length) % 1;
+            bm.position.copy(ring.point).addScaledVector(_ringN, 0.05 + ph * len);
+            bm.quaternion.copy(_boreQ);
+            bm.scale.setScalar(rr * 0.985);
+            bm.material.opacity = 0.8 * ring.fade * Math.sin(ph * Math.PI) * Math.min(1, len / 0.8);
+          }
+        }
+      }
+    }
+    // shockwave ring (melee hits, explosions)
+    if (ring.showShock) {
+      ring.shockT += dt;
+      const s = ring.shockT / ring.shockDur;
+      if (s >= 1) { ring.showShock = false; shockMesh.visible = false; }
+      else {
+        shockMesh.visible = true;
+        _ringN.copy(ring.shockNormal);
+        _ringQ.setFromUnitVectors(Z_AXIS, _ringN);
+        shockMesh.quaternion.copy(_ringQ);
+        shockMesh.position.copy(ring.shockPoint).addScaledVector(_ringN, 0.08);
+        const e = 1 - Math.pow(1 - s, 2);
+        shockMesh.scale.setScalar(ring.shockRadius * 2 * RING_SPAN * (1.0 + e * 0.95));
+        shockMat.opacity = (1 - s) * (1 - s) * 0.95;
+      }
+    } else if (shockMesh.visible) {
+      shockMesh.visible = false;
+    }
+    // dust puffs (drift out of the hole along the surface normal)
     for (const d of dustPuffs) {
       if (!d.sprite.visible) continue;
       d.life += dt;
       const k2 = d.life / d.max;
       if (k2 >= 1) { d.sprite.visible = false; continue; }
+      d.sprite.position.addScaledVector(d.vel, dt);
+      d.vel.multiplyScalar(Math.max(0, 1 - dt * 2.2));
       d.sprite.material.opacity = (1 - k2) * (1 - k2) * 0.5;
       d.sprite.scale.setScalar(d.base * (1 + k2 * 1.9));
     }
@@ -778,6 +724,7 @@ export function createWorld(renderer, T) {
 
   return {
     scene, sun, hemi, stars, dust, earth, nebula, lander, station, terrain, colliders, veins: terrain.veins,
+    markerGroup, boulderGroup, rockMat, earthPos: EARTH_POS, miningNormal: ring.normal,
     center: AST_CENTER, radius: ASTEROID_R,
     groundPointTop, heightAt: terrain.heightAt, topCoords: terrain.topCoords, topWorld: terrain.topWorld,
     radiusAt: terrain.radiusAt, surfaceRadius: terrain.surfaceRadius,
