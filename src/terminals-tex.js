@@ -412,7 +412,7 @@ export function landerStatusTex() {
     g.fillStyle = 'rgba(143,230,169,0.15)'; g.fillRect(6, 6, w - 12, 66);
     g.fillStyle = '#dffbe9'; g.textAlign = 'left'; g.textBaseline = 'middle';
     g.font = `800 28px ${FONT_D}`; g.fillText('FRACHTRAUM', 26, 42);
-    g.font = `800 54px ${FONT_D}`; g.fillStyle = '#f4fbff'; g.fillText('56,4 kg', 26, 126);
+    g.font = `800 54px ${FONT_D}`; g.fillStyle = '#f4fbff'; g.fillText('46,4 kg', 26, 126);
     g.fillStyle = 'rgba(120,200,170,0.25)'; roundRect(g, 26, 164, w - 52, 18, 9); g.fill();
     g.fillStyle = '#8fe6a9'; roundRect(g, 26, 164, (w - 52) * 0.62, 18, 9); g.fill();
     g.fillStyle = '#9fc4b3'; g.font = `700 20px ${FONT_B}`; g.fillText('KAPAZITÄT 62 %', 26, 206);
