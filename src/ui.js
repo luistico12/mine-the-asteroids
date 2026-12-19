@@ -5,61 +5,12 @@ import {
   SCALE_OPTIONS, cargoWeight, cargoValueOf, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace, fmtTime,
 } from './data.js';
 import { audio } from './audio.js';
+import { $, clamp, chev, hex, fmt1, SETTINGS_TABS, SETTINGS_ROWS, CONTROLS, RADAR_RANGE, fmtSigned } from './ui-prelude.js';
+import { installHUD } from './ui-hud.js';
+import { installSettings } from './ui-settings.js';
+import { createTradeView } from './ui-trade.js';
 
-const $ = (id) => document.getElementById(id);
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const chev = (dir) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="${dir < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg>`;
-const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
-const fmt1 = (n) => n.toFixed(1).replace('.', ',');
 
-const SETTINGS_TABS = [
-  { id: 'grafik', name: 'Grafik', color: 'yellow' },
-  { id: 'audio', name: 'Audio', color: 'pink' },
-  { id: 'spiel', name: 'Spiel', color: 'orange' },
-  { id: 'steuerung', name: 'Steuerung', color: 'teal' },
-];
-
-const SETTINGS_ROWS = {
-  grafik: [
-    { key: 'quality', label: 'Grafikqualität', type: 'stepper', options: QUALITY_NAMES, get: (s) => s.quality, set: (s, v) => { s.quality = v; } },
-    { key: 'renderScale', label: 'Renderauflösung', type: 'stepper', options: SCALE_OPTIONS.map((v) => `${v} %`), get: (s) => SCALE_OPTIONS.indexOf(s.renderScale), set: (s, v) => { s.renderScale = SCALE_OPTIONS[v]; } },
-    { key: 'fov', label: 'Sichtfeld', type: 'slider', min: 60, max: 110, step: 5, fmt: (v) => `${v}°`, get: (s) => s.fov, set: (s, v) => { s.fov = v; } },
-    { key: 'fpsLimit', label: 'FPS-Limit', type: 'stepper', options: ['Unbegrenzt', '30', '60', '120', '144'], get: (s) => FPS_OPTIONS.indexOf(s.fpsLimit), set: (s, v) => { s.fpsLimit = FPS_OPTIONS[v]; } },
-    { key: 'shake', label: 'Bildschirm-Erschütterung', type: 'toggle', get: (s) => s.shake, set: (s, v) => { s.shake = v; } },
-  ],
-  audio: [
-    { key: 'volume', label: 'Gesamtlautstärke', type: 'slider', min: 0, max: 100, step: 10, fmt: (v) => `${v} %`, get: (s) => s.volume, set: (s, v) => { s.volume = v; } },
-    { key: 'sfx', label: 'Soundeffekte', type: 'toggle', get: (s) => s.sfx, set: (s, v) => { s.sfx = v; } },
-  ],
-  spiel: [
-    { key: 'sensitivity', label: 'Mausempfindlichkeit', type: 'slider', min: 0.4, max: 2, step: 0.1, fmt: (v) => `${v.toFixed(1).replace('.', ',')}×`, get: (s) => s.sensitivity, set: (s, v) => { s.sensitivity = Math.round(v * 10) / 10; } },
-    { key: 'bob', label: 'Kamera-Wippen beim Gehen', type: 'toggle', get: (s) => s.bob, set: (s, v) => { s.bob = v; } },
-    { key: 'autosave', label: 'Automatisch speichern', type: 'toggle', get: (s) => s.autosave, set: (s, v) => { s.autosave = v; } },
-  ],
-  steuerung: [],
-};
-
-const CONTROLS = [
-  ['Bewegen', ['W', 'A', 'S', 'D']],
-  ['Umsehen', ['Maus']],
-  ['Gestein abbauen', ['LMT']],
-  ['Werkzeug wählen', ['1', '2', '3', '4', '5', '6']],
-  ['Werkzeug wechseln', ['Q', 'Mausrad']],
-  ['Benutzen (Lander, Terminals, Holo-Tisch)', ['E']],
-  ['Springen / Jetpack', ['Leertaste']],
-  ['Sprint', ['Shift']],
-  ['Helmlampe', ['F']],
-  ['Pause', ['Esc']],
-  ['Mobil: Laufen', ['Joystick']],
-  ['Mobil: Sprint', ['Joystick ganz vor']],
-  ['Mobil: Umsehen', ['Wischen']],
-  ['Mobil: Abbauen', ['Knopf halten']],
-  ['Mobil: Springen / Jetpack', ['Sprung halten']],
-  ['Mobil: Werkzeug wechseln', ['Werkzeug']],
-  ['Mobil: Benutzen', ['Knopf »Station«']],
-];
-
-const RADAR_RANGE = 23;
 
 export function createUI(handlers) {
   const ui = {
@@ -89,7 +40,6 @@ export function createUI(handlers) {
   // Static icons
   // -------------------------------------------------------------------------
   $('term-coin').innerHTML = icon('coin');
-  $('click-icon').innerHTML = icon('mouse');
   $('respawn-icon').innerHTML = icon('o2');
   $('confirm-icon').innerHTML = icon('warning');
   $('quit-icon').innerHTML = icon('rocket');
@@ -159,377 +109,12 @@ export function createUI(handlers) {
   // -------------------------------------------------------------------------
   // Settings
   // -------------------------------------------------------------------------
-  const settings = () => handlers.getSettings();
-
-  const renderSettings = () => {
-    const tabsEl = $('settings-tabs');
-    tabsEl.innerHTML = SETTINGS_TABS.map((t, i) => `<button class="tab tab-${t.color} ${i === ui.sTab ? 'active' : ''}" data-tab="${i}" role="tab" aria-selected="${i === ui.sTab}">${t.name}</button>`).join('');
-    const tab = SETTINGS_TABS[ui.sTab];
-    const rowsEl = $('settings-rows');
-    if (tab.id === 'steuerung') {
-      rowsEl.innerHTML = `<div class="controls-grid">${CONTROLS.map(([label, keys]) => `<div class="control-item"><span>${label}</span><span class="keys">${keys.map((k) => `<span class="key">${k}</span>`).join('')}</span></div>`).join('')}</div>`;
-      return;
-    }
-    const rows = SETTINGS_ROWS[tab.id];
-    ui.sRow = clamp(ui.sRow, 0, rows.length - 1);
-    const s = settings();
-    rowsEl.innerHTML = rows.map((r, i) => {
-      const sel = i === ui.sRow ? 'selected' : '';
-      const val = r.get(s);
-      if (r.type === 'stepper') {
-        return `<div class="set-row ${sel}" data-row="${i}"><span class="set-label">${r.label}</span><div class="set-control"><button class="stepper-btn" data-dir="-1" aria-label="verringern">${chev(-1)}</button><span class="set-value">${r.options[val]}</span><button class="stepper-btn" data-dir="1" aria-label="erhöhen">${chev(1)}</button></div></div>`;
-      }
-      if (r.type === 'slider') {
-        return `<div class="set-row ${sel}" data-row="${i}"><span class="set-label">${r.label}</span><div class="set-control"><input type="range" class="slider" data-row="${i}" min="${r.min}" max="${r.max}" step="${r.step}" value="${val}" aria-label="${r.label}"><span class="set-value" style="min-width:70px">${r.fmt(val)}</span></div></div>`;
-      }
-      return `<div class="set-row ${sel}" data-row="${i}"><span class="set-label">${r.label}</span><div class="set-control"><button class="toggle ${val ? 'on' : ''}" data-row="${i}" aria-pressed="${!!val}" aria-label="${r.label}">${icon('check')}</button></div></div>`;
-    }).join('');
-  };
-
-  const currentSettingRows = () => SETTINGS_ROWS[SETTINGS_TABS[ui.sTab].id] || [];
-
-  const changeSetting = (rowIdx, dir) => {
-    const rows = currentSettingRows();
-    const r = rows[rowIdx];
-    if (!r) return;
-    const s = settings();
-    const cur = r.get(s);
-    if (r.type === 'stepper') {
-      const n = r.options.length;
-      r.set(s, (cur + dir + n) % n);
-    } else if (r.type === 'toggle') {
-      r.set(s, !cur);
-    } else if (r.type === 'slider') {
-      const next = clamp(Math.round((cur + dir * r.step) * 10) / 10, r.min, r.max);
-      if (next === cur) return;
-      r.set(s, next);
-    }
-    audio.click();
-    handlers.onSettingsChange();
-    renderSettings();
-  };
-
-  const selectSettingRow = (i) => {
-    const rows = currentSettingRows();
-    if (!rows.length) return;
-    ui.sRow = clamp(i, 0, rows.length - 1);
-    document.querySelectorAll('#settings-rows .set-row').forEach((el, k) => el.classList.toggle('selected', k === ui.sRow));
-  };
-
-  $('settings-tabs').addEventListener('click', (e) => {
-    const tab = e.target.closest('[data-tab]');
-    if (!tab) return;
-    ui.sTab = Number(tab.dataset.tab);
-    ui.sRow = 0;
-    audio.click();
-    renderSettings();
-  });
-  $('settings-rows').addEventListener('click', (e) => {
-    const stepBtn = e.target.closest('.stepper-btn');
-    if (stepBtn) {
-      const row = Number(stepBtn.closest('.set-row').dataset.row);
-      ui.sRow = row;
-      changeSetting(row, Number(stepBtn.dataset.dir));
-      return;
-    }
-    const toggle = e.target.closest('.toggle');
-    if (toggle) {
-      const row = Number(toggle.dataset.row);
-      ui.sRow = row;
-      changeSetting(row, 1);
-      return;
-    }
-    const rowEl = e.target.closest('.set-row');
-    if (rowEl) { selectSettingRow(Number(rowEl.dataset.row)); }
-  });
-  $('settings-rows').addEventListener('mouseover', (e) => {
-    const rowEl = e.target.closest('.set-row');
-    if (rowEl) { const i = Number(rowEl.dataset.row); if (i !== ui.sRow) selectSettingRow(i); }
-  });
-  $('settings-rows').addEventListener('input', (e) => {
-    const input = e.target.closest('input.slider');
-    if (!input) return;
-    const rowIdx = Number(input.dataset.row);
-    const r = currentSettingRows()[rowIdx];
-    if (!r) return;
-    const s = settings();
-    r.set(s, Number(input.value));
-    const valEl = input.parentElement.querySelector('.set-value');
-    if (valEl) valEl.textContent = r.fmt(r.get(s));
-    handlers.onSettingsChange();
-  });
-  $('settings-back').addEventListener('click', () => { audio.click(); ui.closeSettings(); });
-  $('settings-reset').addEventListener('click', () => {
-    Object.assign(settings(), DEFAULT_SETTINGS);
-    audio.click();
-    handlers.onSettingsChange();
-    renderSettings();
-  });
-
-  ui.openSettings = (from, tab = 0) => {
-    ui.settingsFrom = from;
-    ui.sTab = tab;
-    ui.sRow = 0;
-    ui.mode = 'settings';
-    if (from === 'pause') $('pause-modal').classList.add('hidden');
-    $('settings-modal').classList.remove('hidden');
-    renderSettings();
-  };
-  ui.closeSettings = () => {
-    $('settings-modal').classList.add('hidden');
-    audio.close();
-    handlers.onSettingsClose(ui.settingsFrom);
-  };
+  const { currentSettingRows, changeSetting, selectSettingRow, renderSettings } = installSettings(ui, handlers);
 
   // -------------------------------------------------------------------------
   // HUD
   // -------------------------------------------------------------------------
-  const setText = (id, key, val) => {
-    if (ui.hudCache[key] === val) return;
-    ui.hudCache[key] = val;
-    const el = $(id);
-    if (el) el.textContent = val;
-  };
-
-  const getRadar = () => {
-    if (ui.radar) return ui.radar;
-    const cv = $('hud-radar');
-    if (!cv) return null;
-    ui.radar = { cv, ctx: cv.getContext('2d') };
-    return ui.radar;
-  };
-
-  const drawRadar = (r) => {
-    const rd = getRadar();
-    if (!rd || !r) return;
-    const c = rd.ctx, W = rd.cv.width, cx = W / 2, cy = W / 2, R = W / 2 - 5;
-    c.clearRect(0, 0, W, W);
-    c.fillStyle = 'rgba(5,9,15,0.82)';
-    c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill();
-    // rings + cross
-    c.strokeStyle = 'rgba(120,170,210,0.22)'; c.lineWidth = 1;
-    for (const rr of [R, R * 0.66, R * 0.33]) { c.beginPath(); c.arc(cx, cy, rr, 0, Math.PI * 2); c.stroke(); }
-    c.beginPath(); c.moveTo(cx - R, cy); c.lineTo(cx + R, cy); c.moveTo(cx, cy - R); c.lineTo(cx, cy + R); c.stroke();
-    // sweep
-    const ang = (performance.now() / 1000) * 1.2;
-    const grad = c.createRadialGradient(cx, cy, 0, cx, cy, R);
-    grad.addColorStop(0, 'rgba(120,200,255,0.20)'); grad.addColorStop(1, 'rgba(120,200,255,0)');
-    c.fillStyle = grad;
-    c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, ang, ang + 0.8); c.closePath(); c.fill();
-    // blips are already in the miner's tangent frame: forward = up
-    const map = (x, z) => [cx + (x / RADAR_RANGE) * R, cy - (z / RADAR_RANGE) * R];
-    // ore veins
-    for (const v of r.veins) {
-      const [x, y] = map(v.x, v.z);
-      if (Math.hypot(x - cx, y - cy) > R - 3) continue;
-      const rad = Math.max(2.2, (v.r * 0.5 / RADAR_RANGE) * R);
-      c.globalAlpha = 0.28;
-      c.fillStyle = hex(v.glow);
-      c.beginPath(); c.arc(x, y, rad * 1.9, 0, Math.PI * 2); c.fill();
-      c.globalAlpha = 1;
-      c.beginPath(); c.arc(x, y, rad, 0, Math.PI * 2); c.fill();
-    }
-    // lander
-    const [lx, ly] = map(r.lander.x, r.lander.z);
-    if (Math.hypot(lx - cx, ly - cy) < R - 4) {
-      c.save(); c.translate(lx, ly); c.rotate(Math.PI / 4);
-      c.fillStyle = '#ffb14a'; c.fillRect(-4.5, -4.5, 9, 9);
-      c.strokeStyle = '#14171d'; c.lineWidth = 1.5; c.strokeRect(-4.5, -4.5, 9, 9);
-      c.restore();
-    }
-    // station (docked on the radar rim when it is out of range)
-    if (r.station) {
-      let sx = r.station.x, sz = r.station.z;
-      const sd = Math.hypot(sx, sz) || 1;
-      const lim = RADAR_RANGE * 0.94;
-      if (sd > lim) { sx = (sx / sd) * lim; sz = (sz / sd) * lim; }
-      const [stx, sty] = map(sx, sz);
-      c.strokeStyle = '#7fe3ff'; c.lineWidth = 2;
-      c.beginPath(); c.arc(stx, sty, 4.4, 0, Math.PI * 2); c.stroke();
-      c.fillStyle = '#7fe3ff';
-      c.beginPath(); c.arc(stx, sty, 1.5, 0, Math.PI * 2); c.fill();
-    }
-    // player arrow
-    c.fillStyle = '#eaf6ff';
-    c.beginPath(); c.moveTo(cx, cy - 6.5); c.lineTo(cx + 5, cy + 5.5); c.lineTo(cx, cy + 2.6); c.lineTo(cx - 5, cy + 5.5); c.closePath(); c.fill();
-    // rim
-    c.strokeStyle = 'rgba(150,200,240,0.5)'; c.lineWidth = 1.6;
-    c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
-  };
-
-  const toolLine = (tool, ts) => {
-    if (tool.kind === 'melee') return `Schlag ${fmt1(ts.power)} · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
-    if (tool.kind === 'drill') return `Bohren ${fmt1(ts.power * ts.rate)}/s · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
-    if (tool.kind === 'beam') return `Leistung ${fmt1(ts.power * ts.rate)}/s · ${fmt1(ts.range)} m`;
-    return `Salve ${fmt1(tool.interval / ts.rate)} s · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
-  };
-
-  ui.showHUD = () => {
-    $('screen-menu').classList.add('hidden');
-    $('hud').classList.remove('hidden', 'inside');
-    ui.hudCache = {};
-    ui.radar = null;
-    ui.mode = 'playing';
-  };
-
-  // Inside the station the HUD is reduced: the interior sets the prompt itself.
-  ui.setInterior = (on) => {
-    on = !!on;
-    $('hud').classList.toggle('inside', on);
-    for (const el of document.querySelectorAll('#hud .na-scanner, #hud-crosshair, #hud-waypoint, #na-hints, #hud-vignette')) el.classList.toggle('hidden', on);
-    if (on) $('hud-target').classList.add('hidden');
-    if (!on) ui.setPrompt(null);
-    ui.hudCache = {};
-  };
-
-  ui.setPrompt = (text) => {
-    const prompt = $('hud-prompt');
-    if (!prompt) return;
-    if (text) {
-      prompt.classList.remove('hidden');
-      setText('hud-prompt-text', 'prompt', text);
-    } else {
-      prompt.classList.add('hidden');
-    }
-  };
-
-  const updateCargoShip = (d) => {
-    if (d.cargoWeight == null) return;
-    const cw = clamp(d.cargoWeight / Math.max(0.1, d.cargoMax), 0, 1);
-    if (ui.hudCache.cargoW !== Math.round(cw * 200)) {
-      ui.hudCache.cargoW = Math.round(cw * 200);
-      const bar = $('hud-cargo-bar');
-      bar.style.width = `${cw * 100}%`;
-      bar.parentElement.classList.toggle('full', cw >= 0.995);
-    }
-    setText('hud-cargo-w', 'cargoWt', `${fmtKg(d.cargoWeight)} kg`);
-    setText('hud-weight-max', 'wmax', `max. ${fmtKg(d.cargoMax)} kg`);
-    const oreKey = d.ores.map((o) => `${o.count}`).join(',') + '|' + d.ores.length;
-    if (ui.hudCache.oreKey !== oreKey) {
-      ui.hudCache.oreKey = oreKey;
-      $('hud-ore-row').innerHTML = d.ores.length
-        ? d.ores.map((o) => `<span class="na-ore"><i style="background:${o.color}"></i>${o.count}</span>`).join('')
-        : '<span class="na-ore muted">leer</span>';
-    }
-    if (d.ship) {
-      setText('hud-ship-val', 'shipVal', `${d.shipLevels} / ${d.shipMax}`);
-      const shipKey = d.ship.map((g) => g.lv).join('');
-      if (ui.hudCache.shipKey !== shipKey) {
-        ui.hudCache.shipKey = shipKey;
-        $('hud-ship-row').innerHTML = d.ship.map((g) => `<span class="na-gun">${Array.from({ length: g.max }, (_, k) => `<i class="${k < g.lv ? 'on' : ''}"${k < g.lv ? ` style="background:${g.color};box-shadow:0 0 6px ${g.color}"` : ''}></i>`).join('')}</span>`).join('');
-      }
-    }
-  };
-
-  ui.updateInsideHUD = (d) => {
-    setText('hud-remaining', 'remaining', fmtSpace(d.remaining));
-    setText('hud-day', 'day', String(d.day));
-    setText('hud-impact', 'impact', String(d.impactIn));
-    setText('hud-shift', 'shift', `−${fmtSpace(d.shiftM3)} m³ in dieser Schicht`);
-    if (ui.hudCache.insideAir !== 1) {
-      ui.hudCache.insideAir = 1;
-      $('hud-o2-bar').style.width = '100%';
-      $('hud-o2-bar').parentElement.classList.remove('mid', 'low');
-      $('hud-jet-bar').style.width = '100%';
-    }
-    setText('hud-air-time', 'airTime', fmtTime(d.airTime));
-    setText('hud-jet-val', 'jetVal', '100 %');
-    updateCargoShip(d);
-  };
-
-  ui.updateHUD = (d) => {
-    // top counter
-    setText('hud-remaining', 'remaining', fmtSpace(d.remaining));
-    setText('hud-day', 'day', String(d.day));
-    setText('hud-impact', 'impact', String(d.impactIn));
-    setText('hud-shift', 'shift', `−${fmtSpace(d.shiftM3)} m³ in dieser Schicht`);
-
-    // lander waypoint
-    const wp = $('hud-waypoint');
-    if (wp) {
-      wp.style.transform = `translate3d(${d.waypoint.x.toFixed(1)}px, ${d.waypoint.y.toFixed(1)}px, 0)`;
-      wp.classList.toggle('edge', !d.waypoint.inFront);
-    }
-    setText('hud-lander-dist', 'landerDist', String(Math.max(0, Math.round(d.waypoint.dist))));
-
-    // air + jetpack
-    const airPct = clamp(d.airFrac, 0, 1);
-    const airKey = Math.round(airPct * 200);
-    if (ui.hudCache.airW !== airKey) {
-      ui.hudCache.airW = airKey;
-      const bar = $('hud-o2-bar');
-      bar.style.width = `${airPct * 100}%`;
-      bar.parentElement.classList.toggle('mid', airPct <= 0.5 && airPct > 0.25);
-      bar.parentElement.classList.toggle('low', airPct <= 0.25);
-    }
-    setText('hud-air-time', 'airTime', fmtTime(d.airTime));
-    const jetPct = clamp(d.jetFrac, 0, 1);
-    if (ui.hudCache.jetW !== Math.round(jetPct * 100)) {
-      ui.hudCache.jetW = Math.round(jetPct * 100);
-      $('hud-jet-bar').style.width = `${jetPct * 100}%`;
-    }
-    setText('hud-jet-val', 'jetVal', `${Math.round(jetPct * 100)} %`);
-
-    // tool panel
-    setText('hud-tool-name', 'toolName', d.tool.name);
-    setText('hud-tool-stats', 'toolStats', toolLine(d.tool, d.toolStats));
-    if (ui.hudCache.toolIco !== d.toolIndex) {
-      ui.hudCache.toolIco = d.toolIndex;
-      $('hud-tool-ico').innerHTML = icon(d.tool.icon);
-    }
-    setText('hud-scanner-dist', 'scanDist', d.scannerDist == null ? 'KEINE ADER' : `ADER ${Math.max(0, Math.round(d.scannerDist))} M`);
-    drawRadar(d.radar);
-
-    // cargo + ship
-    updateCargoShip(d);
-
-    // crosshair + target
-    const cross = $('hud-crosshair');
-    const fg = $('mine-ring');
-    const tEl = $('hud-target');
-    if (d.aimInfo) {
-      const a = d.aimInfo;
-      tEl.classList.remove('hidden');
-      cross.classList.add('active');
-      cross.classList.toggle('full', !!a.full);
-      $('hud-target-dot').style.background = a.color;
-      setText('hud-target-name', 'tName', a.name);
-      setText('hud-target-pct', 'tPct', a.full ? 'FRACHTRAUM VOLL' : a.pct == null ? 'GESTEIN' : `${Math.round(a.pct * 100)} %`);
-      const fill = $('hud-target-fill');
-      if (ui.hudCache.tColor !== a.color) { ui.hudCache.tColor = a.color; fill.style.background = a.color; }
-      const w = a.full ? 100 : a.pct == null ? 100 : Math.round(clamp(a.pct, 0, 1) * 100);
-      if (ui.hudCache.tW !== w) { ui.hudCache.tW = w; fill.style.width = `${w}%`; }
-      const off = Math.round(119.4 * (a.full ? 1 : a.pct == null ? 0 : 1 - clamp(a.pct, 0, 1)));
-      if (fg && ui.hudCache.ringOff !== off) { ui.hudCache.ringOff = off; fg.style.strokeDashoffset = `${off}`; }
-    } else {
-      tEl.classList.add('hidden');
-      cross.classList.remove('active');
-      cross.classList.remove('full');
-    }
-
-    // prompt
-    if (d.nearInteract && !d.aimInfo) {
-      ui.setPrompt(d.nearInteract === 'lander' ? 'Lander besteigen · Zur Raumstation' : 'Benutzen');
-    } else {
-      ui.setPrompt(null);
-    }
-
-    // low air
-    const low = airPct <= 0.25;
-    if (ui.hudCache.low !== low) {
-      ui.hudCache.low = low;
-      $('hud-vignette').classList.toggle('low', low);
-      $('hud-warning').classList.toggle('hidden', !low);
-    }
-
-    // desktop key hints only without touch controls
-    const touchOn = document.body.classList.contains('touch-ui');
-    if (ui.hudCache.touchUi !== touchOn) {
-      ui.hudCache.touchUi = touchOn;
-      const hints = $('na-hints');
-      if (hints) hints.classList.toggle('hidden', touchOn);
-    }
-  };
+  installHUD(ui);
 
   // -------------------------------------------------------------------------
   // Toasts
@@ -588,6 +173,13 @@ export function createUI(handlers) {
     const installed = UPGRADES.reduce((s, u) => s + (st.upgrades[u.id] || 0), 0);
     const rowsEl = $('upgrade-rows');
     const buy = $('detail-buy');
+    // the orbit window only belongs to the sales terminal
+    const tw = $('trade-window');
+    if (tw) {
+      tw.classList.toggle('hidden', cat.id !== 'handel');
+      tw.setAttribute('aria-hidden', cat.id === 'handel' ? 'false' : 'true');
+    }
+    if (cat.id === 'handel') startTradeView(); else stopTradeView();
 
     if (cat.id === 'handel') {
       const owned = ownedCargo(st);
@@ -674,8 +266,9 @@ export function createUI(handlers) {
   const tradeSelected = () => {
     const st = state();
     if (ownedCargo(st).length === 0) { audio.deny(); return; }
-    handlers.onSendTrade();
+    const gain = handlers.onSendTrade();
     renderStation();
+    if (gain > 0) ui.playTradeLaunch(gain);
   };
 
   const buySelected = () => {
@@ -698,6 +291,7 @@ export function createUI(handlers) {
     renderStation();
   };
   ui.closeStation = () => {
+    stopTradeView();
     $('terminal-modal').classList.add('hidden');
     $('hud').classList.remove('hidden');
     ui.hudCache = {};
@@ -721,6 +315,15 @@ export function createUI(handlers) {
   $('terminal-close').addEventListener('click', () => { audio.click(); ui.closeStation(); });
   ui.refreshStation = () => { if (ui.mode === 'station') renderStation(); };
 
+  // -------------------------------------------------------------------------
+  // Orbit window in the sales terminal: asteroid limb, orbiting station, Earth
+  // and the launched trade rocket flying from the docking pad to Earth.
+  // -------------------------------------------------------------------------
+  const tradeCtl = createTradeView(ui, handlers);
+  const startTradeView = tradeCtl.startTradeView;
+  const stopTradeView = tradeCtl.stopTradeView;
+  ui.playTradeLaunch = tradeCtl.playTradeLaunch;
+
 
   // -------------------------------------------------------------------------
   // Pause
@@ -734,7 +337,7 @@ export function createUI(handlers) {
   const renderPause = () => {
     $('pause-list').innerHTML = PAUSE_ITEMS.map((it, i) => `<li><button data-action="${it.action}" data-idx="${i}" class="${i === ui.pauseIndex ? 'selected' : ''}"><span class="arrow">${icon('play')}</span><span>${it.label}</span></button></li>`).join('');
     const st = state();
-    const clock = asteroidClock(st.progress || 0);
+    const clock = asteroidClock(st.progress || 0, st.restDays || 0);
     const remaining = ASTEROID_TOTAL - (st.progress || 0);
     $('pause-stats').innerHTML = `TAG ${clock.day} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Asteroid: ${fmtSpace(remaining)} m³ übrig · Abgebaut: ${fmtSpace(st.stats.dug || 0)} m³ · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
   };
@@ -770,10 +373,33 @@ export function createUI(handlers) {
   });
 
   // -------------------------------------------------------------------------
+  // Sleep overlay (bunk in the crew cabin)
+  // -------------------------------------------------------------------------
+  ui.openSleep = (fromDay, toDay) => {
+    ui.mode = 'sleeping';
+    ui.sleepOpenedAt = performance.now();
+    const el = $('sleep-overlay');
+    if (!el) return;
+    $('sleep-day').textContent = String(fromDay);
+    $('sleep-next').textContent = String(toDay);
+    el.classList.remove('hidden');
+    const fill = $('sleep-fill');
+    if (fill) {
+      fill.style.transition = 'none'; fill.style.width = '0%';
+      void fill.offsetWidth;
+      fill.style.transition = ''; fill.style.width = '100%';
+    }
+  };
+  ui.closeSleep = () => {
+    const el = $('sleep-overlay');
+    if (el) el.classList.add('hidden');
+    const fill = $('sleep-fill');
+    if (fill) fill.style.width = '0%';
+  };
+
+  // -------------------------------------------------------------------------
   // Overlays
   // -------------------------------------------------------------------------
-  ui.showClickHint = (on) => { $('click-overlay').classList.toggle('hidden', !on); };
-
   ui.showRespawn = (lostKg, frac = 0.5) => {
     $('respawn-loss').textContent = lostKg > 0 ? `−${Math.round(frac * 100)} % Fracht verloren · ${fmtKg(lostKg)} kg` : 'Keine Fracht verloren';
     $('respawn-overlay').classList.remove('hidden');
@@ -807,7 +433,7 @@ export function createUI(handlers) {
   $('win-menu').addEventListener('click', () => { audio.click(); handlers.onWinAction('menu'); });
 
   ui.closeAllModals = () => {
-    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'quit-overlay', 'respawn-overlay', 'click-overlay', 'confirm-overlay', 'win-overlay']) {
+    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'sleep-overlay', 'quit-overlay', 'respawn-overlay', 'confirm-overlay', 'win-overlay']) {
       $(id).classList.add('hidden');
     }
   };
@@ -835,6 +461,13 @@ export function createUI(handlers) {
         e.preventDefault(); e.stopImmediatePropagation();
         if (e.repeat || performance.now() - ui.pauseOpenedAt < 300) return;
         audio.close(); handlers.onPauseAction('resume');
+      }
+      return;
+    }
+    if (ui.mode === 'sleeping') {
+      if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space' || code === 'KeyE') {
+        e.preventDefault();
+        if (performance.now() - ui.sleepOpenedAt > 600 && handlers.onSleepWake) handlers.onSleepWake();
       }
       return;
     }
