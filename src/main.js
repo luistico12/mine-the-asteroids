@@ -5,6 +5,7 @@ import '@fontsource/nunito/latin-700.css';
 import '@fontsource/nunito/latin-800.css';
 import './style.css';
 import './hud-dig.css';
+import './menu.css';
 import * as THREE from 'three';
 import { generateTextures } from './textures.js';
 import { createWorld } from './world.js';
@@ -12,20 +13,18 @@ import { createPlayer } from './player.js';
 import { createUI } from './ui.js';
 import { createTouch } from './touch.js';
 import { loadSettings, saveSettings, loadSave, applySave, writeSave, saveInfo as saveInfoOf } from './persistence.js';
-import { updateMenuCamera, waypointData, radarData } from './hud-data.js';
 import { buildStationInterior } from './stationInterior.js';
 import { audio } from './audio.js';
-import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
-  SAVE_KEY, SETTINGS_KEY, ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADES, UPGRADE_BY_ID,
-  ASTEROID_TOTAL, PROGRESS_PER_M3, IMPACT_DAYS, upgradeCost, getStats, toolStats, asteroidClock,
-  DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS, newSaveState, cargoWeight, cargoValueOf, fmtInt,
+  TOOLS, ASTEROID_TOTAL, IMPACT_DAYS, getStats, asteroidClock, DEFAULT_SETTINGS,
 } from './data.js';
+import { updateMenuCamera } from './hud-data.js';
+import { createGameActions } from './game-actions.js';
+import { createPointerLock } from './game-lock.js';
+import { createLoop } from './game-loop.js';
+import { createHandlers, createPlayerHooks } from './game-wiring.js';
 
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const tick = () => new Promise((r) => setTimeout(r, 0));
-const SHIP_KINDS = ['kanone', 'raketen', 'railgun'];
-const SHIP_COLORS = { kanone: '#ffb14a', raketen: '#ff7a4a', railgun: '#7fe3ff' };
 
 const state = {
   credits: 0,
@@ -66,7 +65,6 @@ let suppressUnlock = false;
 // not reopen the pause menu that was just closed with Esc.
 let pauseGuardUntil = 0;
 let sleepTimer = 0;
-const shipTimers = { kanone: 1.2, raketen: 2.0, railgun: 2.6 };
 
 // ---------------------------------------------------------------------------
 // Settings + save persistence
@@ -117,6 +115,14 @@ function hasFinePointer() {
   try { return !!(window.matchMedia && window.matchMedia('(any-pointer: fine)').matches); } catch { return true; }
 }
 
+const lock = createPointerLock({
+  getCanvas: () => canvas,
+  isTouchOn: () => touchOn,
+  getState: () => state,
+  setSuppress: (v) => { suppressUnlock = !!v; },
+});
+const { clearLockRetry, releaseLock, requestLock } = lock;
+
 function enableTouchUI(on) {
   on = !!on;
   if (touchOn === on) return;
@@ -132,46 +138,6 @@ function enableTouchUI(on) {
   }
 }
 
-// Chrome blocks pointer lock for about 1.25 s after the user leaves it with Esc.
-// Retry for a short window so Enter/Esc in the pause menu always resumes.
-const lockRetry = { active: false, until: 0, timer: null };
-
-function clearLockRetry() {
-  lockRetry.active = false;
-  if (lockRetry.timer) { clearTimeout(lockRetry.timer); lockRetry.timer = null; }
-}
-
-function releaseLock() {
-  if (document.pointerLockElement !== canvas) return;
-  suppressUnlock = true;
-  document.exitPointerLock();
-}
-
-function scheduleLockRetry() {
-  if (!lockRetry.active || lockRetry.timer) return;
-  if (performance.now() >= lockRetry.until) { clearLockRetry(); return; }
-  lockRetry.timer = setTimeout(() => { lockRetry.timer = null; attemptLock(); }, 140);
-}
-
-function attemptLock() {
-  if (!lockRetry.active) return;
-  if (document.pointerLockElement === canvas) { clearLockRetry(); return; }
-  if (state.mode !== 'playing' && state.mode !== 'inside') { clearLockRetry(); return; }
-  try {
-    const p = canvas.requestPointerLock();
-    if (p && typeof p.catch === 'function') p.catch(() => { scheduleLockRetry(); });
-  } catch { scheduleLockRetry(); }
-}
-
-function requestLock() {
-  if (touchOn) return;
-  if (document.pointerLockElement === canvas) return;
-  clearLockRetry();
-  lockRetry.active = true;
-  lockRetry.until = performance.now() + 2600;
-  attemptLock();
-}
-
 function openPause() {
   if (state.mode !== 'playing' && state.mode !== 'inside') return;
   if (performance.now() < pauseGuardUntil) return;
@@ -185,7 +151,7 @@ function openPause() {
 }
 
 function resumeFromPause() {
-  pauseGuardUntil = performance.now() + 400;
+  pauseGuardUntil = performance.now() + 450;
   state.mode = state.inside ? 'inside' : 'playing';
   ui.mode = 'playing';
   ui.closePause();
@@ -247,11 +213,11 @@ const SPOT_TAB = { holo: 'schiff', lander_service: 'lander' };
 
 function useInteract(id) {
   if (id === 'lander') exitStation();
-  else if (id === 'bett') sleepInBed();
+  else if (id === 'bett' || id === 'bett_oben') sleepInBed();
   else openStation(SPOT_TAB[id] || id);
 }
 
-// Sleep in the crew cabin's bunk: refills oxygen and jetpack, moves the
+// Sleep in the crew cabin's bunks: refills oxygen and jetpack, moves the
 // calendar one day ahead and saves the game.
 function sleepInBed() {
   if (state.mode !== 'inside' || state.sleepPending) return;
@@ -281,6 +247,7 @@ function wakeUp() {
   if (state.mode === 'menu' || state.mode === 'loading') return;
   ui.mode = 'inside';
   state.mode = 'inside';
+  pauseGuardUntil = performance.now() + 450;
   interior.setActive(true);
   if (touch) { touch.setEnabled(touchOn); touch.sync(); }
   else if (document.pointerLockElement !== canvas) requestLock();
@@ -304,16 +271,13 @@ function openStation(tab = 'handel') {
 function closeStation() {
   if (state.mode !== 'station') return;
   state.mode = 'inside';
+  // Ignore the late unlock event and key repeat that belong to the Esc press.
+  pauseGuardUntil = performance.now() + 450;
   ui.closeStation();
   interior.setActive(true);
   if (touchOn) { touch.setEnabled(true); touch.sync(); }
   else requestLock();
   saveGame();
-}
-
-function syncShipGuns() {
-  if (!world) return;
-  world.station.setGuns(getStats(state.upgrades).ship);
 }
 
 function winGame() {
@@ -336,6 +300,12 @@ function winGame() {
   ui.showWin({ playtime: state.stats.playtime, shipDug: state.stats.shipDug || 0, dug: state.stats.dug || 0, earned: state.stats.earned || 0 });
 }
 
+// ---------------------------------------------------------------------------
+// Gameplay actions (game-actions.js)
+// ---------------------------------------------------------------------------
+const env = () => ({ world, player, ui, interior, camera, renderer, touch });
+const A = createGameActions({ state, env, saveGame, winGame });
+
 function startGame() {
   inGame = true;
   state.mode = 'playing';
@@ -349,18 +319,12 @@ function startGame() {
   ui.setInterior(false);
   state.autosaveTimer = 0;
   state.shiftM3 = 0;
-  for (const k of Object.keys(oreAcc)) delete oreAcc[k];
-  for (const k of Object.keys(oreToastPending)) delete oreToastPending[k];
-  oreToastTimer = 0;
-  rockAcc = 0;
-  cargoFullToastTimer = 0;
-  for (const k of SHIP_KINDS) shipTimers[k] = 1.0 + Math.random() * 2;
-  for (const k of SHIP_KINDS) shipMount[k] = 0;
+  A.resetRun();
   const stats = getStats(state.upgrades);
   player.resetForNewGame(stats);
   if (state.savedTerrain) world.restoreTerrain(state.savedTerrain); else world.resetTerrain();
   state.savedTerrain = null;
-  syncShipGuns();
+  A.syncShipGuns();
   if (state.savedTool > 0 && stats.tools[TOOLS[state.savedTool].id]) player.setTool(state.savedTool);
   state.savedTool = 0;
   player.setActive(true);
@@ -403,402 +367,23 @@ function goToMenu(save = true) {
 }
 
 // ---------------------------------------------------------------------------
-// Gameplay actions
+// UI handlers + player hooks (game-wiring.js)
 // ---------------------------------------------------------------------------
-const oreAcc = {};
-const oreToastPending = {};
-let oreToastTimer = 0;
-let rockAcc = 0;
-let cargoFullToastTimer = 0;
-const shipMount = { kanone: 0, raketen: 0, railgun: 0 };
-
-function flushOreToasts() {
-  oreToastTimer = 0;
-  const ids = Object.keys(oreToastPending);
-  if (!ids.length) return;
-  const parts = ids.map((id) => `+${oreToastPending[id]} ${ITEMS[id].short}`);
-  const first = ids[0];
-  for (const id of ids) delete oreToastPending[id];
-  ui.toast(parts.join(' · '), 'good', ITEMS[first].icon);
-  audio.loot();
-}
-
-function addProgress(m3) {
-  if (m3 <= 0 || state.progress >= ASTEROID_TOTAL) return;
-  const before = state.progress;
-  state.progress = Math.min(ASTEROID_TOTAL, state.progress + m3 * PROGRESS_PER_M3);
-  state.shiftM3 += state.progress - before;
-  if (state.progress >= ASTEROID_TOTAL) winGame();
-}
-
-function collectOre(res) {
-  const stats = getStats(state.upgrades);
-  let weight = cargoWeight(state.cargo);
-  let lost = false;
-  for (const [id, m3] of Object.entries(res.ore)) {
-    const it = ITEMS[id];
-    if (!it) continue;
-    oreAcc[id] = (oreAcc[id] || 0) + m3 * ORE_UNITS_PER_M3 * stats.yieldMul;
-    const n = Math.floor(oreAcc[id]);
-    if (n <= 0) continue;
-    oreAcc[id] -= n;
-    let added = 0;
-    for (let k = 0; k < n; k++) {
-      if (weight + it.weight <= stats.cargoMax + 0.001) { weight += it.weight; added++; }
-      else lost = true;
-    }
-    if (added > 0) {
-      state.cargo[id] = (state.cargo[id] || 0) + added;
-      state.stats.mined += added;
-      oreToastPending[id] = (oreToastPending[id] || 0) + added;
-    }
-  }
-  // Plain rock fills the space that is left. When the hold is full it is simply
-  // left behind (no warning: rock is cheap and everywhere).
-  if (res.rockM3 > 0) {
-    const it = ITEMS[ROCK_ID];
-    rockAcc += res.rockM3 * ROCK_UNITS_PER_M3;
-    const n = Math.floor(rockAcc);
-    if (n > 0) {
-      rockAcc = 0;
-      let added = 0;
-      let full = false;
-      for (let k = 0; k < n; k++) {
-        if (weight + it.weight <= stats.cargoMax + 0.001) { weight += it.weight; added++; }
-        else { full = true; break; }
-      }
-      if (added > 0) {
-        state.cargo[ROCK_ID] = (state.cargo[ROCK_ID] || 0) + added;
-        state.stats.mined += added;
-        oreToastPending[ROCK_ID] = (oreToastPending[ROCK_ID] || 0) + added;
-      }
-      if (full && res.rockM3 > 0.6) audio.deny();
-    }
-  }
-  if (lost && cargoFullToastTimer <= 0) {
-    cargoFullToastTimer = 3.0;
-    ui.toast('Frachtraum voll – Erz blieb liegen. Verkaufe an der Raumstation.', 'warn', 'cargo');
-    audio.deny();
-  }
-}
-
-function onDig(res) {
-  state.stats.dug = (state.stats.dug || 0) + res.dugM3;
-  addProgress(res.dugM3);
-  collectOre(res);
-}
-
-function handleOxygenEmpty() {
-  if (state.respawning) return;
-  state.respawning = true;
-  player.beginRespawn();
-  // Lose a share of the loot (rounded down), starting with the cheapest stacks.
-  // The Lander-Service "Sicherungsnetz" lowers that share.
-  const lossStats = getStats(state.upgrades);
-  const lossFrac = lossStats.cargoLossFrac != null ? lossStats.cargoLossFrac : 0.5;
-  let total = 0;
-  for (const id of ITEM_ORDER) total += state.cargo[id] || 0;
-  let toLose = Math.floor(total * lossFrac);
-  let lostKg = 0;
-  for (const id of ITEM_ORDER) {
-    if (toLose <= 0) break;
-    const have = state.cargo[id] || 0;
-    const take = Math.min(have, toLose);
-    if (take <= 0) continue;
-    const rest = have - take;
-    if (rest > 0) state.cargo[id] = rest; else delete state.cargo[id];
-    lostKg += take * ITEMS[id].weight;
-    toLose -= take;
-  }
-  state.stats.lostCargo += lostKg;
-  state.stats.deaths += 1;
-  audio.respawn();
-  audio.alarm();
-  ui.showRespawn(lostKg, lossFrac);
-  setTimeout(() => {
-    const stats = getStats(state.upgrades);
-    player.respawn();
-    player.oxygen = stats.o2Max;
-    player.jetFuel = stats.jetFuelMax;
-    saveGame();
-  }, 900);
-  setTimeout(() => {
-    state.respawning = false;
-    player.endRespawn();
-  }, 2200);
-}
-
-function buyUpgrade(id) {
-  const u = UPGRADE_BY_ID[id];
-  if (!u) return false;
-  const lv = state.upgrades[id] || 0;
-  if (lv >= u.max) return false;
-  const cost = upgradeCost(u, lv);
-  if (state.credits < cost) return false;
-  state.credits -= cost;
-  state.upgrades[id] = lv + 1;
-  audio.buy();
-  if (u.cat === 'geschuetze' && ui && ui.refreshStation) ui.refreshStation();
-  if (u.tool) {
-    audio.unlock();
-    const idx = TOOLS.findIndex((t) => t.id === id);
-    if (idx >= 0) player.setTool(idx);
-    ui.toast(`Neues Werkzeug: ${u.name} – ausgerüstet (Taste ${idx + 1})`, 'good', u.icon);
-  } else {
-    ui.toast(`${u.name} auf Stufe ${lv + 1} installiert`, 'good', u.icon);
-  }
-  const stats = getStats(state.upgrades);
-  if (id === 'sauerstofftank') player.oxygen = Math.min(stats.o2Max, player.oxygen + 25);
-  if (id === 'jetpack') player.jetFuel = Math.min(stats.jetFuelMax, player.jetFuel + 25);
-  if (UPGRADE_BY_ID[id] && ['kanone', 'raketen', 'railgun'].includes(id)) syncShipGuns();
-  saveGame();
-  return true;
-}
-
-function totalCargo() {
-  let total = 0;
-  for (const id of ITEM_ORDER) total += state.cargo[id] || 0;
-  return total;
-}
-
-function cargoValue() {
-  return cargoValueOf(state.cargo, getStats(state.upgrades).sellMul || 1);
-}
-
-// Sell the whole hold to Earth with the station's trade rocket.
-function sendTradeRocket() {
-  if (state.mode !== 'station') return 0;
-  const total = totalCargo();
-  if (total <= 0) {
-    ui.toast('Frachtraum leer – grabe zuerst Gestein oder Erz ab.', 'warn', 'cargo');
-    audio.deny();
-    return 0;
-  }
-  const sellMul = getStats(state.upgrades).sellMul || 1;
-  for (const id of ITEM_ORDER) {
-    const n = state.cargo[id] || 0;
-    if (n > 0) state.stats.sold += n;
-  }
-  const gain = cargoValueOf(state.cargo, sellMul);
-  state.cargo = {};
-  for (const k of Object.keys(oreAcc)) delete oreAcc[k];
-  rockAcc = 0;
-  state.credits += gain;
-  state.stats.earned += gain;
-  world.station.launchTradeRocket();
-  if (interior && interior.launchTradeRocket) interior.launchTradeRocket();
-  audio.sell();
-  audio.rocket();
-  ui.toast(`Handelsrakete gestartet: +${fmtInt(gain)} cr`, 'good', 'rocket');
-  saveGame();
-  return gain;
-}
+const handlers = createHandlers({
+  state, env, actions: A, saveInfo, startGame, goToMenu, wakeUp, applySettings, closeStation, resumeFromPause, requestLock,
+  isTouchOn: () => touchOn, guardPause: () => { pauseGuardUntil = performance.now() + 450; },
+});
+const playerHooks = createPlayerHooks({ state, actions: A, enterStation, ui: () => ui });
 
 // ---------------------------------------------------------------------------
-// Ship guns: the station's mounted guns chip away at the asteroid on their own.
+// Main loop (game-loop.js)
 // ---------------------------------------------------------------------------
-const _shipFrom = new THREE.Vector3();
-function updateShipGuns(dt, stats) {
-  if (state.progress >= ASTEROID_TOTAL) return;
-  for (const kind of SHIP_KINDS) {
-    const g = stats.ship[kind];
-    if (!g || !g.interval) { shipTimers[kind] = 1.0 + Math.random() * 2.5; continue; }
-    shipTimers[kind] -= dt;
-    if (shipTimers[kind] > 0) continue;
-    shipTimers[kind] = g.interval * (0.9 + Math.random() * 0.2);
-    const muzzle = world.stationMuzzle(kind, shipMount[kind]++);
-    if (!muzzle) continue;
-    _shipFrom.copy(muzzle);
-    const target = world.shipTarget(player.pos);
-    if (!target) continue;
-    const radius = g.radius, power = g.power;
-    world.fireShipShot(kind, _shipFrom, target, radius, (hit) => {
-      const r = world.dig(hit, 1, power, radius);
-      if (r.dugM3 > 0) {
-        state.stats.dug = (state.stats.dug || 0) + r.dugM3;
-        state.stats.shipDug = (state.stats.shipDug || 0) + r.dugM3;
-        collectOre(r);
-        addProgress(r.dugM3);
-      }
-    });
-  }
-}
-
-// ---------------------------------------------------------------------------
-// UI handlers
-// ---------------------------------------------------------------------------
-const handlers = {
-  getState: () => state,
-  getSettings: () => state.settings,
-  getStats: () => getStats(state.upgrades),
-  getOrbitTheta: () => (world && world.station && world.station.state ? world.station.state.theta : 0),
-  onSleepWake: () => wakeUp(),
-  onMenuAction: (action) => {
-    if (action === 'continue') {
-      const save = loadSave();
-      if (save) applySave(state, save);
-      startGame();
-    } else if (action === 'new') {
-      applySave(state, newSaveState());
-      state.hasSave = false;
-      startGame();
-    } else if (action === 'delete') {
-      try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
-      state.hasSave = false;
-      ui.showMenu(null);
-    }
-  },
-  onSettingsChange: () => { applySettings(); },
-  onSettingsClose: (from) => {
-    if (from === 'pause') {
-      ui.mode = 'paused';
-      ui.openPause();
-    } else {
-      ui.mode = 'menu';
-    }
-  },
-  onBuyUpgrade: (id) => buyUpgrade(id),
-  onSendTrade: () => sendTradeRocket(),
-  onCloseStation: () => closeStation(),
-  onPauseAction: (action) => {
-    if (action === 'resume') resumeFromPause();
-    else if (action === 'menu') goToMenu(true);
-  },
-  onWinAction: (action) => {
-    if (action === 'continue') {
-      ui.hideWin();
-      state.mode = 'playing';
-      player.setActive(true);
-      if (touchOn) touch.setEnabled(true);
-      else requestLock();
-    } else if (action === 'menu') {
-      ui.hideWin();
-      goToMenu(true);
-    }
-  },
-  onQuitBack: () => {
-    ui.mode = 'menu';
-    ui.showMenu(state.hasSave ? saveInfo() : null);
-  },
-};
-
-// ---------------------------------------------------------------------------
-// Player hooks
-// ---------------------------------------------------------------------------
-const playerHooks = {
-  getStats: () => getStats(state.upgrades),
-  canMine: () => cargoWeight(state.cargo) < getStats(state.upgrades).cargoMax - 0.01,
-  onCargoFull: () => {
-    ui.toast('Frachtraum voll – schick die Handelsrakete an der Raumstation los.', 'warn', 'cargo');
-    audio.deny();
-  },
-  onDig: (res) => onDig(res),
-  onOxygenEmpty: () => handleOxygenEmpty(),
-  onInteract: () => enterStation(),
-  onToolDenied: (i) => {
-    audio.deny();
-    const t = TOOLS[i];
-    if (t) ui.toast(`${t.name} ist gesperrt – kaufe es auf der Raumstation.`, 'warn', 'lock');
-  },
-  onToolChange: () => {},
-  onLand: () => {},
-};
-
-// ---------------------------------------------------------------------------
-// Main loop
-// ---------------------------------------------------------------------------
-let lastFrame = performance.now();
-let pendingTime = 0;
-
-function frame(now) {
-  requestAnimationFrame(frame);
-  let real = (now - lastFrame) / 1000;
-  lastFrame = now;
-  if (real <= 0) return;
-  if (real > 0.25) real = 0.25;
-  pendingTime += real;
-
-  const limit = state.settings.fpsLimit;
-  if (limit > 0 && pendingTime < 1 / limit) return;
-  // Use the real elapsed time since the last rendered frame so a frame limit
-  // never slows down game time.
-  const dt = Math.min(pendingTime, 0.1);
-  pendingTime = 0;
-
-  state.elapsed += dt;
-  const t = state.elapsed;
-  const stats = getStats(state.upgrades);
-
-  if (state.mode === 'playing') {
-    state.stats.playtime += dt;
-    player.update(dt, stats, state.settings);
-    world.update(dt, t, player.pos, 'play');
-    if (cargoFullToastTimer > 0) cargoFullToastTimer -= dt;
-    oreToastTimer += dt;
-    if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) flushOreToasts();
-    updateShipGuns(dt, stats);
-    const clock = asteroidClock(state.progress, state.restDays);
-    const weight = cargoWeight(state.cargo);
-    const tool = TOOLS[player.state.toolIndex];
-    const ts = toolStats(tool, stats);
-    const near = world.nearestVein(player.pos);
-    const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
-    const ship = SHIP_KINDS.map((kind) => ({ lv: stats.ship[kind].lv, max: UPGRADE_BY_ID[kind].max, color: SHIP_COLORS[kind] }));
-    ui.updateHUD({
-      remaining: ASTEROID_TOTAL - state.progress, day: clock.day, impactIn: clock.impactIn,
-      shiftM3: state.shiftM3,
-      airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul), airFrac: player.oxygen / stats.o2Max,
-      jetFrac: player.jetFuel / stats.jetFuelMax,
-      tool, toolStats: ts, toolIndex: player.state.toolIndex, flashlightOn: player.state.flashlightOn,
-      cargoWeight: weight, cargoMax: stats.cargoMax, ores,
-      ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
-      radar: radarData(world, player),
-      waypoint: waypointData(world, player, camera),
-      aimInfo: player.state.aimInfo, nearInteract: player.state.nearInteract,
-      scannerDist: near ? near.dist : null,
-      scannerHeight: near ? near.height : null,
-      dug: state.stats.dug || 0,
-    });
-    touch.sync();
-    if (state.settings.autosave) {
-      state.autosaveTimer += dt;
-      if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
-    }
-  } else if (state.mode === 'inside' || state.mode === 'station') {
-    state.stats.playtime += dt;
-    updateShipGuns(dt, stats);
-    world.update(dt, t, player.pos, 'station');
-    const clock = asteroidClock(state.progress, state.restDays);
-    const board = { remaining: ASTEROID_TOTAL - state.progress, day: clock.day, impactIn: clock.impactIn, shiftM3: state.shiftM3, frac: state.progress / ASTEROID_TOTAL };
-    interior.update(dt, t, board);
-    if (state.mode === 'inside') {
-      const weight = cargoWeight(state.cargo);
-      const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
-      const ship = SHIP_KINDS.map((kind) => ({ lv: stats.ship[kind].lv, max: UPGRADE_BY_ID[kind].max, color: SHIP_COLORS[kind] }));
-      ui.updateInsideHUD({
-        ...board, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul),
-        cargoWeight: weight, cargoMax: stats.cargoMax, ores, ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
-      });
-      touch.sync();
-      oreToastTimer += dt;
-      if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) flushOreToasts();
-      if (state.settings.autosave) {
-        state.autosaveTimer += dt;
-        if (state.autosaveTimer > 20) { state.autosaveTimer = 0; saveGame(); }
-      }
-    } else {
-      oreToastTimer += dt;
-      if (oreToastTimer > 0.8 && Object.keys(oreToastPending).length) { flushOreToasts(); if (ui.refreshStation) ui.refreshStation(); }
-    }
-  } else if (state.mode === 'paused' || state.mode === 'sleeping' || state.mode === 'won' || (state.mode === 'settings' && inGame)) {
-    world.update(dt, t, player.pos, 'paused');
-    if (state.inside) interior.update(dt, t, null);
-  } else {
-    updateMenuCamera(camera, t);
-    world.update(dt, t, null, 'menu');
-  }
-  renderer.render(state.inside ? interior.scene : world.scene, camera);
-}
+const loop = createLoop({
+  state, actions: A, saveGame, env,
+  isTouchOn: () => touchOn,
+  getCanvas: () => canvas,
+  inGame: () => inGame,
+});
 
 // ---------------------------------------------------------------------------
 // Boot
@@ -814,7 +399,7 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 
   camera = new THREE.PerspectiveCamera(menuFov(), window.innerWidth / window.innerHeight, 0.05, 900);
@@ -826,10 +411,10 @@ async function boot() {
     'Tipp: Die Luft geht überall auf dem Asteroiden aus – nur an Bord der Raumstation wird sie wieder aufgefüllt.',
     'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst am Lander auf.',
     'Tipp: An Bord der Station verkauft die Handelsrakete deine ganze Fracht – Gestein und Erz.',
-    'Tipp: Die Geschütze der Raumstation feuern von allein auf den Asteroiden, sobald du sie kaufst.',
-    'Tipp: Beim Graben fliegen nur Gesteinsplitter und Staub. Der Bohrer frisst sich ohne Pause in den Fels.',
+    'Tipp: Die Geschütze der Raumstation kreisen mit der Station um den Asteroiden und feuern von allein, sobald du sie kaufst.',
+    'Tipp: Der Ring auf dem Fels zeigt genau den Bereich, den dein Werkzeug abbaut – er legt sich schräg an jede Wand und arbeitet sich auch senkrecht in die Tiefe.',
     'Tipp: Am Holo-Tisch im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein.',
-    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt und den Erzadern. In der Schlafkabine kannst du in der Koje schlafen, in den Sitzecken mit Sofa und Kaffee durchatmen.',
+    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt, den Erzadern, der kreisenden Station und der Erde, die jeden Tag näher kommt. In der Schlafkabine kannst du in beiden Kojen schlafen und in den Sitzecken auf Sofa und Sesseln Platz nehmen.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Erzadern sind über die ganze Oberfläche verstreut, wertvolle Erze sind selten und stecken tief im Fels.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
@@ -881,9 +466,20 @@ async function boot() {
   });
 
   document.addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement !== canvas) return;
-    if (state.mode === 'playing') player.onMouseMove(e.movementX || 0, e.movementY || 0, state.settings.sensitivity);
-    else if (state.mode === 'inside') interior.onMouseMove(e.movementX || 0, e.movementY || 0, state.settings.sensitivity);
+    const locked = document.pointerLockElement === canvas;
+    const sens = state.settings.sensitivity;
+    const dx = e.movementX || 0, dy = e.movementY || 0;
+    if (locked) {
+      if (state.mode === 'playing') player.onMouseMove(dx, dy, sens);
+      else if (state.mode === 'inside') interior.onMouseMove(dx, dy, sens);
+    } else if (!touchOn && state.mode === 'playing') {
+      // Free-mouse fallback right after closing a menu with Esc: the view keeps
+      // turning even while the browser's pointer-lock cooldown lasts.
+      player.onMouseMove(dx, dy, sens, true);
+    } else if (!touchOn && state.mode === 'inside') {
+      // Same fallback inside the station right after closing a terminal.
+      interior.onMouseMove(dx, dy, sens);
+    }
   });
 
   document.addEventListener('pointerlockchange', () => {
@@ -894,13 +490,13 @@ async function boot() {
     } else if (suppressUnlock) {
       suppressUnlock = false;
     } else if ((state.mode === 'playing' && !state.respawning && !touchOn) || (state.mode === 'inside' && !touchOn)) {
+      if (performance.now() < pauseGuardUntil) return;
       clearLockRetry();
       openPause();
     }
   });
   document.addEventListener('pointerlockerror', () => {
-    if (state.mode !== 'playing') return;
-    if (lockRetry.active) scheduleLockRetry();
+    if (state.mode === 'playing' || state.mode === 'inside') lock.scheduleLockRetry();
   });
 
   window.addEventListener('keydown', (e) => {
@@ -937,10 +533,10 @@ async function boot() {
 
   window.__mta = {
     state, player, world, ui, touch, interior, openStation, closeStation, enterStation, exitStation, openPause, startGame, goToMenu, applySettings, enableTouchUI,
-    addProgress, sendTrade: sendTradeRocket, buyUpgrade, totalCargo, cargoValue, getStats: () => getStats(state.upgrades), sleepInBed, wakeUp,
+    addProgress: A.addProgress, sendTrade: A.sendTradeRocket, buyUpgrade: A.buyUpgrade, totalCargo: A.totalCargo, cargoValue: A.cargoValue, getStats: () => getStats(state.upgrades), sleepInBed, wakeUp,
+    actions: A, loop, lock,
   };
-  lastFrame = performance.now();
-  requestAnimationFrame(frame);
+  loop.start();
 }
 
 boot().catch((err) => {
