@@ -109,9 +109,16 @@ export function installHUD(ui) {
     on = !!on;
     $('hud').classList.toggle('inside', on);
     for (const el of document.querySelectorAll('#hud .na-scanner, #hud-crosshair, #hud-waypoint, #na-hints, #hud-vignette')) el.classList.toggle('hidden', on);
-    if (on) $('hud-target').classList.add('hidden');
-    if (!on) ui.setPrompt(null);
+    if (on) {
+      $('hud-target').classList.add('hidden');
+      // Oxygen warnings belong to the asteroid surface, never to the station.
+      $('hud-warning').classList.add('hidden');
+      $('hud-vignette').classList.remove('low');
+    } else {
+      ui.setPrompt(null);
+    }
     ui.hudCache = {};
+    ui.hudCache.low = null;
   };
 
   ui.setPrompt = (text) => {
@@ -248,8 +255,8 @@ export function installHUD(ui) {
       ui.setPrompt(null);
     }
 
-    // low air
-    const low = airPct <= 0.25;
+    // low air (never inside the station)
+    const low = airPct <= 0.25 && !$('hud').classList.contains('inside');
     if (ui.hudCache.low !== low) {
       ui.hudCache.low = low;
       $('hud-vignette').classList.toggle('low', low);
