@@ -7,7 +7,7 @@ import { earthDrift, ORBIT_START_THETA } from './orbit.js';
 // little booth: its own wall bay, panelling, conduits, props and screen.
 // Local space of a booth: +z points into the room, the wall sits at z = -0.85.
 // ---------------------------------------------------------------------------
-import { FONT_B, BACKDROP_W, BACKDROP_H, signTex, panelScreen, bayTex, TRADE_EARTH, drawTradeBackdrop, canvasTex, pegboardTex, alcoveTex, landerStatusTex } from './terminals-tex.js';
+import { BACKDROP_W, BACKDROP_H, signTex, panelScreen, bayTex, TRADE_EARTH, drawTradeBackdrop, landerStatusTex } from './terminals-tex.js';
 export { signTex, TRADE_EARTH, drawTradeBackdrop } from './terminals-tex.js';
 import { buildWerkBooth } from './terminals-werk.js';
 import { buildAnzugBooth } from './terminals-anzug.js';
