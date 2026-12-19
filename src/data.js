@@ -75,28 +75,28 @@ export const CATEGORY_TITLES = {
 
 export const TOOLS = [
   {
-    id: 'pickaxe', name: 'Spitzhacke', icon: 'pickaxe', kind: 'melee', range: 3.0, power: 0.62, radius: 1.2, swing: 0.34, hitAt: 0.5,
-    desc: 'Die Hacke, die du mitgebracht hast. Schnelle Schwünge mit kurzer Reichweite, aber sie kostet nichts.',
+    id: 'pickaxe', name: 'Spitzhacke', icon: 'pickaxe', kind: 'melee', range: 3.0, radius: 1.2, swing: 0.34, hitAt: 0.5,
+    desc: 'Die Hacke, die du mitgebracht hast. Jeder Hieb gräbt den ganzen Zielkreis sofort aus – nach unten und seitlich in jede Wand.',
   },
   {
-    id: 'sledge', name: 'Vorschlaghammer', icon: 'sledge', kind: 'melee', range: 3.4, power: 1.15, radius: 1.55, swing: 0.56, hitAt: 0.46,
-    desc: 'Schwerer Hammer mit großem Radius. Jeder Schlag bricht ein ordentliches Stück Gestein heraus.',
+    id: 'sledge', name: 'Vorschlaghammer', icon: 'sledge', kind: 'melee', range: 3.4, radius: 1.55, swing: 0.56, hitAt: 0.46,
+    desc: 'Schwerer Hammer mit großem Kreis. Jeder Schlag bricht den ganzen Zielkreis auf einmal heraus.',
   },
   {
-    id: 'drill', name: 'Bohrer', icon: 'drill', kind: 'drill', range: 3.8, power: 2.1, radius: 1.35,
-    desc: 'Motorisierter Bohrhammer. Halte die Maustaste gedrückt und er frisst sich ohne Pause in den Fels.',
+    id: 'drill', name: 'Bohrer', icon: 'drill', kind: 'drill', range: 3.8, radius: 1.35, round: 0.28,
+    desc: 'Motorisierter Bohrhammer. Jede Runde frisst den ganzen Zielkreis heraus; halte die Maustaste gedrückt für die nächste.',
   },
   {
-    id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 12, power: 2.8, radius: 1.3,
-    desc: 'Kontinuierlicher Laserstrahl. Trägt Gestein schnell ab und erreicht Adern in einiger Entfernung.',
+    id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 12, radius: 1.3, round: 0.45,
+    desc: 'Laserstrahl mit großer Reichweite. Jede Runde trägt den ganzen Zielkreis auf einmal ab und erreicht Adern aus der Entfernung.',
   },
   {
-    id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 14, power: 2.4, radius: 1.9,
-    desc: 'Breiter Plasmastrom. Schneidet metertiefe Krater in den Asteroiden.',
+    id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 14, radius: 1.9, round: 0.65,
+    desc: 'Breiter Plasmastrom. Schneidet metertiefe Krater in den Asteroiden – mit dem größten Zielkreis.',
   },
   {
-    id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, power: 0.85, radius: 1.95, interval: 0.5,
-    desc: 'Zielsuchende Mini-Raketen. Jeder Einschlag sprengt ein großes Stück Fels heraus.',
+    id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, radius: 1.95, interval: 0.5,
+    desc: 'Zielsuchende Mini-Raketen. Jeder Einschlag sprengt den ganzen Zielkreis heraus.',
   },
 ];
 
@@ -126,10 +126,10 @@ export const UPGRADES = [
     desc: TOOLS[5].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
   // --- Werkzeuge: Upgrades ---
   { id: 'schlagkraft', cat: 'werkzeuge', name: 'Schlagkraft', icon: 'hammer', max: 5, baseCost: 320, costMul: 1.85,
-    desc: 'Härtere Schläge und stärkere Strahlen. Jede Stufe bringt 15 % mehr Abbaulleistung.',
+    desc: 'Härtere Schläge und stärkere Strahlen. Jede Stufe bringt 15 % mehr Abbaulleistung – ein größerer Zielkreis.',
     now: (l) => `+${15 * l} % Abbaulleistung`, next: (l) => `+${15 * (l + 1)} % Abbaulleistung` },
   { id: 'tempo', cat: 'werkzeuge', name: 'Tempo', icon: 'bolt', max: 5, baseCost: 300, costMul: 1.85,
-    desc: 'Schnellere Schwünge und schnellere Strahlen. Jede Stufe bringt 12 % mehr Abbaurate.',
+    desc: 'Schnellere Schwünge, Bohrer-Runden und Strahlen. Jede Stufe bringt 12 % mehr Abbaurate.',
     now: (l) => `+${12 * l} % Abbaurate`, next: (l) => `+${12 * (l + 1)} % Abbaurate` },
   { id: 'reichweite', cat: 'werkzeuge', name: 'Reichweite', icon: 'range', max: 3, baseCost: 400, costMul: 2.0,
     desc: 'Längere Arme und stärkere Fokussierung. Jede Stufe reicht 2,5 m weiter.',
@@ -244,8 +244,9 @@ export function cargoValueOf(cargo, sellMul = 1) {
 export function toolStats(tool, stats) {
   return {
     range: tool.range + stats.rangeBonus,
-    power: tool.power * stats.powerMul,
-    radius: tool.radius,
+    // Schlagkraft: more digging power per hit = a bigger target circle
+    // (the dug volume grows with the radius squared).
+    radius: tool.radius * Math.sqrt(stats.powerMul),
     rate: stats.rateMul,
   };
 }
