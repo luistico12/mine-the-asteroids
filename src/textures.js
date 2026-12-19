@@ -364,11 +364,8 @@ function makeMiningRing() {
     ig.arc(c, c, RD + 16, a - 0.1, a + 0.1);
     ig.stroke();
   }
-  // centre reticle
-  ig.strokeStyle = 'rgba(220,250,255,0.85)'; ig.lineWidth = 2.4;
-  ig.beginPath(); ig.moveTo(c - 11, c); ig.lineTo(c - 4, c); ig.moveTo(c + 4, c); ig.lineTo(c + 11, c);
-  ig.moveTo(c, c - 11); ig.lineTo(c, c - 4); ig.moveTo(c, c + 4); ig.lineTo(c, c + 11); ig.stroke();
-  ig.beginPath(); ig.arc(c, c, 2.4, 0, Math.PI * 2); ig.fillStyle = 'rgba(220,250,255,0.9)'; ig.fill();
+  // small centre dot only (no cross: the circle itself is the target marker)
+  ig.beginPath(); ig.arc(c, c, 1.8, 0, Math.PI * 2); ig.fillStyle = 'rgba(220,250,255,0.55)'; ig.fill();
 
   const outer = mkCanvas(S), og = outer.getContext('2d');
   const gr = og.createRadialGradient(c, c, 0, c, c, c);
