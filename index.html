@@ -79,11 +79,11 @@
           <p id="save-line2">0 cr – gespeichert: –</p>
         </aside>
         <div class="menu-footer">
-          <p class="menu-note">Du bist allein auf Asteroid 2037 XK. Grabe Gestein und neun verschiedene Erze ab – die Adern verteilen sich über die ganze Oberfläche, die Schwerkraft zieht dich überall zur Mitte. Mit dem Lander fliegst du zur Raumstation NA-1: Dort läufst du durch den kompakten Hangar, siehst durch das Panoramafenster den Asteroiden mit deinem Fortschritt, verkaufst am Handelsterminal deine ganze Fracht und kaufst in der Werkstatt, am Anzug-Stand und am Lander-Service neue Ausrüstung. Am Holo-Tisch baust du Geschütze an die Station, die von allein auf den Asteroiden feuern. In der Schlafkabine und im Maschinenraum kannst du kurz durchatmen. Jedes Terminal öffnet nur sein eigenes Menü. Luft hast du nur auf der Raumstation. Schaffst du 5 000 000 m³, ist die Erde gerettet.</p>
+          <p class="menu-note">Du bist allein auf Asteroid 2037 XK. Grabe Gestein und neun verschiedene Erze ab – die Adern verteilen sich über die ganze Oberfläche, wertvolle Erze sind selten und liegen tiefer im Fels, die Schwerkraft zieht dich überall zur Mitte. Beim Graben wird genau der Kreis abgebaut, den dein Werkzeug auf den Fels zeichnet, auch nach unten. Der Scanner zeigt an jeder Ader ihre Höhe über oder unter dir. Mit dem Lander fliegst du zur Raumstation NA-1: Dort läufst du durch den kompakten Hangar, siehst durch das Panoramafenster den Asteroiden, die Erde und die Station, die den Asteroiden umkreist, verkaufst am Handelsterminal deine ganze Fracht (im Orbit-Fenster siehst du die Handelsrakete zur Erde fliegen) und kaufst in der Werkstatt, am Anzug-Stand und am Lander-Service neue Ausrüstung. Am Holo-Tisch baust du Geschütze an die Station, die von allein auf den Asteroiden feuern. In der Schlafkabine schläfst du in der Koje bis zum nächsten Tag (Luft und Jetpack werden voll aufgefüllt). Zwei gemütliche Sitzecken mit Sofas, Lampen und Kaffee laden zum Ausruhen ein. Jedes Terminal öffnet nur sein eigenes Menü. Luft hast du nur auf der Raumstation. Schaffst du 5 000 000 m³, ist die Erde gerettet.</p>
           <div class="hints">
             <span><span class="key">W</span><span class="key">S</span> wählen</span>
             <span><span class="key">Enter</span> bestätigen</span>
-            <span class="version">Version 0.7.0</span>
+            <span class="version">Version 0.11.0</span>
           </div>
         </div>
         <div class="menu-actions">
@@ -170,14 +170,6 @@
       <!-- Toasts (outside the HUD so they also show on the station) -->
       <div class="hud-toasts" id="hud-toasts"></div>
 
-      <!-- Click to capture mouse -->
-      <div id="click-overlay" class="overlay soft hidden">
-        <div class="click-card paper-card">
-          <span class="click-icon" id="click-icon"></span>
-          <div><b>Klicke, um die Maus zu steuern</b><span>Mit Esc öffnest du die Pause.</span></div>
-        </div>
-      </div>
-
       <!-- Respawn overlay -->
       <div id="respawn-overlay" class="overlay hidden">
         <div class="respawn-card paper-card">
@@ -219,6 +211,10 @@
                 <button class="btn btn-paper modal-close" id="terminal-close" type="button">Schließen</button>
               </header>
               <div class="dashed-rule"></div>
+              <div id="trade-window" class="trade-window hidden" aria-hidden="true">
+                <canvas id="trade-canvas" width="960" height="300"></canvas>
+                <div class="trade-tag"><i></i><span id="trade-tag-text">ORBIT-FENSTER · HANDELSRAKETE BEREIT</span></div>
+              </div>
               <div class="upgrade-rows" id="upgrade-rows"></div>
               <footer class="panel-hints" id="term-hints">
                 <span><span class="key">W</span><span class="key">S</span> wählen</span>
@@ -248,6 +244,21 @@
           <h2 class="panel-title">Pause</h2>
           <ul id="pause-list"></ul>
           <div class="pause-stats" id="pause-stats"></div>
+        </div>
+      </div>
+
+      <!-- Sleep overlay (bunk in the crew cabin) -->
+      <div id="sleep-overlay" class="sleep-overlay hidden" role="dialog" aria-modal="true" aria-label="Schlafpause">
+        <div class="sleep-card">
+          <span class="zzz zzz-a" aria-hidden="true">Z</span>
+          <span class="zzz zzz-b" aria-hidden="true">Z</span>
+          <span class="zzz zzz-c" aria-hidden="true">Z</span>
+          <div class="sleep-moon" aria-hidden="true"></div>
+          <h2>SCHLAFPAUSE</h2>
+          <p>Du schläfst in der Koje der NA-1. Sauerstoff und Jetpack werden aufgefüllt – die Erde kommt einen Tag näher.</p>
+          <div class="sleep-progress"><i id="sleep-fill"></i></div>
+          <div class="sleep-days"><span>TAG <b id="sleep-day">1</b></span><span class="sleep-arrow">→</span><span>TAG <b id="sleep-next">2</b></span></div>
+          <div class="sleep-hint"><span class="key">Enter</span> Aufwachen</div>
         </div>
       </div>
 
