@@ -118,7 +118,7 @@ export async function loadKenneyAssets(onProgress = () => {}) {
       });
       out[job.name] = normalize(root, job.name);
     } catch (err) {
-      console.warn(`[kenney] Modell \"${job.name}\" konnte nicht geladen werden – Fallback aktiv.`, err);
+      console.warn(`[kenney] Modell "${job.name}" konnte nicht geladen werden – Fallback aktiv.`, err);
     } finally {
       done++;
       onProgress(done / jobs.length, job.name);
