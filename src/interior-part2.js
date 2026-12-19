@@ -6,7 +6,7 @@ import { WIN, clamp, fmtSpace, roundRect } from './interior-tex.js';
 
 // Part 2 of the station interior: built on the shared state object S.
 export function interiorPart2(S) {
-  const { T, box, camera, group, matDark, overlayInfo, overlayKey, overlayTimer, scene, world } = S;
+  const { T, box, camera, group, matDark, scene, world } = S;
   // ---------------------------------------------------------------------------
   // Space outside: nebula dome, stars, sun glow, distant Earth
   // ---------------------------------------------------------------------------
