@@ -11,7 +11,7 @@ import { makeSpaceEnvTexture } from './space-fx.js';
 
 export { terrainHeight };
 
-export function createWorld(renderer, T) {
+export function createWorld(renderer, T, K = null) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x03040a);
   scene.fog = new THREE.FogExp2(0x06070e, 0.0028);
@@ -79,9 +79,9 @@ export function createWorld(renderer, T) {
   // -------------------------------------------------------------------------
   // Boulders, lander, orbiting station
   // -------------------------------------------------------------------------
-  const { boulderGroup, rockMat } = buildBoulders({ scene, T, cloneTex, rnd, terrain, addSphereCollider });
+  const { boulderGroup, rockMat } = buildBoulders({ scene, T, cloneTex, rnd, terrain, addSphereCollider, K });
   const lander = buildLander({ regTex, scene, addCollider });
-  const station = buildStation({ scene, T, earthPos: earth.position });
+  const station = buildStation({ scene, T, earthPos: earth.position, K });
 
   // -------------------------------------------------------------------------
   // Dust motes drifting around the miner

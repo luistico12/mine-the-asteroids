@@ -10,15 +10,15 @@ export { STATION_ORBIT_RADIUS, STATION_ALTITUDE } from './orbit.js';
 // Station "NA-1": model assembly, orbit around asteroid 2037 XK (satellite
 // style polar orbit, see orbit.js), trade rocket flight and animated lights.
 // ---------------------------------------------------------------------------
-export function buildStation({ scene, T, earthPos }) {
+export function buildStation({ scene, T, earthPos, K = null }) {
   const group = new THREE.Group();
   scene.add(group);
 
   const M = makeStationMats();
   const H = stationHelpers(group);
-  const { engineSprites, underLight } = buildStationHull(group, M, H, T);
-  const { muzzles, gunGroups } = buildStationGuns(group, M, H);
-  const { rocket, rFlame, rPlume, rCore, plumeMat, coreMat, rocketLight } = buildTradeRocket(T, M, H);
+  const { engineSprites, underLight } = buildStationHull(group, M, H, T, K);
+  const { muzzles, gunGroups } = buildStationGuns(group, M, H, K);
+  const { rocket, rFlame, rPlume, rCore, plumeMat, coreMat, rocketLight } = buildTradeRocket(T, M, H, K);
   const { beaconMat, navRedMat, navGreenMat, navWhiteMat } = M;
 
   const rocketState = { flying: false, t: 0, dir: new THREE.Vector3(0, 0, 1), speed: 0, fade: 1 };
