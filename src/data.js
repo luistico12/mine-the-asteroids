@@ -28,11 +28,11 @@ export const ITEMS = {
   },
   kryo: {
     id: 'kryo', name: 'Raumkristall', short: 'Kristall', value: 130, weight: 0.5, color: '#c39bff', icon: 'crystal',
-    desc: 'Violetter Kristall aus tiefen Gesteinsschichten. Sehr leicht und auf der Erde heiß begehrt.',
+    desc: 'Violetter Kristall, der nur in tieferen Gesteinsschichten ab etwa 5 m steckt. Sehr leicht und auf der Erde heiß begehrt.',
   },
   plasmit: {
     id: 'plasmit', name: 'Plasmit', short: 'Plasmit', value: 280, weight: 0.6, color: '#ff9448', icon: 'plasma',
-    desc: 'Energiegeladenes Mineral mit orangem Leuchten. Der wertvollste Fund im Asteroiden.',
+    desc: 'Energiegeladenes Mineral mit orangem Leuchten. Der wertvollste Fund im Asteroiden – und der seltenste. Er steckt nur tief im Fels ab etwa 10 m.',
   },
   kobalt: {
     id: 'kobalt', name: 'Kobaltblau', short: 'Kobalt', value: 38, weight: 1.2, color: '#5fa8ff', icon: 'cobalt',
@@ -40,15 +40,15 @@ export const ITEMS = {
   },
   amethyst: {
     id: 'amethyst', name: 'Amethyst', short: 'Amethyst', value: 85, weight: 0.55, color: '#b65cff', icon: 'amethyst',
-    desc: 'Satt violetter Kristall aus den Adern der Nachtseite. Leicht und deutlich mehr wert als Eisen.',
+    desc: 'Satt violetter Kristall aus mittleren Tiefen. Leicht und deutlich mehr wert als Eisen.',
   },
   smaragd: {
     id: 'smaragd', name: 'Sternensmaragd', short: 'Smaragd', value: 170, weight: 0.5, color: '#4fe08a', icon: 'emerald',
-    desc: 'Grüner Kristall mit klarem Glanz. Er steckt in den entlegenen Adern rund um den Asteroiden.',
+    desc: 'Grüner Kristall mit klarem Glanz. Er kommt nur in tieferen Gesteinsschichten ab etwa 7 m vor.',
   },
   rubin: {
     id: 'rubin', name: 'Rubin', short: 'Rubin', value: 240, weight: 0.4, color: '#ff4d6a', icon: 'ruby',
-    desc: 'Blutroter Kristall, selten und sehr begehrt. Nur wenige Adern tragen ihn.',
+    desc: 'Blutroter Kristall, selten und sehr begehrt. Nur wenige Adern tragen ihn, und nur in Tiefen ab etwa 8 m.',
   },
 };
 
@@ -250,9 +250,11 @@ export function toolStats(tool, stats) {
   };
 }
 
-export function asteroidClock(progress) {
+export function asteroidClock(progress, restDays = 0) {
   const frac = Math.max(0, Math.min(1, progress / ASTEROID_TOTAL));
-  const day = 1 + Math.min(IMPACT_DAYS - 1, Math.floor(frac * IMPACT_DAYS));
+  // Every night slept in the crew cabin moves the calendar one day closer to impact.
+  const away = Math.max(0, Math.floor(restDays || 0));
+  const day = 1 + Math.min(IMPACT_DAYS - 1, Math.floor(frac * IMPACT_DAYS) + away);
   return { day, impactIn: Math.max(0, IMPACT_DAYS - day), frac };
 }
 
@@ -280,6 +282,7 @@ export function newSaveState() {
     cargo: {},
     stats: { playtime: 0, sold: 0, mined: 0, dug: 0, shipDug: 0, lostCargo: 0, deaths: 0, earned: 0 },
     progress: 0,
+    restDays: 0,
     tool: 0,
     terrain: null,
     savedAt: null,
