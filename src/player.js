@@ -53,7 +53,7 @@ export function createPlayer(camera, world, hooks) {
   const P = {
     swing: { active: false, t: 0, dur: 0.5, hitAt: 0.5, hitDone: false },
     toolKick: 0, launchKick: 0, landDip: 0, hitDip: 0, shake: 0,
-    mineSparkTimer: 0, cargoWarnTimer: 0, swarmTimer: 0,
+    mineSparkTimer: 0, cargoWarnTimer: 0, swarmTimer: 0, digTimer: 0,
   };
   const pose = { x: 0, y: 0, z: 0 };
 
@@ -148,6 +148,7 @@ export function createPlayer(camera, world, hooks) {
     if (!stats.tools[TOOLS[i].id]) { hooks.onToolDenied(i); return; }
     state.toolIndex = i;
     P.swing.active = false;
+    P.digTimer = 0;
     world.setBeam(false); world.setImpact(false); world.setMiningRing(false);
     P.toolKick = 0.1;
     showToolView();
@@ -384,6 +385,7 @@ export function createPlayer(camera, world, hooks) {
     state.flashlightOn = false;
     flashlight.intensity = 0;
     P.swarmTimer = 0;
+    P.digTimer = 0;
     qYaw.setFromAxisAngle(AY, state.yaw);
     qPitch.setFromAxisAngle(AX, state.pitch);
     qRoll.identity();
