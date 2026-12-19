@@ -1,11 +1,11 @@
 import { icon } from './icons.js';
 import {
   ITEMS, ITEM_ORDER, TOOLS, CATEGORIES, CATEGORY_TITLES, UPGRADES, TOTAL_UPGRADE_LEVELS,
-  ASTEROID_TOTAL, upgradeCost, asteroidClock, DEFAULT_SETTINGS, QUALITY_NAMES, FPS_OPTIONS,
-  SCALE_OPTIONS, cargoWeight, cargoValueOf, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace, fmtTime,
+  ASTEROID_TOTAL, upgradeCost, asteroidClock,
+  cargoWeight, cargoValueOf, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
 } from './data.js';
 import { audio } from './audio.js';
-import { $, clamp, chev, hex, fmt1, SETTINGS_TABS, SETTINGS_ROWS, CONTROLS, RADAR_RANGE, fmtSigned } from './ui-prelude.js';
+import { $, clamp, fmt1, SETTINGS_TABS } from './ui-prelude.js';
 import { installHUD } from './ui-hud.js';
 import { installSettings } from './ui-settings.js';
 import { createTradeView } from './ui-trade.js';
