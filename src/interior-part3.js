@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CABIN_DOOR, ENGINE_DOOR, ROOM, canvasTex, screenTex, signTex, stencilTex } from './interior-tex.js';
+import { CABIN_DOOR, ROOM, canvasTex, signTex } from './interior-tex.js';
 
 // Part 3 of the station interior: built on the shared state object S.
 export function interiorPart3(S) {
@@ -130,70 +130,6 @@ export function interiorPart3(S) {
     const hatBrim = cyl(0.155, 0.155, 0.025, 16, matCushionOchre, -6.94, 1.62, -2.86); hatBrim.rotation.x = Math.PI / 2;
     // porthole in the cabin
     porthole(-9.97, 2.55, -4.15, 1, 3);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Ship engine room (left wall): main thruster, pump, control board
-  // ---------------------------------------------------------------------------
-  {
-    box(0.16, ROOM.h, 2.9, matWallRoom, -6.73, ROOM.h / 2, 4.45);
-    box(0.16, ROOM.h - 2.4, ENGINE_DOOR.z1 - ENGINE_DOOR.z0, matWallRoom, -6.73, (ROOM.h + 2.4) / 2, 6.5);
-    box(0.16, ROOM.h, 0.9, matWallRoom, -6.73, ROOM.h / 2, 7.55);
-    box(3.35, ROOM.h, 0.16, matWallRoom, -8.325, ROOM.h / 2, 3.08);
-    box(3.35, ROOM.h, 0.16, matWallRoom, -8.325, ROOM.h / 2, 7.92);
-    for (const z of [ENGINE_DOOR.z0 - 0.04, ENGINE_DOOR.z1 + 0.04]) box(0.24, 2.48, 0.14, matDark, -6.73, 1.24, z);
-    box(0.24, 0.14, 1.44, matDark, -6.73, 2.4, 6.5);
-    box(0.04, 0.12, 2.9, matOrange, -6.63, 0.07, 4.45);
-    wallPlane(signTex('MASCHINENRAUM', '#5fd0ff'), 2.0, 0.36, -6.62, 2.86, 6.5, Math.PI / 2);
-    addCol(-10, -6.65, 2.98, 3.18);
-    addCol(-10, -6.65, 7.82, 8.02);
-    addCol(-6.83, -6.63, 3.0, ENGINE_DOOR.z0);
-    addCol(-6.83, -6.63, ENGINE_DOOR.z1, 8.02);
-
-    // hazard strip on the floor in front of the thruster
-    box(2.6, 0.02, 0.24, hazardMat, -8.55, 0.025, 5.55);
-    // main thruster
-    cyl(0.9, 1.0, 0.32, 24, matDark, -8.55, 0.16, 4.45);
-    torus(0.92, 0.06, matOrange, -8.55, 0.33, 4.45);
-    cyl(0.62, 0.72, 1.7, 24, matSteel, -8.55, 1.18, 4.45);
-    torus(0.68, 0.06, matOrange, -8.55, 0.62, 4.45);
-    torus(0.66, 0.045, matDark, -8.55, 1.18, 4.45);
-    torus(0.64, 0.06, matOrange, -8.55, 1.74, 4.45);
-    // glowing inspection window facing the room
-    rbox(0.1, 1.04, 0.44, 0.04, matDark, -7.93, 1.2, 4.45);
-    rbox(0.06, 0.86, 0.22, 0.03, matWarm, -7.88, 1.2, 4.45);
-    // top cap + exhaust pipe to the ceiling
-    cyl(0.5, 0.62, 0.28, 20, matDark, -8.55, 2.18, 4.45);
-    torus(0.62, 0.055, matOrange, -8.55, 2.33, 4.45);
-    pipe(-8.55, 2.32, 4.45, -8.55, 4.7, 4.45, 0.09, matSteel);
-    pipe(-9.05, 2.0, 4.45, -9.85, 2.0, 4.45, 0.065, matOrange);
-    pipe(-9.85, 2.0, 4.45, -9.85, 4.7, 4.45, 0.065, matOrange);
-    // stencil marking on the base
-    wallPlane(stencilTex('M-1', 'rgba(232,179,32,0.78)'), 0.9, 0.45, -8.55, 1.02, 5.13, 0);
-    addCol(-9.5, -7.55, 3.5, 5.42);
-
-    // pump unit against the back wall
-    rbox(1.3, 0.95, 1.45, 0.12, matHullDim, -9.1, 0.48, 6.6);
-    const pumpDir = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.25, 18), matSteel);
-    pumpDir.rotation.z = Math.PI / 2; pumpDir.position.set(-9.1, 1.22, 6.6); group.add(pumpDir);
-    for (const px of [-9.62, -8.58]) {
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.14, 18), matOrange);
-      band.rotation.z = Math.PI / 2; band.position.set(px, 1.22, 6.6); group.add(band);
-    }
-    pipe(-9.1, 1.52, 6.6, -9.1, 1.8, 5.3, 0.06, matOrange);
-    pipe(-9.1, 1.8, 5.3, -9.45, 1.8, 5.3, 0.06, matOrange);
-    addCol(-9.85, -8.35, 5.85, 7.35);
-
-    // control board on the end wall
-    rbox(1.3, 0.9, 0.14, 0.05, matDark, -7.75, 1.6, 7.8);
-    const mon = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.62), new THREE.MeshBasicMaterial({ map: screenTex('TRIEBWERK', 'Schiffmaschine', '#5fd0ff'), toneMapped: false }));
-    mon.position.set(-7.75, 1.66, 7.715); mon.rotation.y = Math.PI; group.add(mon);
-    rbox(1.2, 0.28, 0.34, 0.05, matDark, -7.75, 0.98, 7.68);
-    for (const [i, m] of [[-0.38, matCyan], [0, matWarm], [0.38, matRed]]) box(0.1, 0.06, 0.04, m, -7.75 + i, 1.0, 7.5);
-
-    const engLamp = new THREE.PointLight(0xffbf8a, 4.2, 6.5, 2);
-    engLamp.position.set(-8.1, 2.7, 5.9);
-    scene.add(engLamp);
   }
 
   // ---------------------------------------------------------------------------
