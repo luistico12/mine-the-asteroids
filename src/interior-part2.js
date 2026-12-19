@@ -1,75 +1,18 @@
 import * as THREE from 'three';
-import { STATION_MOUNTS, STATION_ORBIT_RADIUS, STATION_ALTITUDE } from './station.js';
 import { AST_CENTER, ASTEROID_R } from './terrain.js';
-import { buildEarth } from './atmosphere.js';
+import { STATION_ORBIT_RADIUS, STATION_ORBIT_NORMAL } from './orbit.js';
+import { buildInteriorSky } from './interior-sky.js';
 import { WIN, clamp, fmtSpace, roundRect } from './interior-tex.js';
 
 // Part 2 of the station interior: built on the shared state object S.
 export function interiorPart2(S) {
   const { T, box, camera, group, matDark, scene, world } = S;
   // ---------------------------------------------------------------------------
-  // Space outside: nebula dome, stars, sun glow, distant Earth
+  // Space outside: layered nebulae, colourful star fields, sun glow, ringed
+  // planet and Earth (interior-sky.js)
   // ---------------------------------------------------------------------------
-  if (T && T.nebula && T.nebula.map) {
-    const nebula = new THREE.Mesh(
-      new THREE.SphereGeometry(780, 48, 24),
-      new THREE.MeshBasicMaterial({ map: T.nebula.map, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false })
-    );
-    nebula.rotation.set(0.18, 2.1, 0.32);
-    scene.add(nebula);
-  }
-  {
-    const sr = (() => { let s = 4711; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; })();
-    const n = 1700;
-    const p = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      const th = sr() * Math.PI * 2;
-      const ph = Math.acos(1 - sr() * 2);
-      const r = 620 + sr() * 60;
-      p[i * 3] = Math.sin(ph) * Math.cos(th) * r;
-      p[i * 3 + 1] = Math.cos(ph) * r;
-      p[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    const stars = new THREE.Points(geo, new THREE.PointsMaterial({ size: 1.7, sizeAttenuation: false, color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
-    stars.frustumCulled = false;
-    scene.add(stars);
-    const bn = 130;
-    const bp = new Float32Array(bn * 3);
-    for (let i = 0; i < bn; i++) {
-      const th = sr() * Math.PI * 2;
-      const ph = Math.acos(1 - sr() * 2);
-      const r = 630;
-      bp[i * 3] = Math.sin(ph) * Math.cos(th) * r;
-      bp[i * 3 + 1] = Math.cos(ph) * r;
-      bp[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
-    }
-    const bgeo = new THREE.BufferGeometry();
-    bgeo.setAttribute('position', new THREE.BufferAttribute(bp, 3));
-    const bstars = new THREE.Points(bgeo, new THREE.PointsMaterial({ size: 3.2, sizeAttenuation: false, color: 0xfff2dc, transparent: true, opacity: 0.92, depthWrite: false, fog: false }));
-    bstars.frustumCulled = false;
-    scene.add(bstars);
-  }
-  if (T && T.sun && T.sun.map) {
-    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.sun.map, color: 0xfff0cc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    sun.position.set(540, 175, -110);
-    sun.scale.set(170, 170, 1);
-    scene.add(sun);
-  }
-
-  // Realistic Earth, far away in the upper-left of the panorama window. It
-  // drifts across the sky as station NA-1 orbits the asteroid (see update()).
-  const EARTH_BASE = new THREE.Vector3(-298, 43, -470);
-  const EARTH_DRIFT_X = 68, EARTH_DRIFT_Y = 21;
-  let earth = null;
-  if (T && T.earth && T.earth.map) {
-    earth = buildEarth({ T, radius: 54, glowMap: T.glow && T.glow.map ? T.glow.map : null, halo: 2.4, segments: 72, emissive: 0.5 });
-    earth.group.position.copy(EARTH_BASE);
-    earth.surface.rotation.set(0.2, 2.35, 0.04);
-    if (earth.clouds) earth.clouds.rotation.y = 0.5;
-    scene.add(earth.group);
-  }
+  const sky = buildInteriorSky(S);
+  const earth = sky.earth;
 
   // ---------------------------------------------------------------------------
   // Live vista: the real asteroid (shared geometry, boulders, ore markers and
@@ -166,8 +109,9 @@ export function interiorPart2(S) {
         new THREE.TorusGeometry(STATION_ORBIT_RADIUS, 0.75, 8, 96),
         new THREE.MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
       );
-      trace.rotation.x = Math.PI / 2;
-      trace.position.set(AST_CENTER.x, AST_CENTER.y + ASTEROID_R + STATION_ALTITUDE, AST_CENTER.z);
+      // torus lies in XY (ring axis +Z): align its axis with the orbit normal
+      trace.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), STATION_ORBIT_NORMAL);
+      trace.position.copy(AST_CENTER);
       vistaInner.add(trace);
       if (world.station && world.station.group) {
         const st = world.station.group.clone(true);
@@ -356,5 +300,5 @@ export function interiorPart2(S) {
     overlayTex.needsUpdate = true;
   };
 
-  Object.assign(S, { EARTH_BASE, EARTH_DRIFT_X, EARTH_DRIFT_Y, earth, VISTA_POS, vista, vistaSpin, vistaInner, vistaCache, vistaMat, vistaTune, vistaStation, vistaGuns, oreWatch, boardCanvas, boardTex, boardKey, drawBoard, boardScreen, overlayW, overlayH, overlayCanvas, overlayCtx, overlayTex, overlayPlane, GLASS_Z, _vp, _vn, drawWindowOverlay });
+  Object.assign(S, { sky, VISTA_POS, vista, vistaSpin, vistaInner, vistaCache, vistaMat, vistaTune, vistaStation, vistaGuns, oreWatch, boardCanvas, boardTex, boardKey, drawBoard, boardScreen, overlayW, overlayH, overlayCanvas, overlayCtx, overlayTex, overlayPlane, GLASS_Z, _vp, _vn, drawWindowOverlay });
 }
