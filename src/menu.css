@@ -1,0 +1,70 @@
+/* ---------------------------------------------------------------------------
+   Main menu cleanup (loaded after style.css / hud-dig.css):
+   - no tagline, no footer text, no version line (removed from index.html)
+   - menu pushed down and made noticeably larger, especially "Spielen"
+   - the mining target ring replaces the old crosshair dot
+   --------------------------------------------------------------------------- */
+
+/* Mining: only the target ring is shown, never a crosshair dot. */
+.na-crosshair .na-ch-dot { display: none; }
+.na-crosshair { width: 52px; height: 52px; }
+
+/* Main menu layout */
+#screen-menu {
+  justify-content: flex-start;
+  gap: 0;
+}
+#screen-menu .menu-left {
+  padding-top: clamp(96px, 20vh, 220px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+#screen-menu .title-plate {
+  transform-origin: left center;
+}
+#screen-menu .menu-row {
+  margin-top: clamp(22px, 4vh, 44px);
+}
+#screen-menu .menu-card {
+  width: min(440px, 86vw);
+  padding: 16px 14px;
+}
+#screen-menu #menu-list {
+  gap: 8px;
+}
+#screen-menu #menu-list button {
+  padding: 15px 22px;
+  min-height: 66px;
+  font-size: clamp(28px, 2.9vw, 40px);
+  border-radius: 12px;
+  gap: 14px;
+}
+#screen-menu #menu-list button .arrow {
+  width: 26px;
+  height: 26px;
+}
+#screen-menu #menu-list button .arrow svg {
+  width: 26px;
+  height: 26px;
+}
+#screen-menu .menu-actions {
+  right: clamp(18px, 4vw, 64px);
+  bottom: clamp(18px, 4vh, 40px);
+}
+
+/* Short or narrow screens: keep the big buttons fully visible */
+@media (max-height: 620px) {
+  #screen-menu .menu-left { padding-top: clamp(40px, 9vh, 90px); }
+  #screen-menu #menu-list button { min-height: 54px; padding: 10px 18px; font-size: clamp(24px, 2.6vw, 32px); }
+}
+@media (max-width: 760px) {
+  #screen-menu {
+    overflow-y: auto;
+    padding-bottom: 84px;
+  }
+  #screen-menu .menu-left { padding-top: clamp(36px, 10vh, 110px); }
+  #screen-menu .menu-card { width: min(440px, 100%); }
+  #screen-menu #menu-list button { padding: 13px 16px; font-size: clamp(24px, 6.6vw, 34px); min-height: 58px; }
+  #screen-menu .menu-actions { right: 14px; bottom: 14px; gap: 8px; }
+}

@@ -7,7 +7,7 @@ import { interiorPart5 } from './interior-part5.js';
 // Walkable inside of space station NA-1. Own scene, flat floor, artificial
 // gravity. The compact hangar has a panorama window with a live view of the
 // real asteroid, a holo table for the shipyard, the terminals along the walls,
-// a small crew cabin and a ship engine room. Everything sits on one cozy deck:
+// a small crew cabin and two lounge corners. Everything sits on one cozy deck:
 // no gallery and no staircase.
 // Local coordinates: x -10..10, z -8..11, floor at y = 0, window at -z.
 export function buildStationInterior({ camera, T, world, hooks }) {
