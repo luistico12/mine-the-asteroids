@@ -138,7 +138,7 @@ export function stationHelpers(group) {
   return { rb, cyl, box, orb, plane };
 }
 
-export function buildStationHull(group, M, H, T) {
+export function buildStationHull(group, M, H, T, K = null) {
   const { rb, cyl, box, orb, plane } = H;
   const { hull, hullWarm, hullDark, orange, dark, steel, steelDark, glass, glassCyan, panel, decal, hazard, glowWarm, glowCyan, engineMat, navRedMat, navGreenMat, navWhiteMat, beaconMat } = M;
 
@@ -207,11 +207,24 @@ export function buildStationHull(group, M, H, T) {
     orb(sx * 1.95, 1.72, 0.9, hull).scale.setScalar(0.42);
     orb(sx * 1.95, 1.72, 0.9, orange).scale.setScalar(0.14);
   }
-  const dish = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), steel);
-  dish.position.set(-1.1, 2.98, -2.6); dish.rotation.set(0.9, 0.4, 0.2); dish.castShadow = true; group.add(dish);
-  cyl(0.05, 0.06, 0.5, dark, -1.1, 2.6, -2.6, 0, 0, 0, 10);
-  cyl(0.025, 0.025, 0.55, steel, -0.86, 3.14, -2.28, 0.7, 0.3, 0.2, 8);
-  orb(-0.78, 3.26, -2.16, orange).scale.setScalar(0.055);
+  const kDish = K && K.satelliteDish_detailed;
+  if (kDish) {
+    // Kenney satellite dish on a swivel foot on the roof superstructure.
+    const dish = kDish.clone(true);
+    dish.position.set(-1.02, 2.08, -2.5);
+    dish.rotation.y = 0.85;
+    dish.scale.setScalar(1.9);
+    dish.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    group.add(dish);
+    cyl(0.2, 0.25, 0.14, hullDark, -1.02, 2.02, -2.5, 0, 0, 0, 12);
+    orb(-1.02, 2.13, -2.5, orange).scale.setScalar(0.07);
+  } else {
+    const dish = new THREE.Mesh(new THREE.SphereGeometry(0.62, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.4), steel);
+    dish.position.set(-1.1, 2.98, -2.6); dish.rotation.set(0.9, 0.4, 0.2); dish.castShadow = true; group.add(dish);
+    cyl(0.05, 0.06, 0.5, dark, -1.1, 2.6, -2.6, 0, 0, 0, 10);
+    cyl(0.025, 0.025, 0.55, steel, -0.86, 3.14, -2.28, 0.7, 0.3, 0.2, 8);
+    orb(-0.78, 3.26, -2.16, orange).scale.setScalar(0.055);
+  }
   cyl(0.04, 0.05, 1.2, steel, 1.25, 3.0, -2.9, 0, 0, 0, 10);
   cyl(0.02, 0.02, 0.5, steelDark, 1.25, 3.7, -2.9, 0, 0, 0, 8);
   const beacon = orb(1.25, 3.56, -2.9, beaconMat); beacon.scale.setScalar(0.13);
