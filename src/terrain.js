@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { createVeins } from './terrain-veins.js';
+import { buildOreMarkers } from './terrain-markers.js';
+import { makeRaycast, makeShipTarget } from './terrain-queries.js';
 
 // ---------------------------------------------------------------------------
 // Spherical, editable asteroid. The rock is a box-projected sphere around
@@ -7,30 +10,30 @@ import * as THREE from 'three';
 // that wrap the rest of the body, so the miner can walk all the way around.
 // ---------------------------------------------------------------------------
 export const DIG = { x0: -40, x1: 40, z0: -40, z1: 40, cs: 0.8, maxDepth: 14 };
-export const FIELD = { x: 0, z: 4, r: 25 };
 export const LANDER = { x: 0, z: -13, flatR: 5.6 };
 export const ASTEROID_R = 58;
 export const ORE_UNITS_PER_M3 = 1.1;
 export const ROCK_UNITS_PER_M3 = 0.75;
 export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
 
+// `count` is the number of veins of that ore on the whole asteroid, `depth` is
+// the band (in metres below the surface) where the vein centre may sit.
 export const ORE_TYPES = {
-  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, weight: 30, rMin: 1.9, rMax: 3.0, shape: 'crystal' },
-  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, weight: 26, rMin: 1.8, rMax: 2.9, shape: 'nugget' },
-  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, weight: 16, rMin: 1.5, rMax: 2.4, shape: 'nugget' },
-  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, weight: 9, rMin: 1.3, rMax: 2.1, shape: 'crystal' },
-  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, weight: 6, rMin: 1.2, rMax: 1.9, shape: 'crystal' },
-  kobalt: { key: 'kobalt', name: 'Kobaltblau', tint: [0.72, 1.15, 2.2], spark: 0x8fc4ff, chunk: 0x4f8cf0, emissive: 0x1a3fa8, glow: 0x5fa8ff, weight: 22, rMin: 1.7, rMax: 2.8, shape: 'nugget' },
-  amethyst: { key: 'amethyst', name: 'Amethyst', tint: [1.55, 0.72, 2.3], spark: 0xe0b0ff, chunk: 0xb65cff, emissive: 0x5a1fb0, glow: 0xc070ff, weight: 12, rMin: 1.3, rMax: 2.1, shape: 'crystal' },
-  smaragd: { key: 'smaragd', name: 'Sternensmaragd', tint: [0.62, 2.05, 1.12], spark: 0x9dffc4, chunk: 0x3fd882, emissive: 0x0e7a3c, glow: 0x4fe08a, weight: 8, rMin: 1.3, rMax: 2.1, shape: 'crystal' },
-  rubin: { key: 'rubin', name: 'Rubin', tint: [2.25, 0.62, 0.82], spark: 0xff9db0, chunk: 0xff4d6a, emissive: 0x9a1030, glow: 0xff5878, weight: 5, rMin: 1.2, rMax: 1.9, shape: 'crystal' },
+  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, count: 15, depth: [1.0, 3.2], rMin: 1.9, rMax: 3.0, shape: 'crystal' },
+  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, count: 14, depth: [1.0, 3.6], rMin: 1.8, rMax: 2.9, shape: 'nugget' },
+  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, count: 8, depth: [1.8, 5.2], rMin: 1.5, rMax: 2.4, shape: 'nugget' },
+  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, count: 5, depth: [5.8, 7.8], rMin: 1.3, rMax: 2.1, shape: 'crystal' },
+  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, count: 2, depth: [10.0, 11.6], rMin: 1.2, rMax: 1.9, shape: 'crystal' },
+  kobalt: { key: 'kobalt', name: 'Kobaltblau', tint: [0.72, 1.15, 2.2], spark: 0x8fc4ff, chunk: 0x4f8cf0, emissive: 0x1a3fa8, glow: 0x5fa8ff, count: 12, depth: [1.2, 4.4], rMin: 1.7, rMax: 2.8, shape: 'nugget' },
+  amethyst: { key: 'amethyst', name: 'Amethyst', tint: [1.55, 0.72, 2.3], spark: 0xe0b0ff, chunk: 0xb65cff, emissive: 0x5a1fb0, glow: 0xc070ff, count: 6, depth: [2.6, 6.2], rMin: 1.3, rMax: 2.1, shape: 'crystal' },
+  smaragd: { key: 'smaragd', name: 'Sternensmaragd', tint: [0.62, 2.05, 1.12], spark: 0x9dffc4, chunk: 0x3fd882, emissive: 0x0e7a3c, glow: 0x4fe08a, count: 4, depth: [7.2, 9.0], rMin: 1.3, rMax: 2.1, shape: 'crystal' },
+  rubin: { key: 'rubin', name: 'Rubin', tint: [2.25, 0.62, 0.82], spark: 0xff9db0, chunk: 0xff4d6a, emissive: 0x9a1030, glow: 0xff5878, count: 3, depth: [8.6, 10.2], rMin: 1.2, rMax: 1.9, shape: 'crystal' },
 };
 
 const R = ASTEROID_R;
 const CS = DIG.cs;
 const TOP_W0 = DIG.z0 - LANDER.z;
 const TOP_W1 = DIG.z1 - LANDER.z;
-const OUT_CELLS = 48;
 const UP = new THREE.Vector3(0, 1, 0);
 
 function makeRng(seed) {
@@ -44,11 +47,11 @@ function makeRng(seed) {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-// Digging is blocked on the lander pad and outside the old field radius.
+// Only the small flat pad around the lander is protected; the whole rest of
+// the asteroid surface can be mined freely.
 export function isProtected(x, z) {
   const dx = x - LANDER.x, dz = z - LANDER.z;
-  if (dx * dx + dz * dz < LANDER.flatR * LANDER.flatR) return true;
-  return x * x + z * z > 33 * 33;
+  return dx * dx + dz * dz < LANDER.flatR * LANDER.flatR;
 }
 
 // --- Top-face coordinate helpers (local x/z around the lander) --------------
@@ -76,6 +79,7 @@ export function topCoords(p) {
 
 export function createTerrain(ctx) {
   const { T, cloneTex, scene, terrainHeight } = ctx;
+  const fx = ctx.fxGroup || scene; // ore markers + glow sprites (cloned for the station vista)
   const maxDepth = DIG.maxDepth;
 
   const mat = new THREE.MeshStandardMaterial({
@@ -111,11 +115,11 @@ export function createTerrain(ctx) {
   const U0 = DIG.x0, U1 = DIG.x1, V0 = TOP_W0, V1 = TOP_W1;
   const DEFS = [
     { id: 'top', top: true, u0: U0, u1: U1, v0: V0, v1: V1, n: 100 },
-    { id: 'px', u0: V0, u1: V1, v0: -R, v1: R, n: OUT_CELLS },
-    { id: 'nx', u0: V0, u1: V1, v0: -R, v1: R, n: OUT_CELLS },
-    { id: 'pz', u0: U0, u1: U1, v0: -R, v1: R, n: OUT_CELLS },
-    { id: 'nz', u0: U0, u1: U1, v0: -R, v1: R, n: OUT_CELLS },
-    { id: 'ny', u0: U0, u1: U1, v0: V0, v1: V1, n: OUT_CELLS },
+    { id: 'px', u0: V0, u1: V1, v0: -R, v1: R, n: 128 },
+    { id: 'nx', u0: V0, u1: V1, v0: -R, v1: R, n: 128 },
+    { id: 'pz', u0: U0, u1: U1, v0: -R, v1: R, n: 128 },
+    { id: 'nz', u0: U0, u1: U1, v0: -R, v1: R, n: 192 },
+    { id: 'ny', u0: U0, u1: U1, v0: V0, v1: V1, n: 96 },
   ];
   const faceById = {};
   const faces = [];
@@ -199,6 +203,18 @@ export function createTerrain(ctx) {
         f.baseArea[j * vx + i] = R * R * om;
       }
     }
+    // Smallest world spacing between neighbouring vertices at the deepest
+    // allowed dig: safe search range (in cells) for the circular dig footprint.
+    let sU = Infinity, sV = Infinity;
+    for (let j = 0; j < vz; j++) {
+      for (let i = 0; i < vx; i++) {
+        const k = j * vx + i;
+        if (i < f.na) sU = Math.min(sU, Math.hypot(f.dirs[(k + 1) * 3] - f.dirs[k * 3], f.dirs[(k + 1) * 3 + 1] - f.dirs[k * 3 + 1], f.dirs[(k + 1) * 3 + 2] - f.dirs[k * 3 + 2]));
+        if (j < f.nb) sV = Math.min(sV, Math.hypot(f.dirs[(k + vx) * 3] - f.dirs[k * 3], f.dirs[(k + vx) * 3 + 1] - f.dirs[k * 3 + 1], f.dirs[(k + vx) * 3 + 2] - f.dirs[k * 3 + 2]));
+      }
+    }
+    f.stepU = Math.max(0.02, sU * (R - maxDepth));
+    f.stepV = Math.max(0.02, sV * (R - maxDepth));
     // indices (winding checked against the outward direction)
     const index = new Uint32Array(f.na * f.nb * 6);
     let ii = 0;
@@ -268,6 +284,34 @@ export function createTerrain(ctx) {
     const loc = faceForDir(dx, dy, dz);
     return R + sampleFace(loc.face, loc.u, loc.v);
   };
+  const sampleFaceOrig = (f, u, v) => {
+    const fu = clamp((u - f.u0) / f.du, 0, f.na - 1e-6);
+    const fv = clamp((v - f.v0) / f.dv, 0, f.nb - 1e-6);
+    const i = Math.floor(fu), j = Math.floor(fv);
+    const tu = fu - i, tv = fv - j;
+    const k = j * f.vx + i;
+    const h00 = f.orig[k], h10 = f.orig[k + 1], h01 = f.orig[k + f.vx], h11 = f.orig[k + f.vx + 1];
+    return (h00 * (1 - tu) + h10 * tu) * (1 - tv) + (h01 * (1 - tu) + h11 * tu) * tv;
+  };
+  // Distance from the centre to the untouched surface along a unit direction.
+  const origRadius = (dx, dy, dz) => {
+    const loc = faceForDir(dx, dy, dz);
+    return R + sampleFaceOrig(loc.face, loc.u, loc.v);
+  };
+
+  // Direction projected into a face's parameter space. Also works across face
+  // seams: the neighbouring face returns the cell just beyond its shared edge.
+  const faceParam = (f, dx, dy, dz) => {
+    let c;
+    switch (f.id) {
+      case 'top': if (dy <= 1e-6) return null; c = R / dy; return [dx * c, dz * c];
+      case 'ny': if (dy >= -1e-6) return null; c = -R / dy; return [dx * c, dz * c];
+      case 'px': if (dx <= 1e-6) return null; c = U1 / dx; return [dz * c, dy * c];
+      case 'nx': if (dx >= -1e-6) return null; c = U0 / dx; return [dz * c, dy * c];
+      case 'pz': if (dz <= 1e-6) return null; c = V1 / dz; return [dx * c, dy * c];
+      default: if (dz >= -1e-6) return null; c = V0 / dz; return [dx * c, dy * c];
+    }
+  };
 
   // Real surface normal at a world point (finite differences on the height grid).
   const _snA = new THREE.Vector3(), _snB = new THREE.Vector3(), _snP = new THREE.Vector3();
@@ -294,89 +338,8 @@ export function createTerrain(ctx) {
   // -------------------------------------------------------------------------
   // Ore veins: spheres of ore spread over the whole asteroid surface
   // -------------------------------------------------------------------------
-  const veins = [];
   const rnd = makeRng(77123);
-  const oreKeys = Object.keys(ORE_TYPES);
-  const oreWeight = oreKeys.reduce((s, k) => s + ORE_TYPES[k].weight, 0);
-  const pickOre = () => {
-    let r = rnd() * oreWeight;
-    for (const k of oreKeys) { r -= ORE_TYPES[k].weight; if (r <= 0) return k; }
-    return 'eisen';
-  };
-
-  const addVein = (key, dir, r, depth) => {
-    const type = ORE_TYPES[key];
-    const sr = surfaceRadius(dir.x, dir.y, dir.z);
-    const rc = sr - depth;
-    const v = {
-      id: veins.length, key, type, name: type.name,
-      dx: dir.x, dy: dir.y, dz: dir.z,
-      c: new THREE.Vector3(AST_CENTER.x + dir.x * rc, AST_CENTER.y + dir.y * rc, AST_CENTER.z + dir.z * rc),
-      r, depth, surf: sr - R,
-      wx: AST_CENTER.x + dir.x * sr, wy: AST_CENTER.y + dir.y * sr, wz: AST_CENTER.z + dir.z * sr,
-      total: (4 / 3) * Math.PI * r * r * r, remaining: 0, markers: [], glow: null, phase: rnd() * 6.28,
-    };
-    v.remaining = v.total;
-    veins.push(v);
-    return v;
-  };
-
-  const nearVein = (dir, r, extra) => {
-    const sr = surfaceRadius(dir.x, dir.y, dir.z);
-    const px = AST_CENTER.x + dir.x * sr, py = AST_CENTER.y + dir.y * sr, pz = AST_CENTER.z + dir.z * sr;
-    for (const v of veins) {
-      if (Math.hypot(px - v.wx, py - v.wy, pz - v.wz) < v.r + r + extra) return true;
-    }
-    return false;
-  };
-
-  const rollDepth = (r) => {
-    const roll = rnd();
-    if (roll < 0.42) return r * (0.56 + rnd() * 0.3); // outcrop
-    if (roll < 0.75) return r + 0.6 + rnd() * 2.0; // medium
-    return r + 2.5 + rnd() * 4.0; // deep
-  };
-
-  // starter veins in front of the lander spawn (incl. two of the new colours)
-  const addVeinTop = (key, x, z, r, depth) => addVein(key, dirFromTop(x, z).clone(), r, depth);
-  addVeinTop('eisen', -2.6, 0.8, 2.2, 2.2 * 0.62);
-  addVeinTop('eis', 3.4, 2.4, 2.4, 2.4 * 0.55);
-  addVeinTop('gold', 0.6, 6.2, 1.8, 1.8 * 0.58);
-  addVeinTop('amethyst', -5.6, 4.4, 1.9, 1.9 * 0.5);
-  addVeinTop('kobalt', 5.6, -1.6, 1.9, 1.9 * 0.52);
-
-  // veins in the top dig field around the lander
-  let guard = 0;
-  while (veins.length < 30 && guard++ < 1600) {
-    const key = pickOre();
-    const type = ORE_TYPES[key];
-    const r = type.rMin + rnd() * (type.rMax - type.rMin);
-    const a = rnd() * Math.PI * 2;
-    const d = Math.sqrt(rnd()) * (FIELD.r - 3);
-    const x = FIELD.x + Math.cos(a) * d;
-    const z = FIELD.z + Math.sin(a) * d;
-    if (isProtected(x, z)) continue;
-    const dir = dirFromTop(x, z).clone();
-    if (nearVein(dir, r, 0.9)) continue;
-    addVein(key, dir, r, rollDepth(r));
-  }
-
-  // veins all around the rest of the asteroid (outer faces)
-  const _vdir = new THREE.Vector3(), _vpt = new THREE.Vector3();
-  guard = 0;
-  while (veins.length < 150 && guard++ < 9000) {
-    const key = pickOre();
-    const type = ORE_TYPES[key];
-    const r = (type.rMin + rnd() * (type.rMax - type.rMin)) * 1.3;
-    const y = rnd() * 2 - 1;
-    const a = rnd() * Math.PI * 2;
-    const rr = Math.sqrt(Math.max(0, 1 - y * y));
-    _vdir.set(Math.cos(a) * rr, y, Math.sin(a) * rr);
-    _vpt.set(AST_CENTER.x + _vdir.x * R, AST_CENTER.y + _vdir.y * R, AST_CENTER.z + _vdir.z * R);
-    if (topCoords(_vpt)) continue;
-    if (nearVein(_vdir, r, 2.2)) continue;
-    addVein(key, _vdir.clone(), r, rollDepth(r));
-  }
+  const veins = createVeins({ surfaceRadius, dirFromTop, rnd, R, AST_CENTER, LANDER, ORE_TYPES });
 
   const oreAtPoint = (p) => {
     let best = null, bestD = Infinity;
@@ -485,71 +448,7 @@ export function createTerrain(ctx) {
   // -------------------------------------------------------------------------
   // Surface markers + glow for shallow veins
   // -------------------------------------------------------------------------
-  const markerMats = {};
-  for (const key of Object.keys(ORE_TYPES)) {
-    const t = ORE_TYPES[key];
-    const crystal = t.shape === 'crystal';
-    const texSet = T.ores && T.ores[key];
-    const m = new THREE.MeshStandardMaterial({
-      color: texSet ? 0xffffff : t.chunk, roughness: crystal ? 0.22 : 0.42, metalness: key === 'gold' ? 0.8 : 0.3,
-      emissive: t.emissive, emissiveIntensity: crystal ? 1.35 : 0.85, flatShading: !texSet,
-    });
-    if (texSet) {
-      m.map = cloneTex(texSet.map, 1, 1);
-      m.emissiveMap = cloneTex(texSet.map, 1, 1);
-      m.normalMap = cloneTex(texSet.normalMap, 1, 1);
-      m.normalScale = new THREE.Vector2(0.9, 0.9);
-    }
-    markerMats[key] = m;
-  }
-  const crystalGeo = new THREE.OctahedronGeometry(1, 0);
-  const nuggetGeo = new THREE.DodecahedronGeometry(1, 0);
-  const markers = [];
-  const mDir = new THREE.Vector3(), mTanA = new THREE.Vector3(), mTanB = new THREE.Vector3();
-  const qTilt = new THREE.Quaternion(), eTilt = new THREE.Euler();
-  for (const v of veins) {
-    const d = new THREE.Vector3(v.dx, v.dy, v.dz);
-    mTanA.set(0, 1, 0); if (Math.abs(d.y) > 0.9) mTanA.set(1, 0, 0);
-    mTanA.cross(d).normalize(); mTanB.crossVectors(d, mTanA).normalize();
-    const crx = v.c.x - AST_CENTER.x, cry = v.c.y - AST_CENTER.y, crz = v.c.z - AST_CENTER.z;
-    if (v.depth < v.r + 0.7) {
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: T.glow.map, color: v.type.glow, transparent: true, opacity: 0.2,
-        blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
-      }));
-      const liftR = (R + v.surf) + Math.min(v.r - v.depth, 0.3);
-      sprite.position.set(AST_CENTER.x + d.x * liftR, AST_CENTER.y + d.y * liftR, AST_CENTER.z + d.z * liftR);
-      sprite.scale.set(v.r * 2.6, v.r * 1.3, 1);
-      scene.add(sprite);
-      v.glow = sprite;
-    }
-    const n = v.depth < v.r + 0.6 ? 7 : 0;
-    for (let m = 0; m < n; m++) {
-      const a = rnd() * Math.PI * 2;
-      const dist = Math.sqrt(rnd()) * v.r * 0.74;
-      mDir.copy(d).multiplyScalar(R).addScaledVector(mTanA, Math.cos(a) * dist).addScaledVector(mTanB, Math.sin(a) * dist).normalize();
-      const proj = crx * mDir.x + cry * mDir.y + crz * mDir.z;
-      const perp2 = crx * crx + cry * cry + crz * crz - proj * proj;
-      if (perp2 >= v.r * v.r) continue;
-      const half = Math.sqrt(v.r * v.r - perp2);
-      const sr = surfaceRadius(mDir.x, mDir.y, mDir.z);
-      if (proj + half < sr - 0.45) continue;
-      const crystal = v.type.shape === 'crystal';
-      const mesh = new THREE.Mesh(crystal ? crystalGeo : nuggetGeo, markerMats[v.key]);
-      const s = 0.16 + rnd() * 0.16;
-      mesh.scale.set(s, s * (crystal ? 2.2 : 1.2), s);
-      mesh.quaternion.setFromUnitVectors(UP, mDir);
-      eTilt.set(rnd() * 0.8 - 0.4, rnd() * 6.28, rnd() * 0.8 - 0.4);
-      qTilt.setFromEuler(eTilt);
-      mesh.quaternion.multiply(qTilt);
-      mesh.position.set(AST_CENTER.x + mDir.x * (sr + s * 0.3), AST_CENTER.y + mDir.y * (sr + s * 0.3), AST_CENTER.z + mDir.z * (sr + s * 0.3));
-      mesh.castShadow = true;
-      scene.add(mesh);
-      const marker = { mesh, dir: mDir.clone(), vein: v, lift: s * 0.3 };
-      markers.push(marker);
-      v.markers.push(marker);
-    }
-  }
+  const markers = buildOreMarkers({ T, cloneTex, fx, veins, rnd, surfaceRadius, R, AST_CENTER, ORE_TYPES, UP });
 
   // -------------------------------------------------------------------------
   // Height query + digging
@@ -572,103 +471,94 @@ export function createTerrain(ctx) {
     return surfaceRadius(_h.x / l, _h.y / l, _h.z / l);
   };
 
+  // Digging removes exactly what lies inside the target circle on the rock: a
+  // column extruded along the circle's normal (the surface normal at the hit
+  // point, same as the target ring). The inner part of the circle sinks at
+  // full speed and the rim fades out, so the hole matches the visible circle
+  // and keeps going down. DIG_FILL keeps the removed volume per second equal
+  // to the old spherical falloff (0.4 / 0.8843).
+  const DIG_EDGE = 0.88, DIG_FILL = 0.452;
+  const _digN = new THREE.Vector3();
   const dig = (point, dt, power, radius) => {
     const px = point.x - AST_CENTER.x, py = point.y - AST_CENTER.y, pz = point.z - AST_CENTER.z;
     const pl = Math.hypot(px, py, pz) || 1;
-    const loc = faceForDir(px / pl, py / pl, pz / pl);
-    const f = loc.face;
-    const ci = Math.floor((loc.u - f.u0) / f.du), cj = Math.floor((loc.v - f.v0) / f.dv);
-    // The outer faces are coarser, so their cells are sampled at the cell
-    // centre and with a little extra reach (otherwise small tools miss them).
-    const coarse = !f.top;
-    const radEff = radius + (coarse ? Math.min(f.du, f.dv) * 0.5 : 0);
-    const ru = Math.ceil(radEff / f.du) + 2, rv = Math.ceil(radEff / f.dv) + 2;
-    const i0 = Math.max(0, ci - ru), i1 = Math.min(f.na, ci + ru);
-    const j0 = Math.max(0, cj - rv), j1 = Math.min(f.nb, cj + rv);
+    const hx = px / pl, hy = py / pl, hz = pz / pl;
+    surfaceNormalAt(point, _digN);
+    const nX = _digN.x, nY = _digN.y, nZ = _digN.z;
+    const rad2 = radius * radius, edge = radius * DIG_EDGE, rim = Math.max(1e-4, radius - edge);
+    const bound = radius * 1.5 + 0.5;
     let dugM3 = 0, oreVol = 0;
     const ore = {};
     let touched = false;
-    const vx = f.vx;
-    for (let j = j0; j <= j1; j++) {
-      for (let i = i0; i <= i1; i++) {
-        const k = j * vx + i;
-        if (f.top && isProtected(f.u0 + i * f.du, f.v0 + j * f.dv + LANDER.z)) continue;
-        const oldH = f.h[k];
-        const minH = f.orig[k] - maxDepth;
-        if (oldH <= minH + 1e-4) continue;
-        const rr = R + oldH;
-        let sx = f.dirs[k * 3], sy = f.dirs[k * 3 + 1], sz = f.dirs[k * 3 + 2];
-        if (coarse) {
-          const ka = Math.min(j, f.nb - 1) * vx + Math.min(i, f.na - 1);
-          const kb = ka + 1, kc = ka + vx, kd = kc + 1;
-          sx = f.dirs[ka * 3] + f.dirs[kb * 3] + f.dirs[kc * 3] + f.dirs[kd * 3];
-          sy = f.dirs[ka * 3 + 1] + f.dirs[kb * 3 + 1] + f.dirs[kc * 3 + 1] + f.dirs[kd * 3 + 1];
-          sz = f.dirs[ka * 3 + 2] + f.dirs[kb * 3 + 2] + f.dirs[kc * 3 + 2] + f.dirs[kd * 3 + 2];
-          const sl = Math.hypot(sx, sy, sz) || 1;
-          sx /= sl; sy /= sl; sz /= sl;
+    for (const f of faces) {
+      const pr = faceParam(f, hx, hy, hz);
+      if (!pr) continue;
+      const ci = Math.floor((pr[0] - f.u0) / f.du), cj = Math.floor((pr[1] - f.v0) / f.dv);
+      const ru = Math.ceil(bound / f.stepU) + 2, rv = Math.ceil(bound / f.stepV) + 2;
+      const i0 = Math.max(0, ci - ru), i1 = Math.min(f.na, ci + ru);
+      const j0 = Math.max(0, cj - rv), j1 = Math.min(f.nb, cj + rv);
+      const vx = f.vx, coarse = !f.top, dirs = f.dirs;
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const k = j * vx + i;
+          if (f.top && isProtected(f.u0 + i * f.du, f.v0 + j * f.dv + LANDER.z)) continue;
+          const oldH = f.h[k];
+          const minH = f.orig[k] - maxDepth;
+          if (oldH <= minH + 1e-4) continue;
+          const rr = R + oldH;
+          const dx = AST_CENTER.x + dirs[k * 3] * rr - point.x;
+          const dy = AST_CENTER.y + dirs[k * 3 + 1] * rr - point.y;
+          const dz = AST_CENTER.z + dirs[k * 3 + 2] * rr - point.z;
+          // Only the offset across the circle normal counts: the column below
+          // the circle is dug too, so aiming down keeps sinking the hole.
+          const along = dx * nX + dy * nY + dz * nZ;
+          const tx = dx - nX * along, ty = dy - nY * along, tz = dz - nZ * along;
+          const td2 = tx * tx + ty * ty + tz * tz;
+          if (td2 >= rad2) continue;
+          let w = 1;
+          const td = Math.sqrt(td2);
+          if (td > edge) { const s = (td - edge) / rim; w = 1 - s * s * (3 - 2 * s); }
+          const drop = power * dt * DIG_FILL * w;
+          if (drop <= 0) continue;
+          const newH = Math.max(minH, oldH - drop);
+          if (newH >= oldH) continue;
+          const midH = (oldH + newH) * 0.5;
+          const area = f.baseArea[k] * Math.pow((R + midH) / R, 2);
+          let sx = dirs[k * 3], sy = dirs[k * 3 + 1], sz = dirs[k * 3 + 2];
+          if (coarse) {
+            const ka = Math.min(j, f.nb - 1) * vx + Math.min(i, f.na - 1);
+            const kb = ka + 1, kc = ka + vx, kd = kc + 1;
+            sx = dirs[ka * 3] + dirs[kb * 3] + dirs[kc * 3] + dirs[kd * 3];
+            sy = dirs[ka * 3 + 1] + dirs[kb * 3 + 1] + dirs[kc * 3 + 1] + dirs[kd * 3 + 1];
+            sz = dirs[ka * 3 + 2] + dirs[kb * 3 + 2] + dirs[kc * 3 + 2] + dirs[kd * 3 + 2];
+            const sl = Math.hypot(sx, sy, sz) || 1;
+            sx /= sl; sy /= sl; sz /= sl;
+            // Sample the cell centre and its four corners so ore that sits in a
+            // corner of a coarse cell is still counted when that cell is dug.
+            const a5 = area * 0.2;
+            oreVol += oreRemovedAt(sx, sy, sz, a5, newH, oldH, ore);
+            for (const kk of [ka, kb, kc, kd]) {
+              oreVol += oreRemovedAt(dirs[kk * 3], dirs[kk * 3 + 1], dirs[kk * 3 + 2], a5, newH, oldH, ore);
+            }
+          } else {
+            oreVol += oreRemovedAt(sx, sy, sz, area, newH, oldH, ore);
+          }
+          f.h[k] = newH;
+          dugM3 += (oldH - newH) * area;
+          touched = true;
+          if (i < f.dMinI) f.dMinI = i; if (i > f.dMaxI) f.dMaxI = i;
+          if (j < f.dMinJ) f.dMinJ = j; if (j > f.dMaxJ) f.dMaxJ = j;
         }
-        const dx = AST_CENTER.x + sx * rr - point.x;
-        const dy = AST_CENTER.y + sy * rr - point.y;
-        const dz = AST_CENTER.z + sz * rr - point.z;
-        const d3 = Math.hypot(dx, dy, dz);
-        if (d3 >= radEff) continue;
-        const q = d3 / radEff;
-        const w = Math.pow(1 - q * q, 1.5);
-        const drop = power * dt * w;
-        if (drop <= 0) continue;
-        const newH = Math.max(minH, oldH - drop);
-        if (newH >= oldH) continue;
-        const midH = (oldH + newH) * 0.5;
-        const area = f.baseArea[k] * Math.pow((R + midH) / R, 2);
-        oreVol += oreRemovedAt(sx, sy, sz, area, newH, oldH, ore);
-        f.h[k] = newH;
-        dugM3 += (oldH - newH) * area;
-        touched = true;
-        if (i < f.dMinI) f.dMinI = i; if (i > f.dMaxI) f.dMaxI = i;
-        if (j < f.dMinJ) f.dMinJ = j; if (j > f.dMaxJ) f.dMaxJ = j;
       }
     }
-    if (touched) flushDirty(f);
+    if (touched) for (const f of faces) flushDirty(f);
     return { dugM3, ore, rockM3: Math.max(0, dugM3 - oreVol) };
   };
 
   // -------------------------------------------------------------------------
   // Ray march against the spherical surface
   // -------------------------------------------------------------------------
-  const raycast = (origin, dir, maxDist) => {
-    const step = 0.09;
-    let prevT = 0;
-    let hx = 0, hy = 0, hz = 0;
-    for (let t = step; t <= maxDist + 1e-6; t += step) {
-      hx = origin.x + dir.x * t; hy = origin.y + dir.y * t; hz = origin.z + dir.z * t;
-      let vx = hx - AST_CENTER.x, vy = hy - AST_CENTER.y, vz = hz - AST_CENTER.z;
-      const rr = Math.hypot(vx, vy, vz);
-      const sr = surfaceRadius(vx / rr, vy / rr, vz / rr);
-      if (rr <= sr) {
-        let a = prevT, b = t;
-        for (let k = 0; k < 8; k++) {
-          const m = (a + b) * 0.5;
-          const mx = origin.x + dir.x * m, my = origin.y + dir.y * m, mz = origin.z + dir.z * m;
-          vx = mx - AST_CENTER.x; vy = my - AST_CENTER.y; vz = mz - AST_CENTER.z;
-          const mr = Math.hypot(vx, vy, vz);
-          if (mr <= surfaceRadius(vx / mr, vy / mr, vz / mr)) b = m; else a = m;
-        }
-        vx = origin.x + dir.x * b - AST_CENTER.x;
-        vy = origin.y + dir.y * b - AST_CENTER.y;
-        vz = origin.z + dir.z * b - AST_CENTER.z;
-        const mr = Math.hypot(vx, vy, vz) || 1;
-        const sr2 = surfaceRadius(vx / mr, vy / mr, vz / mr);
-        return {
-          x: AST_CENTER.x + (vx / mr) * sr2,
-          y: AST_CENTER.y + (vy / mr) * sr2,
-          z: AST_CENTER.z + (vz / mr) * sr2,
-          dist: b,
-        };
-      }
-      prevT = t;
-    }
-    return null;
-  };
+  const raycast = makeRaycast({ AST_CENTER, surfaceRadius });
 
   const nearestVein = (p) => {
     if (!p) return null;
@@ -683,33 +573,13 @@ export function createTerrain(ctx) {
       if (d < bestD) { bestD = d; best = v; }
     }
     if (!best) return null;
-    return { vein: best, dist: bestD, depth: best.depth };
+    // Signed height of the vein centre relative to the miner (feet) along the
+    // local up direction: negative = below, positive = above.
+    const height = ((best.c.x - p.x) * ux + (best.c.y - p.y) * uy + (best.c.z - p.z) * uz) / ul;
+    return { vein: best, dist: bestD, depth: best.depth, height };
   };
 
-  // Pick a surface point for a ship gun: rock must still be there.
-  const _stDir = new THREE.Vector3(), _stA = new THREE.Vector3(), _stB = new THREE.Vector3(), _stTarget = new THREE.Vector3();
-  const shipTarget = (playerPos) => {
-    if (playerPos) _stDir.copy(playerPos).sub(AST_CENTER).normalize(); else _stDir.set(0, 1, 0);
-    _stA.set(0, 1, 0); if (Math.abs(_stDir.y) > 0.9) _stA.set(1, 0, 0);
-    _stA.cross(_stDir).normalize(); _stB.crossVectors(_stDir, _stA).normalize();
-    for (let tries = 0; tries < 30; tries++) {
-      const ang = tries < 20 ? 0.04 + Math.random() * 0.24 : 0.02 + Math.random() * 2.6;
-      const spin = Math.random() * Math.PI * 2;
-      const dir = new THREE.Vector3().copy(_stDir).multiplyScalar(Math.cos(ang))
-        .addScaledVector(_stA, Math.sin(ang) * Math.cos(spin))
-        .addScaledVector(_stB, Math.sin(ang) * Math.sin(spin)).normalize();
-      const loc = faceForDir(dir.x, dir.y, dir.z);
-      const f = loc.face;
-      const ci = clamp(Math.floor((loc.u - f.u0) / f.du), 0, f.na - 1);
-      const cj = clamp(Math.floor((loc.v - f.v0) / f.dv), 0, f.nb - 1);
-      if (f.top && isProtected(f.u0 + ci * f.du, f.v0 + cj * f.dv + LANDER.z)) continue;
-      const k = cj * f.vx + ci;
-      if (f.orig[k] - f.h[k] <= 0.45 && tries < 22) continue;
-      const sr = surfaceRadius(dir.x, dir.y, dir.z);
-      return _stTarget.set(AST_CENTER.x + dir.x * sr, AST_CENTER.y + dir.y * sr, AST_CENTER.z + dir.z * sr);
-    }
-    return null;
-  };
+  const shipTarget = makeShipTarget({ AST_CENTER, R, LANDER, clamp, faceForDir, isProtected, surfaceRadius });
 
   // -------------------------------------------------------------------------
   // Save / restore of the dug shape and remaining ore
@@ -744,7 +614,9 @@ export function createTerrain(ctx) {
   };
 
   const outerFaces = faces.filter((f) => !f.top);
-  const VEIN_FORMAT = 3;
+  // Bumped whenever the vein layout changes, so older saves keep their craters
+  // but start the new veins at full volume.
+  const VEIN_FORMAT = 4;
 
   const serialize = () => {
     const outerTotal = outerFaces.reduce((s, f) => s + f.count, 0);
@@ -831,6 +703,6 @@ export function createTerrain(ctx) {
   return {
     faces, topFace, veins, markers, heightAt, dig, raycast, oreAtPoint, nearestVein, update,
     isProtected, shipTarget, serialize, restore, reset,
-    surfaceRadius, surfaceNormalAt, radiusAt, topWorld, topCoords,
+    surfaceRadius, origRadius, surfaceNormalAt, radiusAt, topWorld, topCoords,
   };
 }
