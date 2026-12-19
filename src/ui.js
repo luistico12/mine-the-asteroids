@@ -5,6 +5,7 @@ import {
   cargoWeight, cargoValueOf, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
 } from './data.js';
 import { audio } from './audio.js';
+import { DIG } from './terrain.js';
 import { $, clamp, fmt1, SETTINGS_TABS } from './ui-prelude.js';
 import { installHUD } from './ui-hud.js';
 import { installSettings } from './ui-settings.js';
@@ -245,7 +246,7 @@ export function createUI(handlers) {
     if (u.tool) {
       const tool = TOOLS.find((t) => t.id === u.id);
       setStatsRows([
-        ['SCHADEN', tool ? fmt1(tool.power) : '–'],
+        ['TIEFE', `${DIG.maxDepth} m`],
         ['RADIUS', tool ? `${fmt1(tool.radius)} m` : '–'],
         ['REICHWEITE', tool ? `${fmt1(tool.range)} m` : '–'],
         ['KOSTEN', maxed ? '–' : `${fmtInt(cost)} cr`],
