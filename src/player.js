@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { TOOLS, toolStats } from './data.js';
 import { ORE_TYPES } from './terrain.js';
 import { audio } from './audio.js';
+import { createToolViewModels } from './toolviews.js';
 
 const GRAVITY = 17.5;
 const WALK = 5.2;
@@ -46,7 +47,7 @@ export function createPlayer(camera, world, hooks) {
   let mouseDown = false;
   const touch = { x: 0, y: 0, mine: false, jet: false };
   const resetTouch = () => { touch.x = 0; touch.y = 0; touch.mine = false; touch.jet = false; };
-  let bobPhase = 0, bobAmp = 0, shake = 0, landDip = 0, stepDist = 0;
+  let bobPhase = 0, bobAmp = 0, shake = 0, landDip = 0, stepDist = 0, hitDip = 0;
   let mineSparkTimer = 0, cargoWarnTimer = 0, swarmTimer = 0, launchKick = 0;
   let toolSwayX = 0, toolSwayY = 0, toolKick = 0;
   const swing = { active: false, t: 0, dur: 0.5, hitAt: 0.5, hitDone: false };
@@ -54,146 +55,7 @@ export function createPlayer(camera, world, hooks) {
   // -------------------------------------------------------------------------
   // First-person tool view models
   // -------------------------------------------------------------------------
-  const M = {
-    white: new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.4, metalness: 0.35 }),
-    orange: new THREE.MeshStandardMaterial({ color: 0xe2662a, roughness: 0.45, metalness: 0.3, emissive: 0x3a1500, emissiveIntensity: 0.45 }),
-    dark: new THREE.MeshStandardMaterial({ color: 0x22252c, roughness: 0.5, metalness: 0.55 }),
-    steel: new THREE.MeshStandardMaterial({ color: 0xc2c7cf, roughness: 0.4, metalness: 0.45 }),
-    rubber: new THREE.MeshStandardMaterial({ color: 0x191b20, roughness: 0.8, metalness: 0.15 }),
-    cyan: new THREE.MeshStandardMaterial({ color: 0xbff4ff, emissive: 0x2fb4e8, emissiveIntensity: 1.9, roughness: 0.3 }),
-    pink: new THREE.MeshStandardMaterial({ color: 0xffd0ff, emissive: 0xff2fe0, emissiveIntensity: 2.0, roughness: 0.3 }),
-  };
-  const rbox = (w, h, d, r = 0.03) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, Math.min(w, h, d) * 0.45));
-  const put = (parent, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
-    parent.add(m);
-    return m;
-  };
-
-  const makePickaxe = () => {
-    const g = new THREE.Group();
-    put(g, new THREE.CylinderGeometry(0.034, 0.042, 1.3, 14), M.rubber, 0, -0.1, 0);
-    put(g, new THREE.CylinderGeometry(0.048, 0.05, 0.3, 14), M.dark, 0, -0.52, 0);
-    put(g, new THREE.CylinderGeometry(0.047, 0.047, 0.05, 14), M.orange, 0, -0.2, 0);
-    put(g, new THREE.CylinderGeometry(0.047, 0.047, 0.05, 14), M.orange, 0, 0.12, 0);
-    put(g, new THREE.CylinderGeometry(0.047, 0.047, 0.04, 14), M.steel, 0, -0.68, 0);
-    put(g, rbox(0.2, 0.2, 0.17, 0.05), M.steel, 0, 0.57, 0);
-    put(g, rbox(0.18, 0.15, 0.21, 0.04), M.orange, 0, 0.44, 0);
-    put(g, rbox(0.06, 0.11, 0.02, 0.01), M.dark, 0, 0.57, 0.095);
-    put(g, new THREE.TorusGeometry(0.06, 0.015, 8, 18), M.steel, 0, 0.3, 0, Math.PI / 2);
-    put(g, new THREE.TorusGeometry(0.06, 0.015, 8, 18), M.steel, 0, 0.36, 0, Math.PI / 2);
-    const left = put(g, new THREE.ConeGeometry(0.092, 0.56, 4), M.steel, -0.32, 0.56, 0, 0, 0, Math.PI / 2);
-    left.scale.set(1, 1, 0.42);
-    const right = put(g, new THREE.ConeGeometry(0.092, 0.56, 4), M.steel, 0.32, 0.56, 0, 0, 0, -Math.PI / 2);
-    right.scale.set(1, 1, 0.42);
-    return g;
-  };
-
-  const makeSledge = () => {
-    const g = new THREE.Group();
-    put(g, new THREE.CylinderGeometry(0.036, 0.044, 1.28, 14), M.rubber, 0, -0.12, 0);
-    put(g, new THREE.CylinderGeometry(0.05, 0.052, 0.32, 14), M.dark, 0, -0.54, 0);
-    put(g, new THREE.CylinderGeometry(0.048, 0.048, 0.06, 14), M.orange, 0, -0.2, 0);
-    put(g, new THREE.CylinderGeometry(0.048, 0.048, 0.06, 14), M.orange, 0, 0.1, 0);
-    put(g, rbox(0.5, 0.26, 0.26, 0.06), M.dark, 0, 0.54, 0);
-    put(g, rbox(0.09, 0.29, 0.29, 0.04), M.steel, -0.27, 0.54, 0);
-    put(g, rbox(0.09, 0.29, 0.29, 0.04), M.steel, 0.27, 0.54, 0);
-    put(g, rbox(0.12, 0.32, 0.32, 0.04), M.orange, -0.34, 0.54, 0);
-    put(g, rbox(0.12, 0.32, 0.32, 0.04), M.orange, 0.34, 0.54, 0);
-    put(g, rbox(0.19, 0.19, 0.21, 0.05), M.orange, 0, 0.39, 0);
-    put(g, rbox(0.09, 0.09, 0.02, 0.01), M.cyan, 0, 0.54, 0.14);
-    return g;
-  };
-
-  const makeDrill = () => {
-    const g = new THREE.Group();
-    put(g, rbox(0.26, 0.24, 0.5, 0.07), M.orange, 0, 0, 0.06);
-    put(g, rbox(0.2, 0.1, 0.4, 0.03), M.white, 0, 0.16, 0.06);
-    put(g, rbox(0.14, 0.16, 0.2, 0.04), M.dark, 0, -0.1, 0.26);
-    put(g, rbox(0.1, 0.24, 0.12, 0.035), M.rubber, 0, -0.22, 0.2, 0.25);
-    put(g, new THREE.CylinderGeometry(0.075, 0.09, 0.24, 16), M.dark, 0, 0, -0.3, Math.PI / 2);
-    put(g, new THREE.TorusGeometry(0.1, 0.024, 8, 20), M.steel, 0, 0, -0.2);
-    put(g, rbox(0.08, 0.05, 0.26, 0.015), M.white, 0.14, 0.02, 0.02);
-    put(g, rbox(0.05, 0.03, 0.03, 0.01), M.cyan, 0.13, 0.16, 0.18);
-    put(g, rbox(0.12, 0.05, 0.14, 0.02), M.dark, 0, 0.24, 0.1);
-    const bit = new THREE.Group();
-    put(bit, new THREE.CylinderGeometry(0.036, 0.062, 0.5, 12), M.steel, 0, 0, -0.22, Math.PI / 2);
-    put(bit, new THREE.ConeGeometry(0.062, 0.2, 12), M.steel, 0, 0, -0.56, -Math.PI / 2);
-    for (const z of [-0.06, -0.18, -0.3]) put(bit, new THREE.TorusGeometry(0.064 - Math.abs(z) * 0.05, 0.014, 6, 14), M.dark, 0, 0, z);
-    put(bit, new THREE.TorusGeometry(0.078, 0.022, 8, 18), M.orange, 0, 0, -0.42);
-    g.add(bit);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.68); g.add(muzzle);
-    return { g, muzzle, spin: bit };
-  };
-
-  const makeLaser = () => {
-    const g = new THREE.Group();
-    put(g, rbox(0.17, 0.17, 0.5, 0.05), M.white, 0, 0, 0);
-    put(g, rbox(0.1, 0.05, 0.36, 0.02), M.dark, 0, 0.108, -0.02);
-    put(g, rbox(0.185, 0.06, 0.32, 0.02), M.orange, 0, -0.095, 0.03);
-    put(g, rbox(0.13, 0.09, 0.07, 0.02), M.dark, 0, 0.112, 0.16);
-    put(g, rbox(0.075, 0.04, 0.02, 0.01), M.cyan, 0, 0.118, 0.2);
-    put(g, new THREE.CylinderGeometry(0.062, 0.07, 0.3, 20), M.steel, 0, 0, -0.36, Math.PI / 2);
-    for (const z of [-0.26, -0.34, -0.42]) put(g, new THREE.TorusGeometry(0.075, 0.019, 10, 24), M.cyan, 0, 0, z);
-    put(g, new THREE.TorusGeometry(0.088, 0.022, 10, 24), M.orange, 0, 0, -0.5);
-    put(g, new THREE.CircleGeometry(0.05, 20), M.cyan, 0, 0, -0.518, 0, Math.PI, 0);
-    put(g, rbox(0.09, 0.22, 0.11, 0.035), M.rubber, 0, -0.17, 0.12, 0.22);
-    put(g, new THREE.CylinderGeometry(0.042, 0.042, 0.2, 16), M.cyan, -0.112, -0.03, 0.03, Math.PI / 2);
-    put(g, new THREE.CylinderGeometry(0.048, 0.048, 0.035, 16), M.dark, -0.112, -0.03, -0.08, Math.PI / 2);
-    put(g, new THREE.CylinderGeometry(0.048, 0.048, 0.035, 16), M.dark, -0.112, -0.03, 0.14, Math.PI / 2);
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.2, 0.2), new THREE.Vector3(0.06, -0.34, 0.34),
-      new THREE.Vector3(0.2, -0.44, 0.42), new THREE.Vector3(0.34, -0.52, 0.36),
-    ]);
-    put(g, new THREE.TubeGeometry(curve, 18, 0.036, 10, false), M.rubber);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.54); g.add(muzzle);
-    return { g, muzzle };
-  };
-
-  const makePlasma = () => {
-    const g = new THREE.Group();
-    put(g, rbox(0.2, 0.2, 0.56, 0.06), M.orange, 0, 0, 0);
-    put(g, rbox(0.06, 0.17, 0.42, 0.02), M.white, 0.118, -0.01, -0.02);
-    put(g, rbox(0.06, 0.17, 0.42, 0.02), M.white, -0.118, -0.01, -0.02);
-    put(g, rbox(0.11, 0.06, 0.3, 0.02), M.white, 0, 0.13, 0.06);
-    put(g, rbox(0.15, 0.12, 0.1, 0.03), M.dark, 0, 0.02, 0.3);
-    put(g, new THREE.CylinderGeometry(0.05, 0.05, 0.46, 16), M.dark, 0, 0, -0.44, Math.PI / 2);
-    put(g, new THREE.CylinderGeometry(0.034, 0.034, 0.42, 12), M.pink, 0, 0, -0.45, Math.PI / 2);
-    for (const z of [-0.28, -0.38, -0.48, -0.58]) put(g, new THREE.TorusGeometry(0.088, 0.027, 10, 24), M.pink, 0, 0, z);
-    put(g, new THREE.CylinderGeometry(0.042, 0.05, 0.2, 14), M.dark, 0.1, 0.02, -0.34, Math.PI / 2);
-    put(g, new THREE.CylinderGeometry(0.042, 0.05, 0.2, 14), M.dark, -0.1, 0.02, -0.34, Math.PI / 2);
-    put(g, new THREE.TorusGeometry(0.1, 0.028, 10, 24), M.steel, 0, 0, -0.66);
-    put(g, rbox(0.1, 0.24, 0.12, 0.035), M.rubber, 0, -0.2, 0.12, 0.2);
-    put(g, new THREE.CylinderGeometry(0.05, 0.05, 0.26, 16), M.white, 0.13, -0.05, 0.16, Math.PI / 2);
-    put(g, new THREE.CylinderGeometry(0.056, 0.056, 0.04, 16), M.orange, 0.13, -0.05, 0.02, Math.PI / 2);
-    put(g, new THREE.CylinderGeometry(0.056, 0.056, 0.04, 16), M.orange, 0.13, -0.05, 0.3, Math.PI / 2);
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.22, 0.26), new THREE.Vector3(0.08, -0.38, 0.36),
-      new THREE.Vector3(0.24, -0.48, 0.42), new THREE.Vector3(0.4, -0.56, 0.34),
-    ]);
-    put(g, new THREE.TubeGeometry(curve, 18, 0.04, 10, false), M.rubber);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.7); g.add(muzzle);
-    return { g, muzzle };
-  };
-
-  const makeSwarm = () => {
-    const g = new THREE.Group();
-    put(g, rbox(0.36, 0.22, 0.58, 0.07), M.white, 0, 0, 0);
-    put(g, rbox(0.3, 0.06, 0.44, 0.02), M.orange, 0, 0.125, 0.02);
-    put(g, rbox(0.38, 0.24, 0.06, 0.02), M.dark, 0, 0, -0.29);
-    for (const x of [-0.11, 0, 0.11]) {
-      put(g, new THREE.CylinderGeometry(0.06, 0.06, 0.14, 14), M.dark, x, 0.0, -0.31, Math.PI / 2);
-      put(g, new THREE.CylinderGeometry(0.044, 0.044, 0.1, 12), M.orange, x, 0.0, -0.34, Math.PI / 2);
-      put(g, new THREE.ConeGeometry(0.04, 0.1, 12), M.orange, x, 0.0, -0.4, Math.PI / 2);
-    }
-    put(g, rbox(0.12, 0.05, 0.24, 0.02), M.dark, 0.0, 0.17, 0.1);
-    put(g, rbox(0.05, 0.06, 0.05, 0.01), M.cyan, 0.0, 0.2, -0.02);
-    put(g, rbox(0.12, 0.2, 0.16, 0.04), M.rubber, 0, -0.16, 0.14, 0.2);
-    put(g, rbox(0.16, 0.1, 0.3, 0.04), M.dark, 0, -0.12, -0.06);
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -0.46); g.add(muzzle);
-    return { g, muzzle };
-  };
+  const models = createToolViewModels();
 
   const toolViews = [];
   const register = (idx, built, basePos, baseRot, scale = 0.95) => {
@@ -206,12 +68,12 @@ export function createPlayer(camera, world, hooks) {
     camera.add(g);
     toolViews[idx] = { group: g, basePos: basePos.clone(), baseRot: [...baseRot], muzzle: built.muzzle || null, spin: built.spin || null, scale };
   };
-  register(0, makePickaxe(), new THREE.Vector3(0.46, -0.66, -0.92), [0.18, -0.5, 0.36], 0.82);
-  register(1, makeSledge(), new THREE.Vector3(0.48, -0.68, -0.95), [0.18, -0.46, 0.32], 0.8);
-  register(2, makeDrill(), new THREE.Vector3(0.44, -0.46, -0.98), [0.06, -0.14, 0.03], 0.86);
-  register(3, makeLaser(), new THREE.Vector3(0.46, -0.42, -0.98), [0.05, -0.14, 0.03], 0.8);
-  register(4, makePlasma(), new THREE.Vector3(0.5, -0.44, -1.02), [0.05, -0.14, 0.03], 0.8);
-  register(5, makeSwarm(), new THREE.Vector3(0.46, -0.42, -0.96), [0.06, -0.15, 0.04], 0.82);
+  register(0, models[0], new THREE.Vector3(0.46, -0.66, -0.92), [0.18, -0.5, 0.36], 0.82);
+  register(1, models[1], new THREE.Vector3(0.48, -0.68, -0.95), [0.18, -0.46, 0.32], 0.8);
+  register(2, models[2], new THREE.Vector3(0.44, -0.46, -0.98), [0.06, -0.14, 0.03], 0.86);
+  register(3, models[3], new THREE.Vector3(0.46, -0.42, -0.98), [0.05, -0.14, 0.03], 0.8);
+  register(4, models[4], new THREE.Vector3(0.5, -0.44, -1.02), [0.05, -0.14, 0.03], 0.8);
+  register(5, models[5], new THREE.Vector3(0.46, -0.42, -0.96), [0.06, -0.15, 0.04], 0.82);
 
   const showToolView = () => {
     for (let i = 0; i < toolViews.length; i++) {
@@ -592,9 +454,9 @@ export function createPlayer(camera, world, hooks) {
           if (mineSparkTimer <= 0) {
             mineSparkTimer = 0.04;
             const oreKey = vein ? vein.key : null;
-            world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd2a0, 3, 2.8);
-            if (Math.random() < 0.5) world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, 1, 0.8);
-            if (Math.random() < 0.16) world.spawnDust(hitPoint, 1, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
+            world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd2a0, 4, 2.9, world.miningNormal);
+            if (Math.random() < 0.55) world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, 1, 0.85, world.miningNormal);
+            if (Math.random() < 0.18) world.spawnDust(hitPoint, 1, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3, world.miningNormal);
           }
           toolKick = Math.max(toolKick, 0.04);
           if (settings.shake) shake = Math.max(shake, 0.028);
@@ -614,10 +476,10 @@ export function createPlayer(camera, world, hooks) {
           if (mineSparkTimer <= 0) {
             mineSparkTimer = 0.05;
             const oreKey = vein ? vein.key : null;
-            world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd2a0, 3, 3.4);
-            if (oreKey && Math.random() < 0.5) world.spawnChunks(hitPoint, ORE_TYPES[oreKey].chunk, 1);
-            else if (!oreKey && Math.random() < 0.2) world.spawnChunks(hitPoint, 0x8d8880, 1);
-            if (Math.random() < 0.12) world.spawnDust(hitPoint, 1, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
+            world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd2a0, 4, 3.5, world.miningNormal);
+            if (oreKey && Math.random() < 0.55) world.spawnChunks(hitPoint, ORE_TYPES[oreKey].chunk, 1, 0.9, world.miningNormal);
+            else if (!oreKey && Math.random() < 0.24) world.spawnChunks(hitPoint, 0x8d8880, 1, 0.8, world.miningNormal);
+            if (Math.random() < 0.14) world.spawnDust(hitPoint, 1, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3, world.miningNormal);
           }
           toolKick = Math.max(toolKick, tool.id === 'plasma' ? 0.05 : 0.035);
           if (settings.shake) shake = Math.max(shake, tool.id === 'plasma' ? 0.05 : 0.032);
@@ -634,7 +496,7 @@ export function createPlayer(camera, world, hooks) {
             world.launchMissile(muzzlePos, target, (hit) => {
               world.explode(hit, radius, 0xffa040, 6);
               world.pulseMiningRing(hit, radius, 0.3);
-              world.spawnDust(hit, 3, 0xb5aea3);
+              world.spawnDust(hit, 3, 0xb5aea3, world.miningNormal);
               const dr = world.dig(hit, 1, power, radius);
               if (settings.shake) shake = Math.max(shake, 0.07);
               if (dr.dugM3 > 0 || Object.keys(dr.ore).length > 0) hooks.onDig(dr);
@@ -660,14 +522,15 @@ export function createPlayer(camera, world, hooks) {
           const dr = world.dig(hitPoint, 1, ts.power, ts.radius);
           const oreKey = fresh.vein ? fresh.vein.key : null;
           const heavy = tool.id === 'sledge';
-          world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd9a8, heavy ? 24 : 14, heavy ? 5.4 : 4.6);
-          world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, heavy ? 7 : 4, heavy ? 1.6 : 1.35);
-          world.spawnDust(hitPoint, heavy ? 3 : 2, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3);
-          world.explode(hitPoint, heavy ? 0.55 : 0.35, 0xffcf9a, 0);
           world.pulseMiningRing(hitPoint, ts.radius, 0.26);
+          world.spawnSparks(hitPoint, oreKey ? ORE_TYPES[oreKey].spark : 0xffd9a8, heavy ? 26 : 16, heavy ? 5.6 : 4.8, world.miningNormal);
+          world.spawnChunks(hitPoint, oreKey ? ORE_TYPES[oreKey].chunk : 0x8d8880, heavy ? 8 : 5, heavy ? 1.6 : 1.35, world.miningNormal);
+          world.spawnDust(hitPoint, heavy ? 4 : 2, oreKey ? ORE_TYPES[oreKey].chunk : 0xb5aea3, world.miningNormal);
+          world.explode(hitPoint, heavy ? 0.55 : 0.35, 0xffcf9a, 0);
           audio.rockBreak();
           if (settings.shake) shake = Math.max(shake, heavy ? 0.11 : 0.075);
-          toolKick = Math.max(toolKick, 0.06);
+          hitDip = Math.max(hitDip, heavy ? 0.085 : 0.05);
+          toolKick = Math.max(toolKick, 0.07);
           if (dr.dugM3 > 0 || Object.keys(dr.ore).length > 0) hooks.onDig(dr);
         }
       }
@@ -691,12 +554,13 @@ export function createPlayer(camera, world, hooks) {
     const bobY = settings.bob ? Math.sin(bobPhase * 2) * 0.032 * bobAmp : 0;
     const bobX = settings.bob ? Math.cos(bobPhase) * 0.022 * bobAmp : 0;
     landDip += (0 - landDip) * (1 - Math.exp(-11 * dt));
+    hitDip += (0 - hitDip) * (1 - Math.exp(-15 * dt));
     shake = Math.max(0, shake - dt * 1.4);
     const sh = settings.shake ? shake : 0;
     const shX = (Math.random() - 0.5) * sh * 0.25, shY = (Math.random() - 0.5) * sh * 0.25;
     tmpA.copy(pos).sub(CENTER).normalize();
     camera.position.copy(pos)
-      .addScaledVector(tmpA, EYE + bobY - landDip + shY)
+      .addScaledVector(tmpA, EYE + bobY - landDip - (settings.bob ? hitDip : 0) + shY)
       .addScaledVector(frameRight, bobX * 0.4 + shX);
     const strafeTilt = clamp(-strafe * 0.012 * speedFactor, -0.02, 0.02);
     qYaw.setFromAxisAngle(AY, state.yaw + shX * 0.4);
@@ -711,18 +575,18 @@ export function createPlayer(camera, world, hooks) {
     toolKick += (0 - toolKick) * (1 - Math.exp(-14 * dt));
     launchKick += (0 - launchKick) * (1 - Math.exp(-10 * dt));
     const vw = toolViews[state.toolIndex];
-    let poseX = 0, poseY = 0;
+    let poseX = 0, poseY = 0, poseZ = 0;
     if (swing.active && tool.kind === 'melee') {
       const s = Math.min(1, swing.t / swing.dur);
       if (s < 0.32) {
         const k = Math.sin((s / 0.32) * Math.PI / 2);
-        poseX = -0.55 * k; poseY = 0.14 * k;
+        poseX = -0.6 * k; poseY = 0.16 * k; poseZ = 0.3 * k;
       } else if (s < 0.56) {
         const k = (s - 0.32) / 0.24; const e = k * k;
-        poseX = -0.55 + 1.95 * e; poseY = 0.14 * (1 - e) - 0.12 * e;
+        poseX = -0.6 + 2.15 * e; poseY = 0.16 * (1 - e) - 0.14 * e; poseZ = 0.3 - 0.72 * e;
       } else {
         const k = (s - 0.56) / 0.44; const e = 1 - Math.pow(1 - k, 2);
-        poseX = 1.4 * (1 - e); poseY = -0.12 * (1 - e);
+        poseX = 1.55 * (1 - e); poseY = -0.14 * (1 - e); poseZ = -0.42 * (1 - e);
       }
     }
     const jitter = miningNow && tool.kind === 'beam' ? 0.005 : 0;
@@ -737,7 +601,7 @@ export function createPlayer(camera, world, hooks) {
     vw.group.rotation.set(
       vw.baseRot[0] + poseX + toolKick * 0.9,
       vw.baseRot[1] + toolSwayX * 0.6,
-      vw.baseRot[2] + (tool.kind === 'melee' ? -poseX * 0.16 : 0)
+      vw.baseRot[2] + (tool.kind === 'melee' ? -poseX * 0.16 - poseZ : 0)
     );
     if (vw.spin) vw.spin.rotation.z += dt * (miningNow ? 30 : 4);
   };
