@@ -1,4 +1,5 @@
-import { FONT_B, canvasTex } from './terminals-tex.js';
+import * as THREE from 'three';
+import { FONT_B, canvasTex, pegboardTex } from './terminals-tex.js';
 
 export function buildWerkBooth(K) {
   const { scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic } = K;

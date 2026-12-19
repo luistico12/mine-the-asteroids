@@ -1,3 +1,6 @@
+import * as THREE from 'three';
+import { alcoveTex } from './terminals-tex.js';
+
 export function buildAnzugBooth(K) {
   const { scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic } = K;
   // =========================================================================
