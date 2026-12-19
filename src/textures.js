@@ -320,55 +320,122 @@ function makeOres() {
   return out;
 }
 
-// Mining target ring: teal-white inner ring + soft fill + orange outer rim
+// Mining target ring + bore guide textures. The ring quad spans 1.15 x the
+// dig radius, so 1 R = 256 / 1.15 px in the 512 px canvas: the crisp teal-white
+// ring sits at 0.88 R (DIG_EDGE) and the orange rim sits exactly at 1.0 R.
 function makeMiningRing() {
   const S = 512, c = S / 2;
+  const RD = c / 1.15;        // 1.0 R
+  const RE = RD * 0.88;       // DIG_EDGE
   const inner = mkCanvas(S), ig = inner.getContext('2d');
   ig.lineCap = 'round';
   const ringArc = (ctx, r, lw, col, a0, a1) => {
     ctx.strokeStyle = col; ctx.lineWidth = lw;
     ctx.beginPath(); ctx.arc(c, c, r, a0, a1); ctx.stroke();
   };
-  const segs = [[0.12, 1.36], [1.56, 2.82], [3.02, 4.28], [4.48, 5.92]];
+  // outer guide circle = exact dig radius
+  ringArc(ig, RD, 2.2, 'rgba(150,240,255,0.5)', 0, Math.PI * 2);
+  // four bright arcs at the full-speed edge
+  const segs = [[0.2, 1.38], [1.77, 2.95], [3.34, 4.52], [4.91, 6.09]];
   for (const [a0, a1] of segs) {
-    ringArc(ig, 158, 26, 'rgba(70,205,235,0.16)', a0, a1);
-    ringArc(ig, 158, 13, 'rgba(90,225,245,0.42)', a0, a1);
-    ringArc(ig, 158, 5.5, 'rgba(232,253,255,0.96)', a0, a1);
+    ringArc(ig, RE, 24, 'rgba(70,205,235,0.14)', a0, a1);
+    ringArc(ig, RE, 12, 'rgba(90,225,245,0.42)', a0, a1);
+    ringArc(ig, RE, 5, 'rgba(236,253,255,0.97)', a0, a1);
   }
-  ig.globalAlpha = 0.5;
-  ringArc(ig, 122, 2.4, 'rgba(140,240,250,0.85)', 0, Math.PI * 2);
-  ig.globalAlpha = 1;
+  // inner dashed guide
+  ig.save();
+  ig.setLineDash([10, 16]);
+  ringArc(ig, RE - 34, 2.2, 'rgba(140,240,250,0.6)', 0, Math.PI * 2);
+  ig.restore();
+  // cardinal ticks between the ring and the dig edge
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2;
+    ig.strokeStyle = 'rgba(226,252,255,0.95)'; ig.lineWidth = 4;
+    ig.beginPath();
+    ig.moveTo(c + Math.cos(a) * (RE + 10), c + Math.sin(a) * (RE + 10));
+    ig.lineTo(c + Math.cos(a) * (RD + 12), c + Math.sin(a) * (RD + 12));
+    ig.stroke();
+  }
+  // diagonal brackets just outside the dig radius
   for (let k = 0; k < 4; k++) {
     const a = k * Math.PI / 2 + Math.PI / 4;
-    ig.strokeStyle = 'rgba(220,250,255,0.9)'; ig.lineWidth = 4;
-    ig.beginPath(); ig.moveTo(c + Math.cos(a) * 176, c + Math.sin(a) * 176); ig.lineTo(c + Math.cos(a) * 196, c + Math.sin(a) * 196); ig.stroke();
-    ig.fillStyle = 'rgba(120,225,245,0.8)';
-    ig.beginPath(); ig.arc(c + Math.cos(a) * 138, c + Math.sin(a) * 138, 3.4, 0, Math.PI * 2); ig.fill();
+    ig.strokeStyle = 'rgba(255,186,96,0.85)'; ig.lineWidth = 4;
+    ig.beginPath();
+    ig.arc(c, c, RD + 16, a - 0.1, a + 0.1);
+    ig.stroke();
   }
+  // centre reticle
+  ig.strokeStyle = 'rgba(220,250,255,0.85)'; ig.lineWidth = 2.4;
+  ig.beginPath(); ig.moveTo(c - 11, c); ig.lineTo(c - 4, c); ig.moveTo(c + 4, c); ig.lineTo(c + 11, c);
+  ig.moveTo(c, c - 11); ig.lineTo(c, c - 4); ig.moveTo(c, c + 4); ig.lineTo(c, c + 11); ig.stroke();
+  ig.beginPath(); ig.arc(c, c, 2.4, 0, Math.PI * 2); ig.fillStyle = 'rgba(220,250,255,0.9)'; ig.fill();
+
   const outer = mkCanvas(S), og = outer.getContext('2d');
   const gr = og.createRadialGradient(c, c, 0, c, c, c);
-  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.64, 'rgba(0,0,0,0)');
-  gr.addColorStop(0.70, 'rgba(255,84,28,0.5)'); gr.addColorStop(0.79, 'rgba(255,124,48,0.95)');
-  gr.addColorStop(0.86, 'rgba(255,176,92,0.95)'); gr.addColorStop(0.91, 'rgba(255,100,34,0.55)');
-  gr.addColorStop(0.96, 'rgba(255,60,16,0.16)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  const u0 = 0.5, r0 = (RD - 22) / c, r1 = RD / c, r2 = (RD + 10) / c, r3 = 1;
+  gr.addColorStop(0, 'rgba(0,0,0,0)');
+  gr.addColorStop(r0, 'rgba(255,90,30,0)');
+  gr.addColorStop(r0 + 0.02, 'rgba(255,96,34,0.35)');
+  gr.addColorStop(r1, 'rgba(255,140,56,0.95)');
+  gr.addColorStop(r2, 'rgba(255,172,84,0.6)');
+  gr.addColorStop((r2 + r3) * 0.5, 'rgba(255,96,30,0.2)');
+  gr.addColorStop(r3, 'rgba(255,60,16,0)');
   og.fillStyle = gr; og.fillRect(0, 0, S, S);
   og.lineCap = 'round';
   const rr = rng(4242);
-  for (let i = 0; i < 46; i++) {
-    const a0 = rr() * Math.PI * 2, len = 0.12 + rr() * 0.45;
-    og.strokeStyle = `rgba(255,${110 + Math.floor(rr() * 80)},${40 + Math.floor(rr() * 50)},${0.16 + rr() * 0.42})`;
-    og.lineWidth = 5 + rr() * 15;
-    og.beginPath(); og.arc(c, c, 198 + rr() * 22, a0, a0 + len); og.stroke();
+  for (let i = 0; i < 44; i++) {
+    const a0 = rr() * Math.PI * 2, len = 0.12 + rr() * 0.5;
+    og.strokeStyle = `rgba(255,${120 + Math.floor(rr() * 80)},${46 + Math.floor(rr() * 50)},${0.2 + rr() * 0.45})`;
+    og.lineWidth = 4 + rr() * 12;
+    og.beginPath(); og.arc(c, c, RD + rr() * 8, a0, a0 + len); og.stroke();
   }
+  ringArc(og, RD, 4.5, 'rgba(255,226,170,0.95)', 0, Math.PI * 2);
+
   const fill = mkCanvas(256), fg = fill.getContext('2d');
   const fr = fg.createRadialGradient(128, 128, 0, 128, 128, 128);
-  fr.addColorStop(0, 'rgba(86,214,232,0.42)'); fr.addColorStop(0.4, 'rgba(64,186,216,0.26)');
-  fr.addColorStop(0.68, 'rgba(96,222,240,0.14)'); fr.addColorStop(0.86, 'rgba(40,150,190,0.05)'); fr.addColorStop(1, 'rgba(0,0,0,0)');
+  const frD = (RD / c) * 128;
+  fr.addColorStop(0, 'rgba(86,214,232,0.34)');
+  fr.addColorStop(0.4, 'rgba(64,186,216,0.2)');
+  fr.addColorStop(0.78, 'rgba(80,206,228,0.14)');
+  fr.addColorStop(frD / 128 - 0.02, 'rgba(120,230,246,0.3)');
+  fr.addColorStop(frD / 128 + 0.01, 'rgba(60,170,200,0.07)');
+  fr.addColorStop(1, 'rgba(0,0,0,0)');
   fg.fillStyle = fr; fg.fillRect(0, 0, 256, 256);
+
+  // bore column: tileable energy stripes (repeat along the cylinder)
+  const bore = mkCanvas(128, 256), bg = bore.getContext('2d');
+  bg.clearRect(0, 0, 128, 256);
+  for (let x = 0; x < 128; x += 16) {
+    const wide = (x / 16) % 2 === 0;
+    const g2 = bg.createLinearGradient(x, 0, x + 16, 0);
+    g2.addColorStop(0, 'rgba(90,220,250,0.0)');
+    g2.addColorStop(0.5, wide ? 'rgba(170,242,255,0.5)' : 'rgba(90,220,250,0.22)');
+    g2.addColorStop(1, 'rgba(90,220,250,0.0)');
+    bg.fillStyle = g2; bg.fillRect(x, 0, 16, 256);
+  }
+  for (let y = 0; y < 256; y += 64) {
+    bg.fillStyle = 'rgba(190,246,255,0.55)'; bg.fillRect(0, y, 128, 3);
+    bg.fillStyle = 'rgba(255,180,90,0.5)'; bg.fillRect(0, y + 8, 128, 2);
+  }
+  bg.fillStyle = 'rgba(60,180,220,0.10)'; bg.fillRect(0, 0, 128, 256);
+
+  // shockwave ring for melee hits and explosions
+  const shock = mkCanvas(256), sg = shock.getContext('2d');
+  const sr = 100;
+  const sgr = sg.createRadialGradient(128, 128, sr - 26, 128, 128, 128);
+  sgr.addColorStop(0, 'rgba(0,0,0,0)');
+  sgr.addColorStop(0.55, 'rgba(255,170,80,0.2)');
+  sgr.addColorStop(0.78, 'rgba(255,220,170,0.95)');
+  sgr.addColorStop(0.86, 'rgba(255,150,60,0.5)');
+  sgr.addColorStop(1, 'rgba(255,90,30,0)');
+  sg.fillStyle = sgr; sg.fillRect(0, 0, 256, 256);
+
   return {
     inner: tex(inner, { repeat: false }),
     outer: tex(outer, { repeat: false }),
     fill: tex(fill, { repeat: false }),
+    bore: tex(bore, { repeat: true }),
+    shock: tex(shock, { repeat: false }),
   };
 }
 
