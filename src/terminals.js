@@ -9,6 +9,8 @@ import { earthDrift, ORBIT_START_THETA } from './orbit.js';
 // ---------------------------------------------------------------------------
 import { FONT_B, BACKDROP_W, BACKDROP_H, signTex, panelScreen, bayTex, TRADE_EARTH, drawTradeBackdrop, canvasTex, pegboardTex, alcoveTex, landerStatusTex } from './terminals-tex.js';
 export { signTex, TRADE_EARTH, drawTradeBackdrop } from './terminals-tex.js';
+import { buildWerkBooth } from './terminals-werk.js';
+import { buildAnzugBooth } from './terminals-anzug.js';
 
 export function buildTerminals(ctx) {
   const { scene, addCol, M, hazardMat } = ctx;
@@ -218,7 +220,7 @@ export function buildTerminals(ctx) {
     const er = BACKDROP_H * TRADE_EARTH.fr;
     trade.target.set(
       ((ex - er * 0.72) / BACKDROP_W - 0.5) * w,
-      y + (5 - (ey + er * 0.55) / BACKDROP_H) * h,
+      y + (0.5 - (ey + er * 0.55) / BACKDROP_H) * h,
       -0.56
     );
   };
@@ -280,184 +282,9 @@ export function buildTerminals(ctx) {
   }
   addCol(8.08, 10, 2.26, 6.54);
 
-  // =========================================================================
-  // 3. WERKSTATT (left wall, middle, orange)
-  // =========================================================================
-  const werk = new THREE.Group();
-  werk.position.set(-8.95, 0, 0.3); werk.rotation.y = Math.PI / 2;
-  scene.add(werk);
-  {
-    const W = 4.2, accent = '#ffb14a';
-    booth(werk, 'werkzeuge', m.warmOrange, accent, W);
-    makeConsole(werk, {
-      kind: 'werkzeuge', accent, accentMat: m.warmOrange, z: 0.5, wide: 2.2,
-      titleTex: ['WERKSTATT', 'WERKZEUGE · BOHRER · UPGRADES', 'tools'],
-    });
-    // pegboard + hanging tools
-    lbox(werk, 2.66, 1.42, 0.06, m.dark, 0, 2.36, -0.74);
-    lplane(werk, 2.52, 1.3, basic(pegboardTex()), 0, 2.36, -0.705);
-    // wrench
-    lbox(werk, 0.075, 0.72, 0.05, m.steel, -0.92, 2.32, -0.66, 0, 0, 0.22);
-    lrbox(werk, 0.24, 0.14, 0.07, 0.04, m.steel, -1.0, 2.66, -0.66, 0, 0, 0.22);
-    lbox(werk, 0.1, 0.12, 0.08, m.dark, -0.99, 2.68, -0.63, 0, 0, 0.22);
-    lrbox(werk, 0.18, 0.12, 0.07, 0.04, m.steel, -0.84, 1.97, -0.66, 0, 0, 0.22);
-    // hammer
-    lbox(werk, 0.07, 0.74, 0.05, m.rubber, -0.38, 2.28, -0.66);
-    lrbox(werk, 0.4, 0.17, 0.12, 0.04, m.steel, -0.38, 2.62, -0.66);
-    lbox(werk, 0.12, 0.19, 0.13, m.warmOrange, -0.38, 2.62, -0.66);
-    // drill
-    lrbox(werk, 0.34, 0.22, 0.14, 0.06, m.warmOrange, 0.16, 2.46, -0.64);
-    lrbox(werk, 0.1, 0.32, 0.1, 0.04, m.rubber, 0.06, 2.24, -0.63, 0, 0, 0.2);
-    lcyl(werk, 0.045, 0.045, 0.26, 10, m.steel, 0.4, 2.46, -0.64, 0, 0, Math.PI / 2);
-    lcyl(werk, 0.0, 0.045, 0.14, 10, m.dark, 0.6, 2.46, -0.64, 0, 0, -Math.PI / 2);
-    // saw
-    lrbox(werk, 0.58, 0.2, 0.04, 0.02, m.steel, 0.92, 2.5, -0.66, 0, 0, -0.18);
-    lrbox(werk, 0.26, 0.24, 0.08, 0.05, m.warmOrange, 0.58, 2.55, -0.64, 0, 0, -0.18);
-    // screwdrivers
-    for (let i = 0; i < 3; i++) {
-      const x = 0.78 + i * 0.2;
-      lcyl(werk, 0.035, 0.035, 0.24, 10, i === 1 ? m.warmOrange : m.rubber, x, 2.14, -0.66);
-      lcyl(werk, 0.014, 0.014, 0.28, 8, m.steel, x, 1.9, -0.66);
-    }
-    // coiled air hose on a hook
-    for (const r of [0.16, 0.11]) ltor(werk, r, 0.03, m.rubber, -1.15, 1.95, -0.64, 0, 0, 0);
-    // shelf unit left with cans + toolbox
-    lrbox(werk, 0.66, 2.3, 0.3, 0.05, m.hullDim, -1.7, 1.2, -0.56);
-    for (let i = 0; i < 3; i++) {
-      lbox(werk, 0.6, 0.05, 0.32, m.dark, -1.7, 0.52 + i * 0.62, -0.54);
-      lcyl(werk, 0.11, 0.11, 0.26, 12, i === 1 ? m.warmOrange : m.hull, -1.82, 0.68 + i * 0.62, -0.52);
-      lcyl(werk, 0.09, 0.09, 0.22, 12, m.steel, -1.56, 0.66 + i * 0.62, -0.52);
-      lcyl(werk, 0.1, 0.1, 0.08, 12, m.dark, -1.82, 0.85 + i * 0.62, -0.52);
-    }
-    lrbox(werk, 0.52, 0.26, 0.32, 0.06, m.red, -1.7, 1.52, -0.5);
-    lbox(werk, 0.3, 0.05, 0.06, m.steel, -1.7, 1.68, -0.5);
-    // vertical pipes + valve right of the sign
-    lpipe(werk, 1.76, 0.9, -0.62, 1.76, 4.45, -0.62, 0.06, m.steel, 10);
-    lpipe(werk, 1.6, 4.2, -0.62, 1.6, 4.45, -0.62, 0.045, m.warmOrange, 10);
-    ltor(werk, 0.13, 0.03, m.red, 1.76, 2.9, -0.58, 0, 0, 0);
-    lbox(werk, 0.3, 0.3, 0.12, m.dark, 1.76, 1.3, -0.62);
-    lbox(werk, 0.2, 0.06, 0.04, glow(0xffb14a), 1.76, 1.36, -0.55);
-    // hanging industrial lamp over the desk
-    lpipe(werk, 0.95, 4.7, 0.05, 0.95, 3.55, 0.05, 0.02, m.dark, 6);
-    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.3, 20, 1, true), m.orange);
-    shade.position.set(0.95, 3.45, 0.05); werk.add(shade);
-    lcyl(werk, 0.1, 0.1, 0.06, 14, glow(0xffe2b0), 0.95, 3.32, 0.05);
-    const lamp = new THREE.PointLight(0xffc98a, 3.2, 4.5, 2);
-    lamp.position.set(0.95, 3.2, 0.2); werk.add(lamp);
-    // console props: vise + blueprint + tool rack + button
-    lrbox(werk, 0.42, 0.2, 0.36, 0.04, m.steel, -1.12, 1.14, 0.44);
-    lrbox(werk, 0.16, 0.3, 0.2, 0.04, m.dark, -1.26, 1.34, 0.44);
-    lrbox(werk, 0.08, 0.2, 0.3, 0.03, m.steel, -1.08, 1.32, 0.38);
-    lcyl(werk, 0.03, 0.03, 0.34, 8, m.steel, -1.12, 1.1, 0.64, Math.PI / 2, 0, 0);
-    lcyl(werk, 0.03, 0.03, 0.24, 8, m.red, -1.12, 1.1, 0.7, 0, 0, 0);
-    const bpTex = canvasTex(256, 180, (g, w, h) => {
-      g.fillStyle = '#12324c'; g.fillRect(0, 0, w, h);
-      g.strokeStyle = 'rgba(150,220,255,0.75)'; g.lineWidth = 2;
-      g.strokeRect(10, 10, w - 20, h - 20);
-      g.strokeStyle = 'rgba(180,235,255,0.9)'; g.lineWidth = 1.5;
-      g.beginPath(); g.arc(70, 90, 34, 0, Math.PI * 2); g.stroke();
-      g.beginPath(); g.arc(70, 90, 14, 0, Math.PI * 2); g.stroke();
-      g.moveTo(70, 40); g.lineTo(70, 56); g.moveTo(70, 124); g.lineTo(70, 140); g.moveTo(20, 90); g.lineTo(36, 90); g.moveTo(104, 90); g.lineTo(120, 90); g.stroke();
-      for (let i = 0; i < 5; i++) { g.beginPath(); g.moveTo(140, 50 + i * 18); g.lineTo(230 - (i % 2) * 30, 50 + i * 18); g.stroke(); }
-      g.fillStyle = 'rgba(255,177,74,0.9)'; g.font = `700 14px ${FONT_B}`; g.fillText('W-07 BOHRKOPF', 138, 158);
-    });
-    lplane(werk, 0.44, 0.31, basic(bpTex), -0.82, 1.02, 0.44, -Math.PI / 2 + 0.0, 0, 0);
-    lrbox(werk, 0.3, 0.14, 0.2, 0.04, m.dark, 1.14, 1.06, 0.46);
-    lcyl(werk, 0.09, 0.09, 0.08, 12, m.warmOrange, 1.14, 1.17, 0.46);
-    for (let i = 0; i < 2; i++) {
-      lcyl(werk, 0.022, 0.022, 0.4, 8, m.steel, 0.94 + i * 0.1, 1.12, 0.5, 0.35, 0, 0);
-    }
-  }
-  addCol(-10, -8.08, -1.9, 2.5);
+  buildWerkBooth({ scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic });
 
-  // =========================================================================
-  // 4. ANZUG (right wall, front, lilac)
-  // =========================================================================
-  const anzug = new THREE.Group();
-  anzug.position.set(8.95, 0, -2.8); anzug.rotation.y = -Math.PI / 2;
-  scene.add(anzug);
-  {
-    const W = 4.3, accent = '#cdb8ff';
-    booth(anzug, 'anzug', m.lilac, accent, W);
-    makeConsole(anzug, {
-      kind: 'anzug', accent, accentMat: m.lilac, z: 0.5, wide: 2.0, pedMat: m.hullDim,
-      titleTex: ['ANZUG', 'TANK · JETPACK · MODULE', 'helmet'],
-    });
-    // lit suit alcove behind the desk
-    lplane(anzug, 1.9, 2.75, basic(alcoveTex()), 0, 1.92, -0.76);
-    for (const sx of [-1, 1]) lrbox(anzug, 0.16, 2.8, 0.14, 0.05, m.lilac, sx * 0.98, 1.94, -0.72);
-    lrbox(anzug, 2.12, 0.16, 0.14, 0.05, m.lilac, 0, 3.3, -0.72);
-    // shared suit builder (used for the display suit and the locker silhouettes)
-    const buildSuit = (parent, x, y, z, sc = 1) => {
-      const s = new THREE.Group();
-      s.position.set(x, y, z); s.scale.setScalar(sc);
-      parent.add(s);
-      lrbox(s, 0.66, 0.16, 0.56, 0.06, m.dark, 0, 0.08, 0);
-      ltor(s, 0.42, 0.03, m.lilac, 0, 0.17, 0);
-      for (const sx of [-1, 1]) {
-        lrbox(s, 0.22, 0.82, 0.26, 0.08, m.suit, sx * 0.17, 0.62, 0);
-        lrbox(s, 0.25, 0.18, 0.34, 0.06, m.dark, sx * 0.17, 0.19, 0.04);
-        lbox(s, 0.24, 0.06, 0.28, m.orange, sx * 0.17, 0.42, 0);
-        // arms with cuffs and gloves
-        lrbox(s, 0.2, 0.72, 0.24, 0.08, m.suit, sx * 0.46, 1.42, 0, 0, 0, sx * -0.14);
-        lrbox(s, 0.22, 0.08, 0.26, 0.03, m.orange, sx * 0.52, 1.12, 0);
-        lrbox(s, 0.19, 0.2, 0.22, 0.07, m.dark, sx * 0.56, 0.98, 0.02);
-      }
-      lrbox(s, 0.66, 0.82, 0.4, 0.16, m.suit, 0, 1.42, 0);
-      lrbox(s, 0.7, 0.16, 0.44, 0.06, m.orange, 0, 1.06, 0);
-      lrbox(s, 0.28, 0.22, 0.06, 0.03, m.dark, 0, 1.5, 0.2);
-      lbox(s, 0.16, 0.06, 0.02, glow(0x8fe6ff), 0, 1.54, 0.235);
-      lcyl(s, 0.055, 0.055, 0.03, 12, glow(0xcdb8ff), -0.06, 1.44, 0.235, Math.PI / 2, 0, 0);
-      // backpack + tanks
-      lrbox(s, 0.5, 0.64, 0.24, 0.08, m.suitShade, 0, 1.48, -0.28);
-      for (const sx of [-1, 1]) lcyl(s, 0.07, 0.07, 0.44, 12, m.steel, sx * 0.13, 1.52, -0.43);
-      lbox(s, 0.1, 0.06, 0.06, glow(0xcdb8ff), 0, 1.78, -0.4);
-      // neck ring + helmet + visor
-      ltor(s, 0.17, 0.045, m.orange, 0, 1.9, 0, 0, 0, 0);
-      lrbox(s, 0.46, 0.24, 0.3, 0.12, m.suitShade, 0, 1.9, -0.04);
-      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.25, 20, 16), m.suit);
-      helm.position.set(0, 2.16, 0); s.add(helm);
-      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.205, 20, 14), m.visor);
-      visor.position.set(0, 2.17, 0.075); visor.scale.set(1, 0.74, 0.62); s.add(visor);
-      ltor(s, 0.205, 0.02, m.dark, 0, 2.17, 0.03, Math.PI / 2, 0, 0);
-      lcyl(s, 0.02, 0.02, 0.16, 8, m.steel, 0.22, 2.28, 0, 0, 0, -0.4);
-      lcyl(s, 0.035, 0.035, 0.04, 10, glow(0x8fe6ff), 0.268, 2.34, 0, 0, 0, -0.4);
-      return s;
-    };
-    buildSuit(anzug, 0, 0.22, -0.42, 1.0);
-    // suit lockers flanking the alcove
-    for (const sx of [-1, 1]) {
-      const gx = sx * 1.62;
-      lrbox(anzug, 0.78, 2.2, 0.36, 0.07, m.hull, gx, 1.34, -0.54);
-      lrbox(anzug, 0.62, 1.34, 0.05, 0.03, m.glass, gx, 1.66, -0.34);
-      lrbox(anzug, 0.8, 0.16, 0.4, 0.05, m.lilac, gx, 2.5, -0.54);
-      lrbox(anzug, 0.6, 0.26, 0.05, 0.03, m.dark, gx, 0.86, -0.34);
-      lbox(anzug, 0.16, 0.05, 0.03, glow(sx < 0 ? 0x8fe6ff : 0xcdb8ff), gx, 0.86, -0.31);
-      lbox(anzug, 0.04, 0.22, 0.05, m.steel, gx - sx * 0.3, 1.5, -0.32);
-      // small suit silhouette inside the frosted glass
-      lrbox(anzug, 0.3, 0.56, 0.03, 0.06, m.lilac, gx, 1.76, -0.37);
-      lrbox(anzug, 0.36, 0.26, 0.03, 0.08, m.suit, gx, 1.34, -0.37);
-      lrbox(anzug, 0.22, 0.42, 0.03, 0.06, m.suit, gx, 2.1, -0.37);
-      lcyl(anzug, 0.1, 0.1, 0.3, 12, m.hullDim, gx + sx * 0.24, 0.42, 0.06);
-      lcyl(anzug, 0.06, 0.06, 0.2, 12, m.steel, gx - sx * 0.16, 0.36, 0.12);
-    }
-    // console props: O2 tank tube + helmet model
-    lrbox(anzug, 0.24, 0.46, 0.24, 0.08, m.dark, -1.1, 1.26, 0.44);
-    lcyl(anzug, 0.08, 0.08, 0.32, 14, glow(0x8fe6ff, 0.85), -1.1, 1.27, 0.44);
-    lcyl(anzug, 0.1, 0.1, 0.06, 14, m.steel, -1.1, 1.47, 0.44);
-    lcyl(anzug, 0.1, 0.1, 0.06, 14, m.steel, -1.1, 1.07, 0.44);
-    const h2 = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), m.suit);
-    h2.position.set(1.12, 1.22, 0.46); anzug.add(h2);
-    const v2 = new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 10), m.visor);
-    v2.position.set(1.12, 1.225, 0.51); v2.scale.set(1, 0.72, 0.6); anzug.add(v2);
-    lcyl(anzug, 0.15, 0.17, 0.06, 16, m.dark, 1.12, 1.03, 0.46);
-    // ceiling conduits + soft lilac lamp
-    lpipe(anzug, -1.9, 4.42, -0.62, -1.9, 3.36, -0.62, 0.05, m.steel);
-    lpipe(anzug, 1.9, 4.42, -0.66, 1.9, 3.36, -0.66, 0.04, m.lilac);
-    const al = new THREE.PointLight(0xb9a4ff, 3.4, 6, 2);
-    al.position.set(0, 2.9, 0.1); anzug.add(al);
-  }
-  addCol(8.08, 10, -5.05, -0.55);
+  buildAnzugBooth({ scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic });
 
   // =========================================================================
   // Animation: flight of the trade rocket inside the orbit window
