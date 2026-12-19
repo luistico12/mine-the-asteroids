@@ -90,9 +90,9 @@ export function installHUD(ui) {
   };
 
   const toolLine = (tool, ts) => {
-    if (tool.kind === 'melee') return `Schlag ${fmt1(ts.power)} · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
-    if (tool.kind === 'drill') return `Bohren ${fmt1(ts.power * ts.rate)}/s · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
-    if (tool.kind === 'beam') return `Leistung ${fmt1(ts.power * ts.rate)}/s · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'melee') return `Hieb ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'drill') return `Bohren ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'beam') return `Strahl ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
     return `Salve ${fmt1(tool.interval / ts.rate)} s · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
   };
 
