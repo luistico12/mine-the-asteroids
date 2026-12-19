@@ -179,7 +179,7 @@ export function interiorPart1(S) {
   box(0.4, 3.4, 0.07, hazardMat, 3.15, 1.8, 10.82);
   wallPlane(signTex('HANGAR 01 · NA-1', '#ffb14a'), 3.4, 0.44, 0, 4.2, 10.82, Math.PI);
 
-  // --- left wall (crew cabin + engine room sit against it) ---
+  // --- left wall (the crew cabin sits against it) ---
   box(0.3, ROOM.h, RMD + 0.3, matWallSide, -10.15, ROOM.h / 2, RMZ);
   box(0.36, 0.34, RMD, matDark, -9.97, 0.17, RMZ);
   // --- right wall with two round portholes ---
