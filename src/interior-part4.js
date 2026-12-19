@@ -16,7 +16,8 @@ export function interiorPart4(S) {
     { id: 'werkzeuge', x: -7.55, z: 0.3, r: 2.2, label: 'Werkstatt · Werkzeuge & Upgrades', short: 'Werkstatt' },
     { id: 'anzug', x: 7.4, z: -2.8, r: 2.3, label: 'Anzug · Module & Upgrades', short: 'Anzug' },
     { id: 'holo', x: HOLO.x, z: HOLO.z + 2.35, r: 2.35, label: 'Holo-Tisch · Schiffsbau & Geschütze', short: 'Holo-Tisch' },
-    { id: 'bett', x: -7.95, z: -4.65, r: 1.85, label: 'Koje · Schlafen bis zum nächsten Tag', short: 'Koje' },
+    { id: 'bett', x: -7.75, z: -4.95, r: 1.5, label: 'Untere Koje · Schlafen bis zum nächsten Tag', short: 'Koje' },
+    { id: 'bett_oben', x: -7.55, z: -6.45, r: 1.4, label: 'Obere Koje · Schlafen bis zum nächsten Tag', short: 'Koje' },
     // The hangar lander can be boarded from every side.
     { id: 'lander', x: LANDER_SPOT.x, z: LANDER_SPOT.z, r: 5.2, label: 'Lander besteigen · Zurück zum Asteroiden', short: 'Lander' },
   ];
