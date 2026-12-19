@@ -51,3 +51,15 @@ npm install
 npm run dev
 npm run build
 ```
+
+`npm run build` fetches the Kenney source packs from kenney.nl into `public/kenney/` if they are missing (fresh clone, CI); a checkout that already contains the files skips the download. If kenney.nl is unreachable, the build still succeeds and the game keeps its procedural fallback models.
+
+## Credits
+
+3D assets by [Kenney](https://kenney.nl/) (CC0 1.0, public domain):
+
+- *Space Kit* – asteroid and crystal rocks, cargo craft (trade shuttle), satellite dish, gun turrets, rover, barrels, generator
+- *Space Station Kit* – cargo containers, skip, loose rocks, planet display, computer terminal
+- *Modular Space Kit* – loose cables
+
+All models are loaded from `public/kenney/` at runtime. Space Kit models are recoloured and lit to match the game; the Space Station and Modular kits keep their colour-map textures. The Planets pack from the same source is 2D artwork and is not used. The original licence files are in `public/kenney/*/License.txt`.
