@@ -1,5 +1,5 @@
 import {
-  ITEMS, ITEM_ORDER, TOOLS, SHIP_GUNS, getStats, toolStats, runClock, runTotal, cargoWeight,
+  ITEMS, ITEM_ORDER, TOOLS, SHIP_GUNS, getStats, toolStats, runClock, runTotal, cargoWeight, cargoMaxFor,
   shipCargoKg, shipCargoValue,
 } from './data.js';
 import { updateMenuCamera, waypointData, radarData } from './hud-data.js';
@@ -38,6 +38,8 @@ export function createLoop(ctx) {
     const { world, player, interior, ui, touch, camera, renderer } = env();
     if (!world || !renderer) return;
     if (player) player.state.freeMouse = state.mode === 'playing' && !isTouchOn() && document.pointerLockElement !== getCanvas();
+    const tool = TOOLS[(player && player.state && player.state.toolIndex) || 0] || TOOLS[0];
+    const cargoMax = cargoMaxFor(stats, tool.id);
     const clock = runClock(state);
     const total = runTotal(state);
     const radarRange = RADAR_RANGE * (stats.scannerMul || 1);
@@ -50,7 +52,6 @@ export function createLoop(ctx) {
       actions.tickToasts(dt);
       actions.updateShipGuns(dt, stats);
       const weight = cargoWeight(state.cargo);
-      const tool = TOOLS[player.state.toolIndex];
       const ts = toolStats(tool, stats);
       const near = world.nearestVein(player.pos);
       const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
@@ -64,7 +65,7 @@ export function createLoop(ctx) {
         airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul), airFrac: player.oxygen / stats.o2Max,
         jetFrac: player.jetFuel / stats.jetFuelMax,
         tool, toolStats: ts, toolIndex: player.state.toolIndex, flashlightOn: player.state.flashlightOn,
-        cargoWeight: weight, cargoMax: stats.cargoMax, ores,
+        cargoWeight: weight, cargoMax, ores,
         shipCargo: { kg: shipCargoKg(state.shipCargo), max: stats.shipHoldKg, value: shipCargoValue(state.shipCargo, clock.day) },
         ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
         radar: radarData(world, player), radarRange,
@@ -92,7 +93,7 @@ export function createLoop(ctx) {
         const ship = shipHud(stats);
         ui.updateInsideHUD({
           ...board, credits: state.credits, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul),
-          cargoWeight: weight, cargoMax: stats.cargoMax, ores,
+          cargoWeight: weight, cargoMax, ores,
           shipCargo: { kg: shipCargoKg(state.shipCargo), max: stats.shipHoldKg, value: shipCargoValue(state.shipCargo, clock.day) },
           ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
         });

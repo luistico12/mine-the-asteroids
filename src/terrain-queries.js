@@ -47,7 +47,7 @@ export function makeRaycast({ AST_CENTER, surfaceRadius }) {
 // pad is off limits and every shot lands away from the previous one so a
 // battery of guns spreads its fire over the whole rock instead of one hole.
 const MIN_TARGET_DOT = 0.985; // about 10° between consecutive hits
-export function makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, isProtected, surfaceRadius }) {
+export function makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, onPlatform, surfaceRadius }) {
   const _stDir = new THREE.Vector3(), _stA = new THREE.Vector3(), _stB = new THREE.Vector3(), _stTarget = new THREE.Vector3();
   const _stLast = new THREE.Vector3(0, 1, 0);
   let hasLast = false;
@@ -73,7 +73,7 @@ export function makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, isProtec
       const f = loc.face;
       const ci = clamp(Math.floor((loc.u - f.u0) / f.du), 0, f.na - 1);
       const cj = clamp(Math.floor((loc.v - f.v0) / f.dv), 0, f.nb - 1);
-      if (f.top && isProtected(f.u0 + ci * f.du, f.v0 + cj * f.dv + LANDER.z)) continue;
+      if (f.top && onPlatform(f.u0 + ci * f.du, f.v0 + cj * f.dv + LANDER.z)) continue;
       _stLast.set(ux, uy, uz); hasLast = true;
       return _stTarget.set(AST_CENTER.x + ux * sr, AST_CENTER.y + uy * sr, AST_CENTER.z + uz * sr);
     }

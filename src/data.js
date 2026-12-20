@@ -142,10 +142,13 @@ export const TOOLS = [
   },
 ];
 
-// Tool tanks: one shared upgrade path raises the tank intake for every tool
-// (10 kg at the start, 60 kg at level 1 = 6x, +25 kg per further level up to
-// 160 kg). Each tool also has its own tank that adds a percentage on top –
-// better tools get more percent and cost more per level.
+// Suit hold + tool tanks: the suit itself carries CARGO_BASE_KG. Every tool
+// has a tank on top of that, raised by one shared upgrade path (10 kg at the
+// start, 60 kg at level 1, +25 kg per further level up to 160 kg). Each tool
+// also has its own tank that adds a percentage on top – better tools get more
+// percent and cost more per level. The active tool's tank is the extra cargo
+// capacity shown in the HUD and used for collecting.
+export const CARGO_BASE_KG = 46.4;
 export const TOOL_TANK_ALL_ID = 'werkzeugtanks';
 export const TOOL_TANKS = TOOLS.map((t) => ({ id: `tank_${t.id}`, tool: t.id, name: `${t.name}-Tank`, icon: 'tank' }));
 export const TOOL_TANK_BASE_KG = 10;
@@ -157,6 +160,8 @@ export const toolTankKg = (level = 0) => {
   const l = Math.max(0, Math.floor(level || 0));
   return l <= 0 ? TOOL_TANK_BASE_KG : TOOL_TANK_FIRST_KG + TOOL_TANK_STEP_KG * (l - 1);
 };
+// Cargo capacity for the active tool: suit base plus that tool's tank in kg.
+export const cargoMaxFor = (stats, toolId = 'pickaxe') => CARGO_BASE_KG + ((stats && stats.toolTanks && stats.toolTanks[toolId]) || 0);
 
 // Ship guns fire at the asteroid on their own while you dig. Levels are
 // counts of mounted guns (0..3), never "stages".
@@ -189,10 +194,9 @@ const gunNum = (v) => String(v).replace('.', ',');
 const gunLine = (kind, l) => `Schaden\u00a0${gunNum(SHIP_GUNS[kind].power[l])} · Radius\u00a0${gunNum(SHIP_GUNS[kind].radius[l])}\u00a0m · alle\u00a0${gunNum(SHIP_GUNS[kind].intervals[l])}\u00a0s`;
 const gunNow = (kind, l) => (l === 0 ? 'Nicht montiert' : gunLine(kind, l));
 const gunNext = (kind, l) => gunLine(kind, l + 1);
-const tankNow = (l) => `${toolTankKg(l)} kg Aufnahme pro Hieb`;
-const tankNext = (l) => `${toolTankKg(l + 1)} kg Aufnahme pro Hieb`;
+const tankNow = (l) => `${toolTankKg(l)} kg Tank`;
+const tankNext = (l) => `${toolTankKg(l + 1)} kg Tank`;
 const holdText = (l) => `${shipHoldKg(l).toLocaleString('de-DE')} kg`;
-const CARGO_BASE_KG = 46.4;
 
 const toolUpgrade = (t, cost) => ({
   id: t.id, cat: 'werkzeuge', name: t.name, icon: t.icon, max: 1, baseCost: cost, costMul: 1, tool: true, req: t.req,
@@ -203,8 +207,8 @@ const tankUpgrade = (t, i) => {
   const pct = TOOL_TANK_PCT[i] || 20;
   return {
     id: tk.id, cat: 'werkzeuge', name: tk.name, icon: 'tank', max: 5, baseCost: TOOL_TANK_COST[i] || 420, costMul: 1.75, reqTool: t.id, tank: true, tankPct: pct,
-    desc: `Ein größerer Zusatztank für ${t.name}: Jede Stufe erhöht die Aufnahme um ${pct} % – zusätzlich zu den gemeinsamen Werkzeugtanks.`,
-    now: (l) => `+${pct * l} % Aufnahme`, next: (l) => `+${pct * (l + 1)} % Aufnahme`,
+    desc: `Ein größerer Zusatztank für ${t.name}: Jede Stufe erhöht das Tankvolumen um ${pct} % – zusätzlich zu den gemeinsamen Werkzeugtanks. Mehr Tankvolumen heißt mehr Frachtkapazität und mehr Aufnahme pro Hieb.`,
+    now: (l) => `+${pct * l} % Tank`, next: (l) => `+${pct * (l + 1)} % Tank`,
   };
 };
 const gunUpgrade = (kind) => {
@@ -224,7 +228,7 @@ export const UPGRADES = [
   toolUpgrade(TOOLS[5], 58000),
   // --- Werkzeuge: gemeinsamer Tank-Pfad für alle Werkzeuge ---
   { id: TOOL_TANK_ALL_ID, cat: 'werkzeuge', name: 'Werkzeugtanks', icon: 'tank', max: 5, baseCost: 900, costMul: 2.0, tank: true,
-    desc: `Ein Satz großer Auffangtanks für alle Werkzeuge: Bei jedem Hieb saugt der Tank bis zu ${toolTankKg(1)} kg Erz aus der getroffenen Ader – zusätzlich zum normalen Abbau. Jede weitere Stufe bringt ${TOOL_TANK_STEP_KG} kg mehr.`,
+    desc: `Ein Satz großer Werkzeugtanks für alle Werkzeuge. Der Tank des aktiven Werkzeugs kommt zur Frachtkapazität des Anzugs (${CARGO_BASE_KG.toString().replace('.', ',')} kg) hinzu und saugt bei jedem Hieb bis zu ${toolTankKg(1)} kg Erz aus der getroffenen Ader. Stufe 1 bringt ${toolTankKg(1)} kg Tank, jede weitere +${TOOL_TANK_STEP_KG} kg bis ${toolTankKg(5)} kg.`,
     now: (l) => tankNow(l), next: (l) => tankNext(l) },
   // --- Werkzeuge: Zusatztanks je Werkzeug (Prozent) ---
   ...TOOLS.map((t, i) => tankUpgrade(t, i)),
@@ -414,7 +418,6 @@ export function getStats(upgrades, custom = null) {
     rangeBonus: 2.5 * lv('reichweite'),
     yieldMul: (1 + 0.1 * lv('glueck') + 0.15 * lv('feinabsiebung')) * diff.yieldMul,
     scannerMul: 1 + 0.10 * lv('scanner'),
-    cargoMax: CARGO_BASE_KG,
     sellMul: 1 + 0.08 * lv('verdichter') + 0.10 * lv('handelslizenz'),
     cargoLossFrac: Math.max(0.15, 0.5 - 0.05 * lv('sicherungsnetz')),
     jetFuelMax: 100 + 25 * lv('jetpack'),

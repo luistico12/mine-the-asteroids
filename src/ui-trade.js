@@ -93,16 +93,19 @@ export function createTradeView(ui, handlers) {
     if (!arrived) {
       const u = lt >= 0 ? Math.min(1, lt / TRADE_DUR) : 0;
       const e = u < 0.001 ? 0 : 1 - Math.pow(1 - u, 1.9);
-      let rx = P0.x + Math.sin(t * 1.7) * 1.4 * k, ry = P0.y + Math.sin(t * 2.3) * 1.8 * k, ang = -0.72, sc = k * 0.95;
+      // Keep the trade rocket large enough to follow in the short orbit
+      // window (the window is only ~100-150 px tall on most screens).
+      const rk = Math.max(k * 1.5, 0.62);
+      let rx = P0.x + Math.sin(t * 1.7) * 1.4 * rk, ry = P0.y + Math.sin(t * 2.3) * 1.8 * rk, ang = -0.72, sc = rk;
       const flying = lt >= 0 && u > 0;
       if (flying) {
         const p = bez(e), p2 = bez(Math.min(1, e + 0.01));
-        rx = p.x; ry = p.y; ang = Math.atan2(p2.y - p.y, p2.x - p.x); sc = k * (0.95 - 0.4 * e);
-        for (let i = 0; i < 16; i++) {
-          const uu = e - i * 0.013; if (uu < 0) break;
+        rx = p.x; ry = p.y; ang = Math.atan2(p2.y - p.y, p2.x - p.x); sc = rk * (1 - 0.2 * e);
+        for (let i = 0; i < 18; i++) {
+          const uu = e - i * 0.012; if (uu < 0) break;
           const q = bez(uu);
-          g.fillStyle = `rgba(255,${170 - i * 5},${90 - i * 3},${0.55 * (1 - i / 16)})`;
-          g.beginPath(); g.arc(q.x, q.y, Math.max(1, k * (3.4 - i * 0.18)), 0, Math.PI * 2); g.fill();
+          g.fillStyle = `rgba(255,${180 - i * 5},${100 - i * 3},${0.62 * (1 - i / 18)})`;
+          g.beginPath(); g.arc(q.x, q.y, Math.max(1.3, k * (5.2 - i * 0.27)), 0, Math.PI * 2); g.fill();
         }
       }
       g.save(); g.translate(rx, ry); g.rotate(ang); g.scale(sc, sc);

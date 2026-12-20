@@ -15,7 +15,11 @@ import { createTerrainDig } from './terrain-dig.js';
 // ---------------------------------------------------------------------------
 export const ASTEROID_R = 58;
 export const DIG = { x0: -40, x1: 40, z0: -40, z1: 40, cs: 0.8, maxDepth: ASTEROID_R + 4 };
-export const LANDER = { x: 0, z: -13, flatR: 5.6, protectR: 3.0 };
+// Lander pad and its landing platform: a flat steel slab (half-size
+// platformHalf, platformTop above the pad, platformThick deep) on which the
+// lander stands. The rock under the slab is NOT locked: it goes down to the
+// core like the rest of the asteroid and can be dug away from the side.
+export const LANDER = { x: 0, z: -13, flatR: 5.6, platformHalf: 3.6, platformTop: 0.08, platformThick: 1.0 };
 export const ORE_UNITS_PER_M3 = 1.1;
 export const ROCK_UNITS_PER_M3 = 0.75;
 export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
@@ -52,12 +56,10 @@ function makeRng(seed) {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-// The rock under the lander is protected in a 3 m circle so it keeps its
-// footing; beyond that the flat pad and the whole rest of the asteroid can be
-// mined freely.
-export function isProtected(x, z) {
-  const dx = x - LANDER.x, dz = z - LANDER.z;
-  return dx * dx + dz * dz < LANDER.protectR * LANDER.protectR;
+// Footprint of the landing platform (x/z in top-face coordinates). Ship guns
+// leave this square alone; the miner digs the rock under it from the side.
+export function onPlatform(x, z) {
+  return Math.abs(x - LANDER.x) <= LANDER.platformHalf && Math.abs(z - LANDER.z) <= LANDER.platformHalf;
 }
 
 // --- Top-face coordinate helpers (local x/z around the lander) --------------
@@ -353,8 +355,8 @@ export function createTerrain(ctx) {
 
   // Vertex updates, digging and height queries (terrain-dig.js)
   const editor = createTerrainDig({
-    faces, topFace, R, maxDepth, AST_CENTER, DIG, LANDER, isProtected, faceParam,
-    oreAtPoint, oreRemovedAt, surfaceNormalAt,
+    faces, topFace, R, maxDepth, AST_CENTER, DIG, faceParam,
+    oreAtPoint, oreRemovedAt,
   });
   const { dig, redrawAll } = editor;
   const heightAt = (x, z) => {
@@ -401,7 +403,7 @@ export function createTerrain(ctx) {
     return { vein: best, dist: bestD, depth: best.depth, height };
   };
 
-  const shipTarget = makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, isProtected, surfaceRadius });
+  const shipTarget = makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, onPlatform, surfaceRadius });
 
   // -------------------------------------------------------------------------
   // Save / restore of the dug shape and remaining ore
@@ -512,11 +514,10 @@ export function createTerrain(ctx) {
     }
   };
 
-  // Real volume of the whole asteroid (every column down to the core, the
-  // protected lander pad aside) and how much of it is already gone. Uses the
+  // Real volume of the whole asteroid (every column down to the core, also
+  // under the landing platform) and how much of it is already gone. Uses the
   // exact same shell formula as dig(), so a fully mined asteroid sums up to
   // exactly diggableVolume.
-  const isProtectedCell = (f, i, j) => f.top && isProtected(f.u0 + i * f.du, f.v0 + j * f.dv + LANDER.z);
   const shellVolume = (area, topH, botH) => {
     const r1 = Math.max(0, R + topH), r0 = Math.max(0, R + botH);
     return area * (r1 * r1 * r1 - r0 * r0 * r0) / (3 * R * R);
@@ -525,7 +526,6 @@ export function createTerrain(ctx) {
   for (const f of faces) {
     for (let j = 0; j <= f.nb; j++) {
       for (let i = 0; i <= f.na; i++) {
-        if (isProtectedCell(f, i, j)) continue;
         const k = j * f.vx + i;
         diggableVolume += shellVolume(f.baseArea[k], f.orig[k], -R);
       }
@@ -536,7 +536,6 @@ export function createTerrain(ctx) {
     for (const f of faces) {
       for (let j = 0; j <= f.nb; j++) {
         for (let i = 0; i <= f.na; i++) {
-          if (isProtectedCell(f, i, j)) continue;
           const k = j * f.vx + i;
           if (f.h[k] >= f.orig[k] - 1e-4) continue;
           vol += shellVolume(f.baseArea[k], f.orig[k], f.h[k]);
@@ -548,7 +547,7 @@ export function createTerrain(ctx) {
 
   return {
     faces, topFace, veins, markers, heightAt, dig, raycast, oreAtPoint, nearestVein, update,
-    isProtected, shipTarget, serialize, restore, reset,
+    onPlatform, shipTarget, serialize, restore, reset,
     surfaceRadius, origRadius, surfaceNormalAt, radiusAt, topWorld, topCoords,
     diggableVolume, dugVolume,
   };

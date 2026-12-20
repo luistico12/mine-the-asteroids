@@ -1,5 +1,5 @@
 import { audio } from './audio.js';
-import { SAVE_SLOTS, TOOLS, ITEMS, ROCK_ID, getStats, cargoWeight, newSaveState } from './data.js';
+import { SAVE_SLOTS, TOOLS, ITEMS, ROCK_ID, getStats, cargoWeight, cargoMaxFor, newSaveState } from './data.js';
 import { loadSave, applySave, deleteSaveSlot, getLastSlot, lastSaveInfo } from './persistence.js';
 
 const slotOf = (slot) => (Number.isFinite(slot) && slot >= 0 && slot < SAVE_SLOTS ? Math.floor(slot) : 0);
@@ -12,6 +12,7 @@ export function createHandlers(ctx) {
     getState: () => state,
     getSettings: () => state.settings,
     getStats: () => getStats(state.upgrades, state.custom),
+    getCargoMax: () => cargoMaxFor(getStats(state.upgrades, state.custom), ctx.getToolId ? ctx.getToolId() : 'pickaxe'),
     getOrbitTheta: () => { const w = env().world; return w && w.station && w.station.state ? w.station.state.theta : 0; },
     onSleepWake: () => wakeUp(),
     onMenuAction: (action) => {
@@ -77,7 +78,7 @@ export function createHandlers(ctx) {
       startGame();
     },
     onBuyUpgrade: (id) => actions.buyUpgrade(id),
-    onSendTrade: () => actions.sendTradeRocket(),
+    onSendTrade: (id) => actions.sendTradeRocket(id),
     onSellShipLot: (id) => actions.sellShipLot(id),
     onCloseStation: () => closeStation(),
     onPauseAction: (action) => {
@@ -112,7 +113,10 @@ export function createPlayerHooks(ctx) {
     getStats: () => getStats(state.upgrades, state.custom),
     // Stop when not even one more piece of plain rock fits: the hold has to
     // be sold before digging continues (rock is the lightest common load).
-    canMine: () => cargoWeight(state.cargo) + ITEMS[ROCK_ID].weight <= getStats(state.upgrades, state.custom).cargoMax + 0.001,
+    canMine: () => {
+      const toolId = ctx.getToolId ? ctx.getToolId() : 'pickaxe';
+      return cargoWeight(state.cargo) + ITEMS[ROCK_ID].weight <= cargoMaxFor(getStats(state.upgrades, state.custom), toolId) + 0.001;
+    },
     onCargoFull: () => actions.onCargoFull(),
     onDig: (res) => actions.onDig(res),
     onOxygenEmpty: () => actions.handleOxygenEmpty(),

@@ -53,8 +53,10 @@ export function buildStation({ scene, T, earthPos, K = null }) {
   };
 
   const launchTradeRocket = () => {
-    // restart from the dock every time
-    if (rocket.parent !== group) scene.add(rocket);
+    // Restart from the dock every time, also when the previous rocket is still
+    // flying: put it back under the (moving) station group before resetting
+    // the local transform, then detach it into world space.
+    if (rocket.parent !== group) group.add(rocket);
     group.updateMatrixWorld(true);
     rocket.position.set(ROCKET_DOCK.x, ROCKET_DOCK.y, ROCKET_DOCK.z);
     rocket.rotation.set(0, Math.PI / 2, 0);
@@ -62,6 +64,7 @@ export function buildStation({ scene, T, earthPos, K = null }) {
     rocket.visible = true;
     rocket.updateMatrixWorld(true);
     scene.attach(rocket);
+    rocketState.fade = 1;
     _earth.copy(earthPos).sub(rocket.position).normalize();
     rocketState.flying = true;
     rocketState.t = 0;

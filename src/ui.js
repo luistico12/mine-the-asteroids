@@ -497,12 +497,13 @@ export function createUI(handlers) {
       const value = cargoValueOf(st.cargo, sellMul, day);
       const shipKg = shipCargoKg(st.shipCargo);
       const shipValue = shipCargoValue(st.shipCargo, day);
+      const cargoMax = handlers.getCargoMax ? handlers.getCargoMax() : 0;
       if (hints) hints.innerHTML = '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> verkaufen / starten</span><span><span class="key">Esc</span> schließen</span>';
       $('term-installed-label').textContent = 'GEWICHT';
-      $('term-installed').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(stats.cargoMax)} kg`;
+      $('term-installed').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(cargoMax)} kg`;
       if (rows.length === 0) {
         ui.tRow = 0;
-        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt deine Anzug-Fracht zur Erde – die Schiffsgeschütze füllen parallel das Schiffslager. Die Kurse wechseln jeden Tag.</p></div>`;
+        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt die ausgewählte Fracht zur Erde – die Schiffsgeschütze füllen parallel das Schiffslager. Die Kurse wechseln jeden Tag.</p></div>`;
       } else {
         ui.tRow = clamp(ui.tRow, 0, rows.length - 1);
         let idx = 0;
@@ -549,15 +550,34 @@ export function createUI(handlers) {
         buy.innerHTML = `Posten verkaufen<span class="buy-sub">+${fmtInt(gain)} cr</span>`;
         return;
       }
+      if (sel && sel.kind === 'cargo') {
+        const it = ITEMS[sel.id];
+        const n = st.cargo[sel.id] || 0;
+        const unit = Math.round(dayPrice(sel.id, day) * sellMul);
+        const gain = n * unit;
+        $('detail-icon').innerHTML = icon(it.icon);
+        $('detail-cat').textContent = 'Handelsrakete · Anzug-Fracht';
+        $('detail-name').textContent = it.name;
+        $('detail-desc').textContent = `Die Handelsrakete bringt nur deine ${it.name}-Ladung (${fmtInt(n)} Stk.) zur Erde und zahlt den vollen Tageskurs sofort aus. Der Rest der Fracht und das Schiffslager bleiben an Bord.`;
+        const statRows = [
+          ['BESTAND', `${fmtInt(n)} Stk. · ${fmtKg(n * it.weight)} kg`],
+          ['TAGESPREIS', `${fmtInt(unit)} cr ${trendTag(dayPriceMul(day, sel.id))}`],
+          ['ERLÖS', `${fmtInt(gain)} cr`],
+          ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(cargoMax)} kg`],
+        ];
+        if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
+        setStatsRows(statRows);
+        buy.disabled = gain <= 0;
+        buy.innerHTML = gain > 0 ? `Handelsrakete starten<span class="buy-sub">+${fmtInt(gain)} cr</span>` : 'Handelsrakete starten';
+        return;
+      }
       $('detail-icon').innerHTML = icon('rocket');
       $('detail-cat').textContent = 'Fracht zur Erde';
       $('detail-name').textContent = 'Handelsrakete';
-      $('detail-desc').textContent = owned.length
-        ? 'Die Handelsrakete bringt deine gesamte Anzug-Fracht – Gestein und Erz – zur Erde und zahlt den vollen Tageskurs sofort aus. Das Schiffslager bleibt unberührt.'
-        : 'Sobald du Gestein oder Erz im Anzug hast, bringt die Handelsrakete deine Ladung zur Erde. Das Schiffslager wird separat als Großposten verkauft. Die Kurse wechseln jeden Tag.';
+      $('detail-desc').textContent = 'Wähle links eine Gesteins- oder Erzart aus – die Handelsrakete bringt genau diese Ladung zur Erde und zahlt den vollen Tageskurs sofort aus. Jede weitere Sorte startet ihre eigene Rakete. Das Schiffslager wird separat als Großposten verkauft; die Kurse wechseln jeden Tag.';
       const statRows = [
         ['FRACHT', `${fmtSpace(total)} Stück`],
-        ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} kg`],
+        ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(cargoMax)} kg`],
         ['ERLÖS', `${fmtInt(value)} cr`],
       ];
       if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
@@ -636,8 +656,14 @@ export function createUI(handlers) {
       renderStation();
       return;
     }
-    if (ownedCargo(st).length === 0) { audio.deny(); renderStation(); return; }
-    const gain = handlers.onSendTrade();
+    if (!sel || sel.kind !== 'cargo') { audio.deny(); renderStation(); return; }
+    // Launch the trade rocket for the selected material only. Keep the
+    // selection on a remaining cargo row while there is any, so repeated
+    // Enter presses sell one material after another instead of jumping to a
+    // ship lot.
+    const gain = handlers.onSendTrade(sel.id);
+    const cargoLeft = ownedCargo(state()).length;
+    ui.tRow = cargoLeft > 0 ? Math.min(ui.tRow, cargoLeft - 1) : 0;
     renderStation();
     if (gain > 0) ui.playTradeLaunch(gain);
   };

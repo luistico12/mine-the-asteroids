@@ -212,10 +212,13 @@ export function createWorldFx({ scene, T, regTex, terrain, audio }) {
     m.group.position.copy(from);
   };
 
+  // Shot body from z=0 (tail) to z=1 (nose): the tail sits right at the muzzle
+  // when fired, so a shot never pokes out of the barrel before it launches.
+  const shotGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5);
   const shots = [];
   for (let i = 0; i < 10; i++) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, toneMapped: false, transparent: true, opacity: 0.95 });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
+    const mesh = new THREE.Mesh(shotGeo, mat);
     mesh.visible = false;
     mesh.frustumCulled = false;
     scene.add(mesh);
@@ -252,13 +255,8 @@ export function createWorldFx({ scene, T, regTex, terrain, audio }) {
     s.mat.opacity = 0.95;
     s.mesh.visible = true;
     s.mesh.scale.set(st.thick, st.thick, s.rail ? dist : st.len);
-    if (s.rail) {
-      s.mesh.position.copy(s.from).add(s.to).multiplyScalar(0.5);
-      s.mesh.lookAt(s.to);
-    } else {
-      s.mesh.position.copy(s.from);
-      s.mesh.lookAt(s.to);
-    }
+    s.mesh.position.copy(s.from);
+    s.mesh.lookAt(s.to);
   };
 
   const update = (dt, t) => {

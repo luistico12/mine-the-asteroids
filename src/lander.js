@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { LANDER } from './terrain.js';
 
 // ---------------------------------------------------------------------------
 // The landed ship ("Lander") on the asteroid and in the station hangar.
@@ -8,7 +9,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 // airlocks have their own steps, handrails and light bars.
 // Local space: +y is up, +z is the nose (cockpit). The hull stands on four legs.
 // ---------------------------------------------------------------------------
-export const LANDER_POS = { x: 0, z: -13 };
+export const LANDER_POS = { x: LANDER.x, z: LANDER.z };
 
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
@@ -49,7 +50,7 @@ function hazardTex() {
   });
 }
 
-export function buildLander({ regTex, scene, addCollider }) {
+export function buildLander({ regTex, scene, addCollider, platform = false }) {
   const group = new THREE.Group();
   group.position.set(LANDER_POS.x, 0, LANDER_POS.z);
   scene.add(group);
@@ -122,6 +123,40 @@ export function buildLander({ regTex, scene, addCollider }) {
     return m;
   };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+  // -------------------------------------------------------------------------
+  // Landing platform (asteroid only): a solid steel deck slab under the
+  // lander. It is a thin plate, not a pillar – the rock below it stays
+  // diggable from the side, so the platform can float over a hole.
+  // -------------------------------------------------------------------------
+  if (platform) {
+    const ph = LANDER.platformHalf, pt = LANDER.platformTop, pk = LANDER.platformThick;
+    // structural slab (top flush with the underside of the deck plate)
+    rb(ph * 2 + 0.14, pk - 0.12, ph * 2 + 0.14, 0.12, hullDark, 0, pt - 0.12 - (pk - 0.12) / 2, 0);
+    // light deck plate, top exactly at platformTop
+    rb(ph * 2, 0.12, ph * 2, 0.045, hullWarm, 0, pt - 0.06, 0);
+    // steel tread plates around the lander
+    for (const s of [-1, 1]) {
+      rb(ph * 2 - 1.2, 0.04, 0.72, 0.025, steelDark, 0, pt + 0.015, s * (ph - 0.95));
+      rb(0.72, 0.04, ph * 2 - 1.2, 0.025, steelDark, s * (ph - 0.95), pt + 0.015, 0);
+    }
+    // orange trim frame
+    for (const s of [-1, 1]) {
+      rb(ph * 2 - 0.9, 0.03, 0.075, 0.012, orange, 0, pt + 0.02, s * (ph - 0.56));
+      rb(0.075, 0.03, ph * 2 - 0.9, 0.012, orange, s * (ph - 0.56), pt + 0.02, 0);
+    }
+    // hazard-striped corner plates
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      box(0.5, 0.025, 0.5, hazardMat, sx * (ph - 0.3), pt + 0.016, sz * (ph - 0.3));
+    }
+    // deck beacons on the four corners
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      cyl(0.085, 0.1, 0.075, dark, sx * (ph - 0.3), pt + 0.04, sz * (ph - 0.3), 0, 0, 0, 12);
+      orb(0.048, sx * sz > 0 ? glowCyan : glowWarm, sx * (ph - 0.3), pt + 0.105, sz * (ph - 0.3), 10);
+    }
+    // solid slab collision for the miner; dig rays pass under it
+    addCollider(LANDER_POS.x, pt - pk / 2, LANDER_POS.z, ph * 2, pk, ph * 2, { digThrough: true });
+  }
 
   // -------------------------------------------------------------------------
   // Main hull: dark belly, cream cabin, orange belts, blue-grey panel insets

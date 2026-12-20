@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildLander } from './lander.js';
-import { createTerrain, ORE_TYPES, AST_CENTER, ASTEROID_R } from './terrain.js';
+import { createTerrain, ORE_TYPES, AST_CENTER, ASTEROID_R, LANDER } from './terrain.js';
 import { buildStation } from './station.js';
 import { terrainHeight, raySphere, rayBox, makeRng } from './world-util.js';
 import { buildSky, EARTH_POS } from './sky.js';
@@ -19,8 +19,8 @@ export function createWorld(renderer, T, K = null) {
   const textureList = [];
   const rnd = makeRng(20371216);
 
-  const addCollider = (cx, cy, cz, w, h, d) => {
-    colliders.push({ kind: 'box', minX: cx - w / 2, maxX: cx + w / 2, minY: cy - h / 2, maxY: cy + h / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+  const addCollider = (cx, cy, cz, w, h, d, extra = null) => {
+    colliders.push({ kind: 'box', minX: cx - w / 2, maxX: cx + w / 2, minY: cy - h / 2, maxY: cy + h / 2, minZ: cz - d / 2, maxZ: cz + d / 2, ...(extra || {}) });
   };
   const addSphereCollider = (x, y, z, r) => {
     colliders.push({ kind: 'sphere', x, y, z, r });
@@ -83,7 +83,7 @@ export function createWorld(renderer, T, K = null) {
   boulderGroup.name = 'boulders';
   scene.add(boulderGroup);
   const rockMat = null;
-  const lander = buildLander({ regTex, scene, addCollider });
+  const lander = buildLander({ regTex, scene, addCollider, platform: true });
   const station = buildStation({ scene, T, earthPos: earth.position, K });
 
   // -------------------------------------------------------------------------
@@ -108,18 +108,27 @@ export function createWorld(renderer, T, K = null) {
   // Digging helpers
   // -------------------------------------------------------------------------
   const _hitPoint = new THREE.Vector3();
+  // Solid slab of the landing platform (same box as its player collider).
+  const PLATFORM_BOX = {
+    minX: LANDER.x - LANDER.platformHalf, maxX: LANDER.x + LANDER.platformHalf,
+    minY: LANDER.platformTop - LANDER.platformThick, maxY: LANDER.platformTop,
+    minZ: LANDER.z - LANDER.platformHalf, maxZ: LANDER.z + LANDER.platformHalf,
+  };
   const raycastTerrain = (origin, dir, far) => {
     let blockDist = far;
     for (const b of colliders) {
+      if (b.digThrough) continue; // landing platform is handled below
       const t = b.kind === 'sphere' ? raySphere(origin, dir, b) : rayBox(origin, dir, b);
       if (t !== null && t < blockDist) blockDist = t;
     }
     const hit = terrain.raycast(origin, dir, Math.min(far, blockDist));
     if (!hit) return null;
     if (hit.dist >= blockDist - 0.01) return null;
+    // The platform slab blocks the view of the rock behind it. A ray that
+    // passes under the slab can still mine the rock below it from the side.
+    const tPlat = rayBox(origin, dir, PLATFORM_BOX);
+    if (tPlat !== null && tPlat < hit.dist - 0.01) return null;
     _hitPoint.set(hit.x, hit.y, hit.z);
-    const tc = terrain.topCoords(_hitPoint);
-    if (tc && terrain.isProtected(tc.x, tc.z)) return null;
     const vein = terrain.oreAtPoint(_hitPoint);
     return { point: _hitPoint.clone(), vein };
   };
