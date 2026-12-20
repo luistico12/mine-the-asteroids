@@ -28,6 +28,7 @@ export function createUI(handlers) {
     menuHoverArmed: false,
     pauseHoverArmed: false,
     radar: null,
+    radarLast: 0, radarRange: 0, compassHeading: null,
   };
   // The save card in the main menu shows the same Earth texture as the game.
   const thumbEarth = document.getElementById('save-card-earth');

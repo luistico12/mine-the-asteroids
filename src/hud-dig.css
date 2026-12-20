@@ -87,12 +87,12 @@ button { color: inherit; }
     linear-gradient(0deg, rgba(4, 7, 12, 0.82) 0%, rgba(4, 7, 12, 0) 34%);
 }
 .tagline {
-  margin-top: 18px; background: rgba(8, 12, 18, 0.72);
+  margin-top: 18px;
+  background: rgba(8, 12, 18, 0.86);
   border: 1px solid rgba(255, 177, 74, 0.42); border-radius: 8px;
   padding: 7px 14px 6px; box-shadow: none; transform: none;
   color: #ffd9a0; font-family: var(--font-body); font-weight: 700;
   font-size: clamp(13px, 1.3vw, 16px); letter-spacing: 0.01em;
-  backdrop-filter: blur(6px);
 }
 .menu-card { width: min(340px, 84vw); padding: 14px 12px; }
 #menu-list { gap: 2px; }
@@ -112,8 +112,7 @@ button { color: inherit; }
 #menu-list button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
 .save-card {
   width: min(280px, 30vw); padding: 12px 12px 14px; transform: rotate(1.2deg);
-  background: linear-gradient(180deg, rgba(19, 28, 41, 0.92) 0%, rgba(11, 17, 25, 0.94) 100%);
-  backdrop-filter: blur(6px);
+  background: linear-gradient(180deg, rgba(19, 28, 41, 0.97) 0%, rgba(11, 17, 25, 0.98) 100%);
 }
 .save-card h3 { color: #f1f5fa; margin: 10px 2px 2px; font-size: 20px; }
 .save-card p { color: #9fb0c2; font-size: 13px; font-weight: 600; }
@@ -127,10 +126,13 @@ button { color: inherit; }
   position: absolute; inset: 0;
   background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 58%, rgba(2, 4, 8, 0.55) 100%);
 }
-.hud-vignette.low { animation: naLowAir 1.05s ease-in-out infinite; }
+.hud-vignette.low {
+  box-shadow: inset 0 0 150px 34px rgba(255, 90, 60, 0.62);
+  animation: naLowAir 1.05s ease-in-out infinite;
+}
 @keyframes naLowAir {
-  0%, 100% { box-shadow: inset 0 0 110px 20px rgba(255, 90, 60, 0.42); }
-  50% { box-shadow: inset 0 0 170px 42px rgba(255, 90, 60, 0.7); }
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 
 /* Top counter */
@@ -145,11 +147,15 @@ button { color: inherit; }
 .na-day { margin-top: 2px; font-size: 12px; font-weight: 800; letter-spacing: 0.16em; color: var(--yellow); }
 .na-day span { color: #fff; }
 .na-shift { margin-top: 3px; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; color: #9fe3ff; }
+/* No CSS filter here: the canvas is redrawn every frame while looking around,
+   and a per-frame drop-shadow is very slow in Firefox. A static dark plate
+   behind the ribbon gives the same contrast for free. */
 .na-compass {
   position: absolute; top: 104px; left: 50%; transform: translateX(-50%);
   width: min(440px, 46vw); aspect-ratio: 880 / 132;
   pointer-events: none;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+  background: radial-gradient(ellipse 62% 88% at 50% 58%, rgba(4, 7, 12, 0.5) 0%, rgba(4, 7, 12, 0.22) 55%, rgba(4, 7, 12, 0) 100%);
+  border-radius: 50%;
 }
 .na-compass canvas { display: block; width: 100%; height: 100%; }
 
@@ -167,14 +173,14 @@ button { color: inherit; }
   animation: naWp 1.6s ease-in-out infinite;
 }
 .na-waypoint.edge { opacity: 0.72; }
-@keyframes naWp { 50% { box-shadow: 0 0 16px rgba(255, 177, 74, 1), 0 0 0 1px rgba(20, 23, 29, 0.8); } }
+@keyframes naWp { 50% { transform: rotate(45deg) scale(1.28); opacity: 0.78; } }
 
 /* Target readout */
 .na-target {
   position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%);
   min-width: 168px; padding: 5px 11px 6px; text-align: center;
-  background: rgba(6, 10, 16, 0.66); border: 1px solid var(--na-line); border-radius: 6px;
-  backdrop-filter: blur(4px); pointer-events: none;
+  background: rgba(6, 10, 16, 0.84); border: 1px solid var(--na-line); border-radius: 6px;
+  pointer-events: none;
 }
 .na-target-row { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13.5px; font-weight: 700; color: #eaf1f8; white-space: nowrap; }
 .na-target-row i { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; box-shadow: 0 0 8px currentColor; }
@@ -230,9 +236,11 @@ button { color: inherit; }
 /* HUD panels */
 .na-panel {
   position: absolute;
-  background: linear-gradient(180deg, rgba(11, 17, 26, 0.84) 0%, rgba(7, 11, 17, 0.88) 100%);
+  /* Solid dark panels instead of backdrop blur: blurring the animated WebGL
+     canvas every frame is a known frame-rate killer in Firefox/Zen. */
+  background: linear-gradient(180deg, rgba(11, 17, 26, 0.93) 0%, rgba(7, 11, 17, 0.95) 100%);
   border: 1px solid var(--na-line); border-radius: 10px;
-  padding: 10px 12px; backdrop-filter: blur(6px);
+  padding: 10px 12px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   pointer-events: none;
 }
@@ -476,9 +484,8 @@ body.touch-ui #touch-ui.on { display: block; pointer-events: auto; }
 .tbtn {
   position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
   margin: 0; padding: 0; border: 1px solid rgba(140, 180, 220, 0.45); border-radius: 50%;
-  background: rgba(12, 18, 28, 0.8); color: #dfe8f2;
+  background: rgba(12, 18, 28, 0.92); color: #dfe8f2;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(4px);
   font-family: var(--font-display); font-weight: 800;
   touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none; cursor: pointer;
 }
@@ -639,7 +646,6 @@ body.touch-ui .modal-close {
 #terminal-modal {
   justify-content: flex-start; align-items: stretch; padding: 0;
   background: linear-gradient(90deg, rgba(4, 8, 14, 0.95) 0%, rgba(4, 8, 14, 0.92) 30%, rgba(4, 8, 14, 0.55) 46%, rgba(4, 8, 14, 0) 66%);
-  backdrop-filter: none;
 }
 #terminal-modal .terminal-wrap {
   width: min(1080px, 66vw); height: 100%; max-height: 100%;

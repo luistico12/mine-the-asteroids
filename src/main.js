@@ -93,6 +93,9 @@ function applySettings() {
   renderer.setPixelRatio(Math.max(0.5, pr));
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = q >= 1;
+  // Shadows are refreshed by the game loop (see world.update); make sure the
+  // first frame after a quality change renders them with the new map size.
+  renderer.shadowMap.needsUpdate = true;
   world.setQuality(s);
   audio.setVolume(s.volume / 100);
   audio.setEnabled(s.sfx);
@@ -541,6 +544,12 @@ async function boot() {
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  // The sun only moves with the miner and the orbiting station changes slowly,
+  // so the shadow pass runs on demand (every frame while moving, otherwise a
+  // few times per second) instead of re-rendering the whole asteroid each
+  // frame while the player only looks around. This keeps Firefox/Zen smooth.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.setSize(window.innerWidth, window.innerHeight, false);
 
   camera = new THREE.PerspectiveCamera(menuFov(), window.innerWidth / window.innerHeight, 0.05, 900);

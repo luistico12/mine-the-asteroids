@@ -18,9 +18,16 @@ export function installHUD(ui) {
     return ui.radar;
   };
 
+  // The radar sweep is decorative: redrawing it 20 times a second instead of
+  // every frame keeps the 2D canvas cheap (Firefox rasterises 2D canvas much
+  // slower than Chromium).
+  const RADAR_INTERVAL_MS = 50;
   const drawRadar = (r, range = RADAR_RANGE) => {
     const rd = getRadar();
     if (!rd || !r) return;
+    const now = performance.now();
+    if (ui.radarRange === range && now - (ui.radarLast || 0) < RADAR_INTERVAL_MS) return;
+    ui.radarLast = now; ui.radarRange = range;
     const c = rd.ctx, W = rd.cv.width, cx = W / 2, cy = W / 2, R = W / 2 - 5;
     c.clearRect(0, 0, W, W);
     c.fillStyle = 'rgba(5,9,15,0.82)';
@@ -121,6 +128,10 @@ export function installHUD(ui) {
   const drawCompass = (heading) => {
     const c = getCompass();
     if (!c) return;
+    // Redraw only when the heading really changed; standing still keeps the
+    // last canvas image instead of repainting the ribbon every frame.
+    if (ui.compassHeading != null && Math.abs(heading - ui.compassHeading) < 0.02) return;
+    ui.compassHeading = heading;
     const g = c.ctx, W = c.cv.width, H = c.cv.height, cx = W / 2;
     g.clearRect(0, 0, W, H);
     g.globalCompositeOperation = 'source-over';
@@ -185,6 +196,9 @@ export function installHUD(ui) {
     ui.hudCache = {};
     ui.radar = null;
     ui.compass = null;
+    ui.radarLast = 0;
+    ui.radarRange = 0;
+    ui.compassHeading = null;
     ui.mode = 'playing';
   };
 
@@ -287,11 +301,13 @@ export function installHUD(ui) {
     updateCredits(d);
     if (d.heading != null) drawCompass(d.heading);
 
-    // lander waypoint
+    // lander waypoint (write styles only when the projected marker moved)
     const wp = $('hud-waypoint');
     if (wp) {
-      wp.style.transform = `translate3d(${d.waypoint.x.toFixed(1)}px, ${d.waypoint.y.toFixed(1)}px, 0)`;
-      wp.classList.toggle('edge', !d.waypoint.inFront);
+      const wt = `translate3d(${d.waypoint.x.toFixed(1)}px, ${d.waypoint.y.toFixed(1)}px, 0)`;
+      if (ui.hudCache.wpM !== wt) { ui.hudCache.wpM = wt; wp.style.transform = wt; }
+      const wedge = !d.waypoint.inFront;
+      if (ui.hudCache.wpEdge !== wedge) { ui.hudCache.wpEdge = wedge; wp.classList.toggle('edge', wedge); }
     }
     setText('hud-lander-dist', 'landerDist', String(Math.max(0, Math.round(d.waypoint.dist))));
 

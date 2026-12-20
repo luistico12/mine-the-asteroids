@@ -67,7 +67,7 @@ export function createMiningRingFx({ scene, T, regTex, terrain }) {
     point: new THREE.Vector3(), normal: new THREE.Vector3(0, 1, 0),
     boreLen: 0, boreCur: 0,
     shockPoint: new THREE.Vector3(), shockNormal: new THREE.Vector3(0, 1, 0), shockRadius: 1.2,
-    showShock: false, shockT: 0, shockDur: 0.36,
+    showShock: false, shockT: 0, shockDur: 0.36, stale: false,
   };
   const _ringQ = new THREE.Quaternion(), _ringN = new THREE.Vector3(), _boreQ = new THREE.Quaternion(), _boreOrigin = new THREE.Vector3();
   const BORE_MAX = 62; // matches the full dig depth down to the core
@@ -75,24 +75,35 @@ export function createMiningRingFx({ scene, T, regTex, terrain }) {
     // Depth of the current hole along the digging axis: how far a ray from the
     // hit point straight down the bore travels before it leaves the untouched
     // rock surface, or reaches rock again across the cavity.
+    // The original surface exit is cheap to find and caps the bore depth, so
+    // the solid-field ray march only has to cover that short distance (on a
+    // fresh surface a few steps instead of marching the full 62 m every frame).
     let d = Infinity;
-    _boreOrigin.copy(point).addScaledVector(normal, 0.12);
-    const hit = terrain.raycast(_boreOrigin, normal, BORE_MAX);
-    if (hit) d = hit.dist + 0.12;
     const ox = point.x - AST_CENTER.x, oy = point.y - AST_CENTER.y, oz = point.z - AST_CENTER.z;
-    for (let t = 0.2; t < BORE_MAX && t < d; t += 0.08) {
+    for (let t = 0.2; t < BORE_MAX; t += 0.08) {
       const px = ox + normal.x * t, py = oy + normal.y * t, pz = oz + normal.z * t;
       const pr = Math.hypot(px, py, pz) || 1;
       if (pr >= terrain.origRadius(px / pr, py / pr, pz / pr)) { d = t; break; }
+    }
+    if (d > 0.35) {
+      _boreOrigin.copy(point).addScaledVector(normal, 0.12);
+      const hit = terrain.raycast(_boreOrigin, normal, Math.min(BORE_MAX, d));
+      if (hit) d = Math.min(d, hit.dist + 0.12);
     }
     return d > 0.35 && d < Infinity ? Math.min(BORE_MAX, d) : 0;
   };
   const setMiningRing = (active, point, radius = 1.2) => {
     if (active && point) {
-      ring.point.copy(point);
-      terrain.surfaceNormalAt(point, ring.normal);
+      // The hover ring is refreshed every frame; skip the normal and bore
+      // probes while the aim point has not moved.
+      const same = ring.active && !ring.stale && ring.point.distanceToSquared(point) < 4e-6;
+      if (!same) {
+        ring.point.copy(point);
+        terrain.surfaceNormalAt(point, ring.normal);
+        ring.boreLen = measureBore(ring.point, ring.normal);
+      }
+      ring.stale = false;
       ring.targetRadius = radius;
-      ring.boreLen = measureBore(ring.point, ring.normal);
       ring.active = true;
     } else {
       ring.active = false;
@@ -104,15 +115,18 @@ export function createMiningRingFx({ scene, T, regTex, terrain }) {
     terrain.surfaceNormalAt(point, ring.normal);
     ring.targetRadius = radius; ring.radius = radius;
     ring.boreLen = measureBore(ring.point, ring.normal);
+    ring.stale = true;
     ring.pulse = dur; ring.pulseMax = dur;
     ring.shockPoint.copy(point);
     ring.shockNormal.copy(ring.normal);
     ring.shockRadius = radius;
     ring.showShock = true; ring.shockT = 0; ring.shockDur = 0.36;
   };
+  // Shockwaves (melee hits, missiles, ship guns) keep their own orientation so
+  // an explosion never tilts the hover ring or its bore column.
   const showShockAt = (point, radius, dur = 0.42) => {
-    terrain.surfaceNormalAt(point, ring.normal);
-    ring.shockPoint.copy(point); ring.shockNormal.copy(ring.normal); ring.shockRadius = radius;
+    terrain.surfaceNormalAt(point, ring.shockNormal);
+    ring.shockPoint.copy(point); ring.shockRadius = radius;
     ring.showShock = true; ring.shockT = 0; ring.shockDur = dur;
   };
 

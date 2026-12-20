@@ -133,24 +133,51 @@ export function createWorld(renderer, T, K = null) {
     return { point: _hitPoint.clone(), vein };
   };
 
-  const dig = (point, radius, maxLen) => terrain.dig(point, radius, maxLen);
-  const digGun = (point, radius, maxLen) => terrain.digGun(point, radius, maxLen);
+  // Terrain edits change what the sun shadow map has to show: refresh it on the
+  // next frame, even while the miner stands still.
+  const dig = (point, radius, maxLen) => {
+    const res = terrain.dig(point, radius, maxLen);
+    if (res.dugM3 > 0) renderer.shadowMap.needsUpdate = true;
+    return res;
+  };
+  const digGun = (point, radius, maxLen) => {
+    const res = terrain.digGun(point, radius, maxLen);
+    if (res.dugM3 > 0) renderer.shadowMap.needsUpdate = true;
+    return res;
+  };
   const groundPointTop = (x, z) => terrain.topWorld(x, z, terrain.heightAt(x, z));
 
   // -------------------------------------------------------------------------
   // Update + quality
   // -------------------------------------------------------------------------
   let elapsed = 0;
+  let shadowTimer = 0;
+  const SHADOW_REFRESH = 0.2; // seconds between shadow updates while nothing moves
 
   const update = (dt, t, playerPos, mode) => {
     elapsed = t;
     terrain.update(dt, t);
     station.update(dt, t, mode);
     sky.setEarthOrbit(station.state.theta);
+    let shadowMoved = false;
     if (playerPos) {
-      sun.target.position.set(playerPos.x, playerPos.y, playerPos.z);
-      sun.position.set(playerPos.x + 48, playerPos.y + 64, playerPos.z + 44);
+      // The sun follows the miner: its shadow camera only moves with the
+      // player, not with the view direction.
+      shadowMoved = sun.target.position.distanceToSquared(playerPos) > 1e-4;
+      if (shadowMoved) {
+        sun.target.position.set(playerPos.x, playerPos.y, playerPos.z);
+        sun.position.set(playerPos.x + 48, playerPos.y + 64, playerPos.z + 44);
+      }
       dust.position.set(playerPos.x, playerPos.y - 2, playerPos.z);
+    }
+    // Shadow map on demand: every frame while the player moves (the sun
+    // shifts), otherwise only a few times a second so the orbiting station,
+    // rockets and pulses still cast fresh shadows. Looking around no longer
+    // pays for a full extra render pass of the asteroid.
+    shadowTimer += dt;
+    if (shadowMoved || shadowTimer >= SHADOW_REFRESH) {
+      shadowTimer = 0;
+      renderer.shadowMap.needsUpdate = true;
     }
     // Earth (surface + clouds) + sky drift
     earthRig.surface.rotation.y += dt * 0.012;
@@ -190,6 +217,7 @@ export function createWorld(renderer, T, K = null) {
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
     sun.castShadow = q >= 1;
+    renderer.shadowMap.needsUpdate = true;
   };
 
   const stationMuzzle = (kind, index) => station.muzzleAt(kind, index);
@@ -203,7 +231,9 @@ export function createWorld(renderer, T, K = null) {
     raycastTerrain, dig, nearestVein: terrain.nearestVein,
     shipTarget: terrain.shipTarget,
     digGun,
-    serializeTerrain: terrain.serialize, restoreTerrain: terrain.restore, resetTerrain: terrain.reset,
+    serializeTerrain: terrain.serialize,
+    restoreTerrain: (data) => { const ok = terrain.restore(data); renderer.shadowMap.needsUpdate = true; return ok; },
+    resetTerrain: () => { terrain.reset(); renderer.shadowMap.needsUpdate = true; },
     setBeam: fx.setBeam, setImpact: fx.setImpact, setMiningRing: fx.setMiningRing, pulseMiningRing: fx.pulseMiningRing,
     spawnSparks: fx.spawnSparks, spawnDust: fx.spawnDust, explode: fx.explode, launchMissile: fx.launchMissile, fireShipShot: fx.fireShipShot,
     stationMuzzle, update, setQuality,
