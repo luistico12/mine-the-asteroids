@@ -162,7 +162,7 @@ export function panelScreen(kind, accent) {
         g.fillStyle = ores[i][0]; roundRect(g, 34, y, 20, 20, 5); g.fill();
         bar(64, y + 4, 270, 12, ores[i][1], ores[i][0]);
       }
-      const tiles = [['LAGERTANKS', '+1 600 kg'], ['FRACHTRAUM', '46,4 kg'], ['SICHERUNGSNETZ', '−5 % VERLUST']];
+      const tiles = [['LAGERTANKS', '+1 600 kg'], ['VERDICHTER', '+8 % ERLÖS'], ['SICHERUNGSNETZ', '−5 % VERLUST']];
       for (let i = 0; i < tiles.length; i++) {
         const x = 388, y = 96 + i * 84;
         g.fillStyle = 'rgba(255,255,255,0.05)'; roundRect(g, x, y, 336, 68, 14); g.fill();

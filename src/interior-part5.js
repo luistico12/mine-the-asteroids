@@ -9,7 +9,7 @@ import { placeInteriorEarth, EARTH_BASE } from './interior-sky.js';
 // Part 5 of the station interior: controller, interaction (terminals, beds,
 // usable seats) and the per-frame update loop.
 export function interiorPart5(S) {
-  const { SPOTS, addCol, addRug, box, camera, colliders, cyl, drawBoard, drawHoloScreen, drawPorthole, drawWindowOverlay, group, holoDust, holoEngineGlows, holoGuns, holoScan, holoSpin, hooks, lander, matCushionOchre, matDark, matFabricCream, matFabricNavy, matFabricRust, matFabricTeal, matHull, matOrange, matRed, matRug, matRugWarm, portholes, posterTex, rbox, scene, sky, terminals, torus, vistaSpin, wallPlane, world } = S;
+  const { SPOTS, addCol, addRug, box, camera, colliders, cyl, drawBoard, drawPorthole, drawWindowOverlay, group, holoEngineGlows, holoGuns, holoSpin, hooks, lander, matCushionOchre, matDark, matFabricCream, matFabricNavy, matFabricRust, matFabricTeal, matHull, matOrange, matRed, matRug, matRugWarm, portholes, posterTex, rbox, scene, sky, terminals, torus, vistaSpin, wallPlane, world } = S;
   const earth = sky ? sky.earth : null;
   const ALL_SPOTS = SPOTS.concat(SEAT_SPOTS);
 
@@ -289,21 +289,18 @@ export function interiorPart5(S) {
     if (lander && lander.beaconMat) lander.beaconMat.emissiveIntensity = 1.1 + pulse * 2.6;
     // freestanding holo terminal animation + gun loadout
     holoSpin.rotation.y += dt * 0.2;
-    holoSpin.position.set(HOLO.x, 2.2 + Math.sin(t * 1.1) * 0.035, HOLO.z);
-    if (holoScan) holoScan.position.y = 1.62 + ((t * 0.3) % 1) * 1.35;
-    if (holoDust) { holoDust.rotation.y = -t * 0.14; holoDust.position.y = 2.25 + Math.sin(t * 0.7) * 0.06; }
+    holoSpin.position.set(HOLO.x, 2.42 + Math.sin(t * 1.1) * 0.035, HOLO.z);
     for (let i = 0; i < holoEngineGlows.length; i++) holoEngineGlows[i].material.opacity = 0.4 + 0.22 * Math.sin(t * 5 + i * 1.7);
     const statsNow = hooks.getStats ? hooks.getStats() : null;
     if (statsNow) {
       const shipNow = statsNow.ship || {};
-      const sig = `${Object.keys(shipNow).map((k) => `${k}:${shipNow[k] && shipNow[k].lv ? shipNow[k].lv : 0}`).join(',')}|${statsNow.shipUpgrades || 0}|${statsNow.shipLevels || 0}/${statsNow.shipMax || 0}`;
+      const sig = Object.keys(shipNow).map((k) => `${k}:${shipNow[k] && shipNow[k].lv ? shipNow[k].lv : 0}`).join(',');
       if (sig !== holoSig) {
         holoSig = sig;
         for (const kind of Object.keys(holoGuns)) {
           const lv = shipNow[kind] && shipNow[kind].lv ? shipNow[kind].lv : 0;
           holoGuns[kind].forEach((g, i) => { g.visible = i < lv; });
         }
-        drawHoloScreen(statsNow);
       }
     }
     // live window HUD (progress + ore markers), redrawn a few times per second

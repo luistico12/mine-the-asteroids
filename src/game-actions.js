@@ -4,7 +4,7 @@ import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
   ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, SHIP_GUN_IDS, SHIP_GUNS,
   runTotal, runClock, upgradeCost, isUnlocked, getStats, cargoWeight, cargoValueOf, fmtInt,
-  shipCargoKg, shipDayPrice, toolTankKg, progressPerM3,
+  shipCargoKg, shipDayPrice, progressPerM3,
 } from './data.js';
 
 export const SHIP_KINDS = SHIP_GUN_IDS;
@@ -214,7 +214,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     const idx = player && player.state ? player.state.toolIndex : 0;
     const tool = TOOLS[idx] || TOOLS[0];
     const s = stats();
-    applyTankBonus(res, toolTankKg((s.toolTanks && s.toolTanks[tool.id]) || 0), s);
+    applyTankBonus(res, (s.toolTanks && s.toolTanks[tool.id]) || 0, s);
     collectOre(res, false, 1);
   }
 

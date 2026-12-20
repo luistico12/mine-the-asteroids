@@ -264,8 +264,9 @@ export function installHUD(ui) {
       $('hud-o2-bar').parentElement.classList.remove('mid', 'low');
       $('hud-jet-bar').style.width = '100%';
     }
+    setText('hud-o2-pct', 'airPct', '100 %');
     setText('hud-air-time', 'airTime', fmtTime(d.airTime));
-    setText('hud-jet-val', 'jetVal', '100 %');
+    setText('hud-jet-val', 'jetVal', '100');
     updateCargoShip(d);
   };
 
@@ -296,13 +297,14 @@ export function installHUD(ui) {
       bar.parentElement.classList.toggle('mid', airPct <= 0.5 && airPct > 0.25);
       bar.parentElement.classList.toggle('low', airPct <= 0.25);
     }
+    setText('hud-o2-pct', 'airPct', `${Math.round(airPct * 100)} %`);
     setText('hud-air-time', 'airTime', fmtTime(d.airTime));
     const jetPct = clamp(d.jetFrac, 0, 1);
     if (ui.hudCache.jetW !== Math.round(jetPct * 100)) {
       ui.hudCache.jetW = Math.round(jetPct * 100);
       $('hud-jet-bar').style.width = `${jetPct * 100}%`;
     }
-    setText('hud-jet-val', 'jetVal', `${Math.round(jetPct * 100)} %`);
+    setText('hud-jet-val', 'jetVal', String(Math.round(jetPct * 100)));
 
     // tool panel
     setText('hud-tool-name', 'toolName', d.tool.name);

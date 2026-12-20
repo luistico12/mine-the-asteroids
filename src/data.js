@@ -142,12 +142,21 @@ export const TOOLS = [
   },
 ];
 
-// One tank upgrade per tool: the tank takes in extra ore from the vein that
-// was hit, rated in kilograms per hit (10 kg at the start, +20 kg per level).
+// Tool tanks: one shared upgrade path raises the tank intake for every tool
+// (10 kg at the start, 60 kg at level 1 = 6x, +25 kg per further level up to
+// 160 kg). Each tool also has its own tank that adds a percentage on top –
+// better tools get more percent and cost more per level.
+export const TOOL_TANK_ALL_ID = 'werkzeugtanks';
 export const TOOL_TANKS = TOOLS.map((t) => ({ id: `tank_${t.id}`, tool: t.id, name: `${t.name}-Tank`, icon: 'tank' }));
 export const TOOL_TANK_BASE_KG = 10;
-export const TOOL_TANK_STEP_KG = 20;
-export const toolTankKg = (level = 0) => TOOL_TANK_BASE_KG + TOOL_TANK_STEP_KG * Math.max(0, level || 0);
+export const TOOL_TANK_FIRST_KG = 60;
+export const TOOL_TANK_STEP_KG = 25;
+export const TOOL_TANK_PCT = [10, 15, 20, 25, 30, 40];
+export const TOOL_TANK_COST = [420, 650, 950, 1400, 2100, 3200];
+export const toolTankKg = (level = 0) => {
+  const l = Math.max(0, Math.floor(level || 0));
+  return l <= 0 ? TOOL_TANK_BASE_KG : TOOL_TANK_FIRST_KG + TOOL_TANK_STEP_KG * (l - 1);
+};
 
 // Ship guns fire at the asteroid on their own while you dig. Levels are
 // counts of mounted guns (0..3), never "stages".
@@ -183,6 +192,7 @@ const gunNext = (kind, l) => gunLine(kind, l + 1);
 const tankNow = (l) => `${toolTankKg(l)} kg Aufnahme pro Hieb`;
 const tankNext = (l) => `${toolTankKg(l + 1)} kg Aufnahme pro Hieb`;
 const holdText = (l) => `${shipHoldKg(l).toLocaleString('de-DE')} kg`;
+const CARGO_BASE_KG = 46.4;
 
 const toolUpgrade = (t, cost) => ({
   id: t.id, cat: 'werkzeuge', name: t.name, icon: t.icon, max: 1, baseCost: cost, costMul: 1, tool: true, req: t.req,
@@ -190,10 +200,11 @@ const toolUpgrade = (t, cost) => ({
 });
 const tankUpgrade = (t, i) => {
   const tk = TOOL_TANKS[i];
+  const pct = TOOL_TANK_PCT[i] || 20;
   return {
-    id: tk.id, cat: 'werkzeuge', name: tk.name, icon: 'tank', max: 5, baseCost: 420, costMul: 1.7, reqTool: t.id,
-    desc: `Ein größerer Auffangtank für den ${t.name}: Bei jedem Hieb saugt er bis zu ${toolTankKg(1)} kg Erz aus der getroffenen Ader – zusätzlich zum normalen Abbau. Jede weitere Stufe bringt ${TOOL_TANK_STEP_KG} kg mehr.`,
-    now: (l) => tankNow(l), next: (l) => tankNext(l),
+    id: tk.id, cat: 'werkzeuge', name: tk.name, icon: 'tank', max: 5, baseCost: TOOL_TANK_COST[i] || 420, costMul: 1.75, reqTool: t.id, tank: true, tankPct: pct,
+    desc: `Ein größerer Zusatztank für ${t.name}: Jede Stufe erhöht die Aufnahme um ${pct} % – zusätzlich zu den gemeinsamen Werkzeugtanks.`,
+    now: (l) => `+${pct * l} % Aufnahme`, next: (l) => `+${pct * (l + 1)} % Aufnahme`,
   };
 };
 const gunUpgrade = (kind) => {
@@ -211,7 +222,11 @@ export const UPGRADES = [
   toolUpgrade(TOOLS[3], 7800),
   toolUpgrade(TOOLS[4], 22000),
   toolUpgrade(TOOLS[5], 58000),
-  // --- Werkzeuge: ein Tank-Upgrade je Werkzeug ---
+  // --- Werkzeuge: gemeinsamer Tank-Pfad für alle Werkzeuge ---
+  { id: TOOL_TANK_ALL_ID, cat: 'werkzeuge', name: 'Werkzeugtanks', icon: 'tank', max: 5, baseCost: 900, costMul: 2.0, tank: true,
+    desc: `Ein Satz großer Auffangtanks für alle Werkzeuge: Bei jedem Hieb saugt der Tank bis zu ${toolTankKg(1)} kg Erz aus der getroffenen Ader – zusätzlich zum normalen Abbau. Jede weitere Stufe bringt ${TOOL_TANK_STEP_KG} kg mehr.`,
+    now: (l) => tankNow(l), next: (l) => tankNext(l) },
+  // --- Werkzeuge: Zusatztanks je Werkzeug (Prozent) ---
   ...TOOLS.map((t, i) => tankUpgrade(t, i)),
   // --- Werkzeuge: allgemeine Verbesserungen ---
   { id: 'schlagkraft', cat: 'werkzeuge', name: 'Schlagkraft', icon: 'hammer', max: 5, baseCost: 320, costMul: 1.85,
@@ -262,14 +277,10 @@ export const UPGRADES = [
   { id: 'schubduesen', cat: 'anzug', name: 'Schubdüsen', icon: 'jetpack', max: 4, baseCost: 16000, costMul: 2.2, req: 'jetpack', reqLv: 3,
     desc: 'Große Hauptdüsen für den Jetpack. Jede Stufe bringt 25 % mehr Schub, um aus tiefen Schächten zu steigen.',
     now: (l) => `+${25 * l} % Schub`, next: (l) => `+${25 * (l + 1)} % Schub` },
-  // --- Lagerterminal: Lagertanks (kg), Frachtraum, Verdichter, Sicherungsnetz ---
+  // --- Lagerterminal: Lagertanks (kg), Verdichter, Sicherungsnetz ---
   { id: 'schiffslager', cat: 'lager', name: 'Lagertanks', icon: 'tank', max: 5, baseCost: 900, costMul: 1.8,
     desc: 'Zusätzliche Lagertanks für das Schiff. Die Geschütze können viel mehr Erz lagern, bevor das Schiffslager voll ist – und große Posten bringen beim Verkauf richtig viele Credits.',
     now: (l) => holdText(l), next: (l) => holdText(l + 1) },
-  { id: 'frachtraum', cat: 'lager', name: 'Frachtraum', icon: 'cargo', max: 5, baseCost: 400, costMul: 2.0,
-    desc: 'Zusätzliche Kisten im Frachtraum des Landers. Du kannst mehr Erz tragen, bevor du zum Lander musst.',
-    now: (l) => `${(46.4 + 15 * l).toFixed(1).replace('.', ',')} kg`,
-    next: (l) => `${(46.4 + 15 * (l + 1)).toFixed(1).replace('.', ',')} kg` },
   { id: 'verdichter', cat: 'lager', name: 'Verdichter', icon: 'sort', max: 4, baseCost: 600, costMul: 2.0,
     desc: 'Presst das Erz in kompakte Ballen. Die Handelsrakete zahlt für jede Ladung einen höheren Preis.',
     now: (l) => `+${8 * l} % Verkaufserlös`, next: (l) => `+${8 * (l + 1)} % Verkaufserlös` },
@@ -385,8 +396,13 @@ export function getStats(upgrades, custom = null) {
   }
   const tools = { pickaxe: true };
   for (const t of TOOLS) tools[t.id] = t.id === 'pickaxe' ? true : lv(t.id) > 0;
+  const tankBaseKg = toolTankKg(lv(TOOL_TANK_ALL_ID));
   const toolTanks = {};
-  for (const t of TOOLS) toolTanks[t.id] = lv(`tank_${t.id}`);
+  for (const t of TOOLS) {
+    const id = `tank_${t.id}`;
+    const pct = (UPGRADE_BY_ID[id] && UPGRADE_BY_ID[id].tankPct || 0) * lv(id);
+    toolTanks[t.id] = tankBaseKg * (1 + pct / 100);
+  }
   return {
     o2Max: 100 + 25 * lv('sauerstofftank'),
     o2DrainMul: Math.pow(0.8, lv('sauerstofffilter')) * Math.pow(0.85, lv('sauerstoffkompressor')) * diff.o2Mul,
@@ -398,7 +414,7 @@ export function getStats(upgrades, custom = null) {
     rangeBonus: 2.5 * lv('reichweite'),
     yieldMul: (1 + 0.1 * lv('glueck') + 0.15 * lv('feinabsiebung')) * diff.yieldMul,
     scannerMul: 1 + 0.10 * lv('scanner'),
-    cargoMax: 46.4 + 15 * lv('frachtraum'),
+    cargoMax: CARGO_BASE_KG,
     sellMul: 1 + 0.08 * lv('verdichter') + 0.10 * lv('handelslizenz'),
     cargoLossFrac: Math.max(0.15, 0.5 - 0.05 * lv('sicherungsnetz')),
     jetFuelMax: 100 + 25 * lv('jetpack'),

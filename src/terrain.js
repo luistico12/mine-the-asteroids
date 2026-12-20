@@ -15,7 +15,7 @@ import { createTerrainDig } from './terrain-dig.js';
 // ---------------------------------------------------------------------------
 export const ASTEROID_R = 58;
 export const DIG = { x0: -40, x1: 40, z0: -40, z1: 40, cs: 0.8, maxDepth: ASTEROID_R + 4 };
-export const LANDER = { x: 0, z: -13, flatR: 5.6 };
+export const LANDER = { x: 0, z: -13, flatR: 5.6, protectR: 3.0 };
 export const ORE_UNITS_PER_M3 = 1.1;
 export const ROCK_UNITS_PER_M3 = 0.75;
 export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
@@ -52,11 +52,12 @@ function makeRng(seed) {
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-// Only the small flat pad around the lander is protected; the whole rest of
-// the asteroid surface can be mined freely.
+// The rock under the lander is protected in a 3 m circle so it keeps its
+// footing; beyond that the flat pad and the whole rest of the asteroid can be
+// mined freely.
 export function isProtected(x, z) {
   const dx = x - LANDER.x, dz = z - LANDER.z;
-  return dx * dx + dz * dz < LANDER.flatR * LANDER.flatR;
+  return dx * dx + dz * dz < LANDER.protectR * LANDER.protectR;
 }
 
 // --- Top-face coordinate helpers (local x/z around the lander) --------------
@@ -400,7 +401,7 @@ export function createTerrain(ctx) {
     return { vein: best, dist: bestD, depth: best.depth, height };
   };
 
-  const shipTarget = makeShipTarget({ AST_CENTER, R, LANDER, clamp, faceForDir, isProtected, surfaceRadius });
+  const shipTarget = makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, isProtected, surfaceRadius });
 
   // -------------------------------------------------------------------------
   // Save / restore of the dug shape and remaining ore

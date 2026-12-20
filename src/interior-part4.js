@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { buildLander } from './lander.js';
 import { STATION_MOUNTS } from './station.js';
-import { UPGRADE_BY_ID } from './data.js';
 import { buildTerminals } from './terminals.js';
-import { HOLO, LANDER_SPOT, canvasTex, floorDecalTex } from './interior-tex.js';
+import { HOLO, LANDER_SPOT, canvasTex, floorDecalTex, holoGridTex } from './interior-tex.js';
 
 // Part 4 of the station interior: terminals, hangar lander, freestanding
 // 360° holo terminal for the shipyard.
@@ -19,7 +18,7 @@ export function interiorPart4(S) {
     { id: 'anzug', x: 7.4, z: -2.8, r: 2.3, label: 'Anzug · Module & Upgrades', short: 'Anzug' },
     // The holo terminal is a free-standing hologram: walk right up to it and
     // press E – it works directly from every side (no view direction needed).
-    { id: 'holo', x: HOLO.x, z: HOLO.z, r: 2.6, free: true, label: 'Holo-Terminal · Schiffsbau', short: 'Holo-Terminal' },
+    { id: 'holo', x: HOLO.x, z: HOLO.z, r: 3.1, free: true, label: 'Holo-Terminal · Schiffsbau', short: 'Holo-Terminal' },
     { id: 'bett', x: -7.75, z: -4.95, r: 1.5, label: 'Untere Koje · Schlafen bis zum nächsten Tag', short: 'Koje' },
     { id: 'bett_oben', x: -7.55, z: -6.45, r: 1.4, label: 'Obere Koje · Schlafen bis zum nächsten Tag', short: 'Koje' },
     // The hangar lander can be boarded from every side.
@@ -56,89 +55,53 @@ export function interiorPart4(S) {
   }
 
   // ---------------------------------------------------------------------------
-  // Freestanding holo terminal (shipyard): a round projector column with four
-  // console wings (one for every side) and the NA-1 hologram floating above.
-  // There is no old table, no front console block and no fixed viewing side:
-  // the terminal can be walked around and used from 360°.
+  // Freestanding holo terminal (shipyard): a wide round holo table sized to
+  // the NA-1 hologram above it, with four angled touch consoles around the
+  // rim (one per side) so it is used comfortably from every direction.
   // ---------------------------------------------------------------------------
-  const holoScreenCanvas = document.createElement('canvas');
-  holoScreenCanvas.width = 680; holoScreenCanvas.height = 190;
-  const holoScreenTex = new THREE.CanvasTexture(holoScreenCanvas);
-  holoScreenTex.colorSpace = THREE.SRGBColorSpace;
-  holoScreenTex.anisotropy = 4;
-  const GUN_LABELS = {
-    kanone: 'TURRET', autocannon: 'AUTOCANNON', seismic: 'SEISMISCH', raketen: 'RAKETEN', railgun: 'RAILGUN',
-    massdriver: 'MASS DRIVER', laserbeam: 'LASERSTRAHL', orbital: 'ORBITALSCHLAG', collapsar: 'KOLLAPSAR',
-  };
-  const drawHoloScreen = (stats) => {
-    const g = holoScreenCanvas.getContext('2d'), w = 680, h = 190;
-    const bg = g.createLinearGradient(0, 0, 0, h);
-    bg.addColorStop(0, '#0a1a29'); bg.addColorStop(0.6, '#0b1d2e'); bg.addColorStop(1, '#06101a');
-    g.fillStyle = bg; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(120,200,255,0.04)';
-    for (let y = 0; y < h; y += 4) g.fillRect(0, y, w, 2);
-    g.strokeStyle = '#5fd0ff'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
-    g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.fillStyle = '#5fd0ff'; g.fillRect(6, 6, w - 12, 44);
-    g.fillStyle = '#0a121c'; g.font = '800 26px "Baloo 2", "Nunito", Arial, sans-serif';
-    g.fillText('HOLO-TERMINAL · SCHIFFSBAU NA-1', 24, 29);
-    g.textAlign = 'right'; g.font = '700 18px "Nunito", Arial, sans-serif';
-    g.fillText('NA-1 · SCHIFFSBAU', w - 24, 29);
-    g.textAlign = 'left';
-    if (!stats) {
-      g.fillStyle = '#cfe8f8'; g.font = '700 26px "Baloo 2", "Nunito", Arial, sans-serif';
-      g.fillText('Module & Geschütze kaufen', 24, 92);
-      g.fillStyle = '#8fd4f2'; g.font = '600 20px "Nunito", Arial, sans-serif';
-      g.fillText('Direkt am Hologramm – von jeder Seite.', 24, 132);
-      holoScreenTex.needsUpdate = true;
-      return;
-    }
-    const ship = stats.ship || {};
-    const kinds = Object.keys(ship);
-    g.fillStyle = '#8fd4f2'; g.font = '700 19px "Nunito", Arial, sans-serif';
-    g.fillText(`MODULE ${stats.shipLevels || 0} / ${stats.shipMax || 0}`, 24, 70);
-    const owned = kinds.filter((k) => ((ship[k] && ship[k].lv) || 0) > 0).sort((a, b) => ship[b].lv - ship[a].lv);
-    const rest = kinds.filter((k) => !owned.includes(k));
-    const cols = owned.concat(rest).slice(0, 4).map((k, i) => ({ k, x: 24 + i * 162 }));
-    for (const { k, x } of cols) {
-      const lv = (ship[k] && ship[k].lv) || 0;
-      const max = (ship[k] && ship[k].max) || (UPGRADE_BY_ID[k] && UPGRADE_BY_ID[k].max) || 3;
-      g.fillStyle = lv > 0 ? '#ffcf8a' : 'rgba(143,180,205,0.6)';
-      g.font = '700 17px "Nunito", Arial, sans-serif';
-      g.fillText(GUN_LABELS[k] || String(k).toUpperCase(), x, 106);
-      g.fillStyle = lv > 0 ? '#f4fbff' : 'rgba(200,220,235,0.45)';
-      g.font = '800 30px "Baloo 2", "Nunito", Arial, sans-serif';
-      g.fillText(`${lv}/${max}`, x, 140);
-      for (let i = 0; i < Math.min(max, 5); i++) {
-        g.fillStyle = i < lv ? '#5fd0ff' : 'rgba(120,170,200,0.28)';
-        g.beginPath(); g.arc(x + 78 + i * 15, 136, 5.5, 0, Math.PI * 2); g.fill();
-      }
-    }
-    g.fillStyle = '#9fb6c9'; g.font = '600 16px "Nunito", Arial, sans-serif';
-    g.fillText(`Ausbau: ${stats.shipUpgrades || 0} Module (Feuerkraft · Kaliber · Feuerrate)`, 24, 172);
-    holoScreenTex.needsUpdate = true;
-  };
-  drawHoloScreen(null);
   const holoGuns = {};
-  let holoScan = null, holoDust = null;
   const holoEngineGlows = [];
   const holoSpin = new THREE.Group();
   {
     const hx = HOLO.x, hz = HOLO.z;
     const glowMap = T && T.glow && T.glow.map ? T.glow.map : null;
 
-    // --- clean freestanding projector: just a slim pedestal and the
-    // hologram above it – no console wings, no floor rings, no signs. The
-    // player walks right up to the hologram and uses it directly. ----------
-    cyl(0.56, 0.72, 0.14, 40, matDark, hx, 0.07, hz);           // foot
-    torus(0.62, 0.035, matOrange, hx, 0.15, hz);
-    cyl(0.3, 0.42, 0.42, 32, matSteel, hx, 0.34, hz);           // column
-    torus(0.38, 0.028, matCyan, hx, 0.57, hz);
-    cyl(0.34, 0.4, 0.1, 36, matDark, hx, 0.6, hz);              // projector lens
-    torus(0.35, 0.022, matCyan, hx, 0.655, hz);
+    // --- round holo table: wide plinth, projector drum, table top matching
+    // the 3.5 m hologram span above it --------------------------------------
+    cyl(1.72, 1.88, 0.16, 48, matDark, hx, 0.08, hz);           // foot
+    torus(1.84, 0.05, matOrange, hx, 0.17, hz);
+    cyl(0.86, 1.12, 0.46, 40, matSteel, hx, 0.39, hz);          // pedestal drum
+    torus(0.86, 0.035, matOrange, hx, 0.6, hz);
+    cyl(1.52, 1.4, 0.14, 48, matHull, hx, 0.69, hz);            // table top
+    torus(1.5, 0.045, matOrange, hx, 0.765, hz);                // table rim
+    cyl(1.3, 1.3, 0.035, 48, matDark, hx, 0.775, hz);           // projector deck
+    // projector lens in the middle of the deck
+    cyl(0.5, 0.58, 0.09, 40, matDark, hx, 0.83, hz);
+    torus(0.54, 0.03, matCyan, hx, 0.88, hz);
+    const lensDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.92, 56),
+      new THREE.MeshBasicMaterial({ map: holoGridTex(), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    );
+    lensDisc.rotation.x = -Math.PI / 2; lensDisc.position.set(hx, 0.796, hz); group.add(lensDisc);
+    // soft projector cone from the lens up into the hologram
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 0.58, 1.25, 40, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x4fd0ff, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    );
+    beam.position.set(hx, 1.48, hz); group.add(beam);
+    // four angled touch consoles around the rim
+    for (let i = 0; i < 4; i++) {
+      const wg = new THREE.Group();
+      wg.position.set(hx, 0, hz); wg.rotation.y = -(i * Math.PI) / 2; group.add(wg);
+      const tilt = new THREE.Group(); tilt.position.set(1.16, 0.83, 0); tilt.rotation.z = -0.32; wg.add(tilt);
+      rbox(0.62, 0.07, 0.34, 0.025, matDark, 0, 0, 0, tilt);
+      box(0.52, 0.014, 0.24, matGlass, 0, 0.043, 0, tilt);
+      box(0.1, 0.02, 0.05, matOrange, 0.2, 0.052, 0.11, tilt);
+      box(0.1, 0.02, 0.05, matCyan, 0.2, 0.052, -0.11, tilt);
+    }
 
     // --- hologram of station NA-1 -----------------------------------------
-    holoSpin.position.set(hx, 2.2, hz);
+    holoSpin.position.set(hx, 2.42, hz);
     group.add(holoSpin);
     const holoTilt = new THREE.Group();
     holoTilt.rotation.x = 0.38;
@@ -286,12 +249,12 @@ export function interiorPart4(S) {
       const list = mounts[kind] || [];
       for (let i = 0; i < list.length; i++) addHoloGun(kind, list[i]);
     }
-    const hl = new THREE.PointLight(0x5fd0ff, 6, 9, 2);
-    hl.position.set(hx, 1.9, hz); group.add(hl);
-    // Small collider around the slim pedestal only – the player can step
-    // right up to the hologram from every side.
-    addCol(hx - 0.62, hx + 0.62, hz - 0.62, hz + 0.62);
+    const hl = new THREE.PointLight(0x5fd0ff, 8, 10, 2);
+    hl.position.set(hx, 1.8, hz); group.add(hl);
+    // collider around the round table – the player can walk right up to it
+    // and use it from every side.
+    addCol(hx - 1.7, hx + 1.7, hz - 1.7, hz + 1.7);
   }
 
-  Object.assign(S, { SPOTS, terminals, lander, holoScreenCanvas, holoScreenTex, drawHoloScreen, holoGuns, holoScan, holoDust, holoEngineGlows, holoSpin, LANDER_SCALE });
+  Object.assign(S, { SPOTS, terminals, lander, holoGuns, holoEngineGlows, holoSpin, LANDER_SCALE });
 }

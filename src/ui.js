@@ -345,7 +345,7 @@ export function createUI(handlers) {
   ];
   const groupTitle = (catId, u) => {
     if (catId === 'schiff') return u.cat === 'geschuetze' ? 'GESCHÜTZE' : 'SCHIFFSAUSBAU';
-    if (catId === 'werkzeuge') return u.tool ? 'WERKZEUGE' : u.reqTool ? 'WERKZEUG-TANKS' : 'WERKZEUG-VERBESSERUNGEN';
+    if (catId === 'werkzeuge') return u.tool ? 'WERKZEUGE' : u.tank ? 'WERKZEUG-TANKS' : 'WERKZEUG-VERBESSERUNGEN';
     if (catId === 'anzug') return 'ANZUG-MODULE';
     if (catId === 'lager') return 'AUSBAU · LAGERTANKS & MODULE';
     return '';
