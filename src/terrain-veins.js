@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 
-// Ore veins: spheres of ore spread over the whole asteroid surface.
+// Ore veins: spheres of ore spread over the whole asteroid, from the surface
+// all the way down to the core. Ore gets rarer with depth: every metre deeper
+// multiplies the chance of a vein by exp(-1 / DEPTH_SCALE), so shallow rock is
+// rich and the deep layers only hold a few scattered veins.
+const DEPTH_SCALE = 40;
+
 export function createVeins({ surfaceRadius, dirFromTop, rnd, R, AST_CENTER, LANDER, ORE_TYPES }) {
   const veins = [];
   const oreKeys = Object.keys(ORE_TYPES);
@@ -8,7 +13,7 @@ export function createVeins({ surfaceRadius, dirFromTop, rnd, R, AST_CENTER, LAN
   const addVein = (key, dir, r, depth) => {
     const type = ORE_TYPES[key];
     const sr = surfaceRadius(dir.x, dir.y, dir.z);
-    const rc = sr - depth;
+    const rc = Math.max(r * 0.25, sr - depth);
     const v = {
       id: veins.length, key, type, name: type.name,
       dx: dir.x, dy: dir.y, dz: dir.z,
@@ -22,21 +27,16 @@ export function createVeins({ surfaceRadius, dirFromTop, rnd, R, AST_CENTER, LAN
     return v;
   };
 
-  const nearVein = (dir, r, extra) => {
+  // True 3D distance between vein centres, so veins at different depths along
+  // the same direction can coexist without overlapping.
+  const nearVein = (dir, r, depth, extra) => {
     const sr = surfaceRadius(dir.x, dir.y, dir.z);
-    const px = AST_CENTER.x + dir.x * sr, py = AST_CENTER.y + dir.y * sr, pz = AST_CENTER.z + dir.z * sr;
+    const rc = Math.max(r * 0.25, sr - depth);
+    const cx = AST_CENTER.x + dir.x * rc, cy = AST_CENTER.y + dir.y * rc, cz = AST_CENTER.z + dir.z * rc;
     for (const v of veins) {
-      if (Math.hypot(px - v.wx, py - v.wy, pz - v.wz) < v.r + r + extra) return true;
+      if (Math.hypot(cx - v.c.x, cy - v.c.y, cz - v.c.z) < v.r + r + extra) return true;
     }
     return false;
-  };
-
-  // Vein centre depth below the surface in metres. Cheap ore sits in shallow
-  // outcrops; valuable crystals appear only in deeper rock layers.
-  const rollDepth = (type, r) => {
-    const [lo, hi] = type.depth;
-    const d = lo + rnd() * (hi - lo);
-    return Math.min(hi, Math.max(d, r * 0.45));
   };
 
   // A few shallow starter veins near the spawn so the first minutes have ore.
@@ -54,30 +54,50 @@ export function createVeins({ surfaceRadius, dirFromTop, rnd, R, AST_CENTER, LAN
     return Math.hypot(lx - LANDER.x, lz - LANDER.z) < LANDER.flatR + 2.4;
   };
 
-  // Every ore type gets its own golden-angle spiral over the whole sphere
-  // (all six faces), so each ore – including the cheap ones – is spread
-  // evenly across the entire asteroid from pole to pole. The spirals are
-  // phase-shifted so the ore types interleave and single veins stay distinct.
-  const _vdir = new THREE.Vector3();
-  const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-  oreKeys.forEach((key, ti) => {
+  // Every ore type gets its own veins over the whole ball. Directions are
+  // uniform on the sphere. The depth of every vein comes from a fixed target
+  // density (amount of ore per cubic metre ∝ exp(-depth / DEPTH_SCALE)): the
+  // depth is drawn from the inverse cumulative distribution of
+  // (R - depth)² · exp(-depth / DEPTH_SCALE), stratified over each ore type's
+  // veins. Shallow rock is dense; every metre deeper gets rarer, smoothly and
+  // without random clumps.
+  const density = (d) => {
+    const rr = Math.max(0, R - d);
+    return rr * rr * Math.exp(-d / DEPTH_SCALE);
+  };
+  const depthFor = (u, dMin, dMax) => {
+    const N = 64;
+    const ws = new Float64Array(N);
+    const dd = (dMax - dMin) / N;
+    let sum = 0;
+    for (let s = 0; s < N; s++) { ws[s] = density(dMin + (s + 0.5) * dd); sum += ws[s]; }
+    let target = Math.max(0, Math.min(0.999999, u)) * sum;
+    let s = 0;
+    while (s < N - 1 && target > ws[s]) { target -= ws[s]; s++; }
+    const frac = ws[s] > 0 ? target / ws[s] : 0;
+    return dMin + (s + frac) * dd;
+  };
+  oreKeys.forEach((key) => {
     const type = ORE_TYPES[key];
     const n = Math.max(0, type.count - (starters[key] || 0));
-    const phase = ti * 2.39996 + (rnd() - 0.5) * 1.2;
+    const [lo, hiBand] = type.depth;
+    let placed = 0;
     for (let i = 0; i < n; i++) {
-      const y0 = 1 - (i + 0.5) * 2 / n;
-      const a0 = i * GOLDEN + phase;
-      for (let tries = 0; tries < 300; tries++) {
-        const r = (type.rMin + rnd() * (type.rMax - type.rMin)) * 1.15;
-        // Widen the search around the spiral slot only when a slot is taken.
-        const spread = tries < 70 ? 0.07 : tries < 170 ? 0.16 : 0.34;
-        const y = Math.max(-0.97, Math.min(0.97, y0 + (rnd() - 0.5) * spread));
-        const a = a0 + (rnd() - 0.5) * (tries < 70 ? 0.45 : tries < 170 ? 1.0 : 2.4);
+      for (let tries = 0; tries < 250; tries++) {
+        const y = 1 - 2 * rnd();
+        const a = rnd() * Math.PI * 2;
         const rr = Math.sqrt(Math.max(0, 1 - y * y));
-        _vdir.set(Math.cos(a) * rr, y, Math.sin(a) * rr);
-        if (inLanderPad(_vdir.x, _vdir.y, _vdir.z)) continue;
-        if (nearVein(_vdir, r, 1.5)) continue;
-        addVein(key, _vdir.clone(), r, rollDepth(type, r));
+        const dx = Math.cos(a) * rr, dy = y, dz = Math.sin(a) * rr;
+        if (inLanderPad(dx, dy, dz)) continue;
+        const r = (type.rMin + rnd() * (type.rMax - type.rMin)) * 1.15;
+        const dMin = Math.max(lo, r * 0.45);
+        const dMax = Math.min(hiBand, R - r - 1.2);
+        if (dMax <= dMin) continue;
+        const u = (i + 0.15 + 0.7 * rnd()) / n;
+        const depth = depthFor(u, dMin, dMax);
+        if (nearVein(dx, dy, dz, r, depth, 0.6)) continue;
+        addVein(key, new THREE.Vector3(dx, dy, dz), r, depth);
+        placed++;
         break;
       }
     }

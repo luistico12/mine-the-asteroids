@@ -155,23 +155,23 @@ const gunStats = (name, icon, req, baseCost, costMul, intervals, radius, power, 
   id: name.id, name: name.name, icon, gun: true, req, baseCost, costMul, max: 3, intervals, radius, power, desc,
 });
 export const SHIP_GUNS = {
-  kanone: gunStats({ id: 'kanone', name: 'Turret' }, 'cannon', null, 1250, 2.1, [0, 4.2, 3.6, 3.0], [0, 1.7, 1.9, 2.1], [0, 0.4, 0.5, 0.6],
+  kanone: gunStats({ id: 'kanone', name: 'Turret' }, 'cannon', null, 500, 2.1, [0, 4.2, 3.6, 3.0], [0, 1.7, 1.9, 2.1], [0, 0.4, 0.5, 0.6],
     'Das erste Geschütz der Raumstation. Es feuert von allein auf den Asteroiden, während du gräbst. Jedes weitere Exemplar wird an einer freien Montage angebaut.'),
-  autocannon: gunStats({ id: 'autocannon', name: 'Autokanone' }, 'autocannon', 'kanone', 4000, 2.0, [0, 2.6, 2.2, 1.8], [0, 1.3, 1.45, 1.6], [0, 0.3, 0.38, 0.46],
+  autocannon: gunStats({ id: 'autocannon', name: 'Autokanone' }, 'autocannon', 'kanone', 1600, 2.0, [0, 2.6, 2.2, 1.8], [0, 1.3, 1.45, 1.6], [0, 0.3, 0.38, 0.46],
     'Schnellfeuer-Doppellauf. Kleine Einschläge, aber ein dichter Hagel, der die Turret-Flanken sauber nachzieht.'),
-  seismic: gunStats({ id: 'seismic', name: 'Seismisches Geschütz' }, 'seismic', 'autocannon', 10500, 2.0, [0, 8.5, 7.5, 6.5], [0, 2.8, 3.2, 3.6], [0, 0.6, 0.72, 0.85],
+  seismic: gunStats({ id: 'seismic', name: 'Seismisches Geschütz' }, 'seismic', 'autocannon', 4200, 2.0, [0, 8.5, 7.5, 6.5], [0, 2.8, 3.2, 3.6], [0, 0.6, 0.72, 0.85],
     'Schwere Ramme, die den Fels in Schwingung versetzt. Großer Wirkungsradius für breite Krater.'),
-  raketen: gunStats({ id: 'raketen', name: 'Raketenwerfer' }, 'missile', 'seismic', 22500, 2.0, [0, 7.5, 6.2, 5.2], [0, 2.6, 2.9, 3.2], [0, 0.62, 0.76, 0.9],
+  raketen: gunStats({ id: 'raketen', name: 'Raketenwerfer' }, 'missile', 'seismic', 9000, 2.0, [0, 7.5, 6.2, 5.2], [0, 2.6, 2.9, 3.2], [0, 0.62, 0.76, 0.9],
     'Vierfach-Raketenwerfer mit großem Sprengradius. Jeder Treffer bricht ein Stück Asteroid heraus.'),
-  railgun: gunStats({ id: 'railgun', name: 'Railgun' }, 'railgun', 'raketen', 55000, 2.0, [0, 10, 8.5, 7.0], [0, 2.2, 2.5, 2.8], [0, 0.85, 1.0, 1.15],
+  railgun: gunStats({ id: 'railgun', name: 'Railgun' }, 'railgun', 'raketen', 22000, 2.0, [0, 10, 8.5, 7.0], [0, 2.2, 2.5, 2.8], [0, 0.85, 1.0, 1.15],
     'Ein Wolframstab aus der Raumstation. Schlägt tiefe Schächte in den Fels und trifft fast immer.'),
-  massdriver: gunStats({ id: 'massdriver', name: 'Massenbeschleuniger' }, 'massdriver', 'railgun', 120000, 2.0, [0, 12, 10, 8.5], [0, 1.6, 1.8, 2.0], [0, 1.1, 1.3, 1.5],
+  massdriver: gunStats({ id: 'massdriver', name: 'Massenbeschleuniger' }, 'massdriver', 'railgun', 48000, 2.0, [0, 12, 10, 8.5], [0, 1.6, 1.8, 2.0], [0, 1.1, 1.3, 1.5],
     'Ein langes Rohr, das schwere Brocken im Dauerfeuer in die Oberfläche rammt. Extrem tiefe, schmale Schächte.'),
-  laserbeam: gunStats({ id: 'laserbeam', name: 'Laserstrahl' }, 'laserbeam', 'massdriver', 237500, 2.0, [0, 3.4, 2.8, 2.3], [0, 1.8, 2.0, 2.2], [0, 0.5, 0.62, 0.74],
+  laserbeam: gunStats({ id: 'laserbeam', name: 'Laserstrahl' }, 'laserbeam', 'massdriver', 95000, 2.0, [0, 3.4, 2.8, 2.3], [0, 1.8, 2.0, 2.2], [0, 0.5, 0.62, 0.74],
     'Ein gebündelter Dauerstrahl, der den Fels verdampft. Schnelle, saubere Schnitte über die ganze Oberfläche.'),
-  orbital: gunStats({ id: 'orbital', name: 'Orbitalschlag' }, 'orbital', 'laserbeam', 450000, 2.0, [0, 16, 13.5, 11], [0, 3.4, 3.9, 4.4], [0, 1.4, 1.65, 1.9],
+  orbital: gunStats({ id: 'orbital', name: 'Orbitalschlag' }, 'orbital', 'laserbeam', 180000, 2.0, [0, 16, 13.5, 11], [0, 3.4, 3.9, 4.4], [0, 1.4, 1.65, 1.9],
     'Goldene Lichtlanzen aus der Umlaufbahn. Ein einzelner Schlag reißt einen gewaltigen Krater in den Asteroiden.'),
-  collapsar: gunStats({ id: 'collapsar', name: 'Kollapsar' }, 'blackhole', 'orbital', 950000, 2.0, [0, 24, 20, 16], [0, 4.2, 4.8, 5.4], [0, 2.0, 2.4, 2.8],
+  collapsar: gunStats({ id: 'collapsar', name: 'Kollapsar' }, 'blackhole', 'orbital', 380000, 2.0, [0, 24, 20, 16], [0, 4.2, 4.8, 5.4], [0, 2.0, 2.4, 2.8],
     'Ein künstliches schwarzes Loch. Seine Spiralen saugen Fels und Trümmer in einem riesigen Radius ein.'),
 };
 export const SHIP_GUN_IDS = ['kanone', 'autocannon', 'seismic', 'raketen', 'railgun', 'massdriver', 'laserbeam', 'orbital', 'collapsar'];
@@ -191,7 +191,7 @@ const toolUpgrade = (t, cost) => ({
 const tankUpgrade = (t, i) => {
   const tk = TOOL_TANKS[i];
   return {
-    id: tk.id, cat: 'werkzeuge', name: tk.name, icon: 'tank', max: 5, baseCost: 1050, costMul: 1.7, reqTool: t.id,
+    id: tk.id, cat: 'werkzeuge', name: tk.name, icon: 'tank', max: 5, baseCost: 420, costMul: 1.7, reqTool: t.id,
     desc: `Ein größerer Auffangtank für den ${t.name}: Bei jedem Hieb saugt er bis zu ${toolTankKg(1)} kg Erz aus der getroffenen Ader – zusätzlich zum normalen Abbau. Jede weitere Stufe bringt ${TOOL_TANK_STEP_KG} kg mehr.`,
     now: (l) => tankNow(l), next: (l) => tankNext(l),
   };
@@ -206,73 +206,103 @@ const gunUpgrade = (kind) => {
 
 export const UPGRADES = [
   // --- Werkzeuge: Freischaltkette ---
-  toolUpgrade(TOOLS[1], 3000),
-  toolUpgrade(TOOLS[2], 8000),
-  toolUpgrade(TOOLS[3], 19500),
-  toolUpgrade(TOOLS[4], 55000),
-  toolUpgrade(TOOLS[5], 145000),
+  toolUpgrade(TOOLS[1], 1200),
+  toolUpgrade(TOOLS[2], 3200),
+  toolUpgrade(TOOLS[3], 7800),
+  toolUpgrade(TOOLS[4], 22000),
+  toolUpgrade(TOOLS[5], 58000),
   // --- Werkzeuge: ein Tank-Upgrade je Werkzeug ---
   ...TOOLS.map((t, i) => tankUpgrade(t, i)),
   // --- Werkzeuge: allgemeine Verbesserungen ---
-  { id: 'schlagkraft', cat: 'werkzeuge', name: 'Schlagkraft', icon: 'hammer', max: 5, baseCost: 800, costMul: 1.85,
+  { id: 'schlagkraft', cat: 'werkzeuge', name: 'Schlagkraft', icon: 'hammer', max: 5, baseCost: 320, costMul: 1.85,
     desc: 'Härtere Schläge und stärkere Strahlen. Jede Stufe bringt 15 % mehr Abbaulleistung – tiefere Hiebe und ein etwas größerer Zielkreis.',
     now: (l) => `+${15 * l} % Abbaulleistung`, next: (l) => `+${15 * (l + 1)} % Abbaulleistung` },
-  { id: 'tempo', cat: 'werkzeuge', name: 'Tempo', icon: 'bolt', max: 5, baseCost: 750, costMul: 1.85,
+  { id: 'tempo', cat: 'werkzeuge', name: 'Tempo', icon: 'bolt', max: 5, baseCost: 300, costMul: 1.85,
     desc: 'Schnellere Schwünge, Bohrer-Runden und Strahlen. Jede Stufe bringt 12 % mehr Abbaurate.',
     now: (l) => `+${12 * l} % Abbaurate`, next: (l) => `+${12 * (l + 1)} % Abbaurate` },
-  { id: 'reichweite', cat: 'werkzeuge', name: 'Reichweite', icon: 'range', max: 3, baseCost: 1000, costMul: 2.0,
+  { id: 'reichweite', cat: 'werkzeuge', name: 'Reichweite', icon: 'range', max: 3, baseCost: 400, costMul: 2.0,
     desc: 'Längere Arme und stärkere Fokussierung. Jede Stufe reicht 2,5 m weiter.',
     now: (l) => `+${(2.5 * l).toFixed(1).replace('.', ',')} m Reichweite`, next: (l) => `+${(2.5 * (l + 1)).toFixed(1).replace('.', ',')} m Reichweite` },
-  { id: 'glueck', cat: 'werkzeuge', name: 'Glück', icon: 'sort', max: 3, baseCost: 1625, costMul: 2.2,
+  { id: 'glueck', cat: 'werkzeuge', name: 'Glück', icon: 'sort', max: 3, baseCost: 650, costMul: 2.2,
     desc: 'Du triffst die ergiebigen Stellen. Jede Stufe bringt 10 % mehr Erz pro Abbau.',
     now: (l) => `+${10 * l} % Ausbeute`, next: (l) => `+${10 * (l + 1)} % Ausbeute` },
+  // --- Werkzeuge: Lategame ---
+  { id: 'tiefenbohrer', cat: 'werkzeuge', name: 'Tiefenbohrer', icon: 'drill', max: 5, baseCost: 18000, costMul: 2.25, req: 'schlagkraft', reqLv: 3,
+    desc: 'Verlängerte Bohrstangen und starke Fokussierlinsen für tiefe Schächte bis zum Kern. Jede Stufe gräbt 20 % tiefer pro Hieb.',
+    now: (l) => `+${20 * l} % Grabtiefe`, next: (l) => `+${20 * (l + 1)} % Grabtiefe` },
+  { id: 'feinabsiebung', cat: 'werkzeuge', name: 'Feinabsiebung', icon: 'sort', max: 5, baseCost: 26000, costMul: 2.3, req: 'glueck', reqLv: 3,
+    desc: 'Siebtrommeln trennen auch feine Erzkörner aus dem Staub. Jede Stufe bringt 15 % mehr Erz pro Abbau.',
+    now: (l) => `+${15 * l} % Ausbeute`, next: (l) => `+${15 * (l + 1)} % Ausbeute` },
   // --- Anzug ---
-  { id: 'scanner', cat: 'anzug', name: 'Mineralienscanner', icon: 'scanner', max: 6, baseCost: 750, costMul: 1.55,
+  { id: 'scanner', cat: 'anzug', name: 'Mineralienscanner', icon: 'scanner', max: 6, baseCost: 300, costMul: 1.55,
     desc: 'Ein stärkerer Scanner vergrößert den Radarradius. Jede Stufe reicht 10 % weiter über den Fels.',
     now: (l) => `Radar +${10 * l} % Reichweite`, next: (l) => `Radar +${10 * (l + 1)} % Reichweite` },
-  { id: 'sauerstofftank', cat: 'anzug', name: 'Sauerstofftank', icon: 'tank', max: 4, baseCost: 1125, costMul: 2.1,
+  { id: 'sauerstofftank', cat: 'anzug', name: 'Sauerstofftank', icon: 'tank', max: 4, baseCost: 450, costMul: 2.1,
     desc: 'Ein größerer Tank hält mehr Luft bereit. So bleibst du länger draußen, bevor du zum Lander zurückkehrst.',
     now: (l) => `${100 + 25 * l} O₂`, next: (l) => `${100 + 25 * (l + 1)} O₂` },
-  { id: 'sauerstofffilter', cat: 'anzug', name: 'Sauerstofffilter', icon: 'filter', max: 3, baseCost: 1625, costMul: 2.2,
+  { id: 'sauerstofffilter', cat: 'anzug', name: 'Sauerstofffilter', icon: 'filter', max: 3, baseCost: 650, costMul: 2.2,
     desc: 'Die Rückgewinnung im Helm spart Luft. Jede Stufe senkt den Verbrauch um 20 %.',
     now: (l) => `−${Math.round((1 - Math.pow(0.8, l)) * 100)} % Verbrauch`,
     next: (l) => `−${Math.round((1 - Math.pow(0.8, l + 1)) * 100)} % Verbrauch` },
-  { id: 'anzugmotor', cat: 'anzug', name: 'Anzugmotor', icon: 'boot', max: 4, baseCost: 950, costMul: 2.0,
+  { id: 'anzugmotor', cat: 'anzug', name: 'Anzugmotor', icon: 'boot', max: 4, baseCost: 380, costMul: 2.0,
     desc: 'Beinservos in den Stiefeln. Du gehst und läufst schneller über das Gestein.',
     now: (l) => `+${15 * l} % Tempo`, next: (l) => `+${15 * (l + 1)} % Tempo` },
-  { id: 'jetpack', cat: 'anzug', name: 'Jetpack-Düsen', icon: 'jetpack', max: 4, baseCost: 1300, costMul: 2.0,
+  { id: 'jetpack', cat: 'anzug', name: 'Jetpack-Düsen', icon: 'jetpack', max: 4, baseCost: 520, costMul: 2.0,
     desc: 'Stärkere Düsen und ein größerer Treibstofftank. So kommst du aus tiefen Kratern wieder heraus.',
     now: (l) => `${100 + 25 * l} Treibstoff · +${15 * l} % Schub`,
     next: (l) => `${100 + 25 * (l + 1)} Treibstoff · +${15 * (l + 1)} % Schub` },
-  { id: 'magnetstiefel', cat: 'anzug', name: 'Magnetstiefel', icon: 'shield', max: 3, baseCost: 1200, costMul: 2.0,
+  { id: 'magnetstiefel', cat: 'anzug', name: 'Magnetstiefel', icon: 'shield', max: 3, baseCost: 480, costMul: 2.0,
     desc: 'Haftsohlen für loses Gestein. Du springst höher und landest weicher.',
     now: (l) => `+${15 * l} % Sprungkraft`, next: (l) => `+${15 * (l + 1)} % Sprungkraft` },
+  // --- Anzug: Lategame ---
+  { id: 'sauerstoffkompressor', cat: 'anzug', name: 'Sauerstoffkompressor', icon: 'o2', max: 4, baseCost: 12000, costMul: 2.2, req: 'sauerstofffilter', reqLv: 3,
+    desc: 'Ein Hochdruckkompressor presst die Atemluft zusammen. Jede Stufe senkt den Verbrauch um weitere 15 %.',
+    now: (l) => `−${Math.round((1 - Math.pow(0.85, l)) * 100)} % Verbrauch`,
+    next: (l) => `−${Math.round((1 - Math.pow(0.85, l + 1)) * 100)} % Verbrauch` },
+  { id: 'schubduesen', cat: 'anzug', name: 'Schubdüsen', icon: 'jetpack', max: 4, baseCost: 16000, costMul: 2.2, req: 'jetpack', reqLv: 3,
+    desc: 'Große Hauptdüsen für den Jetpack. Jede Stufe bringt 25 % mehr Schub, um aus tiefen Schächten zu steigen.',
+    now: (l) => `+${25 * l} % Schub`, next: (l) => `+${25 * (l + 1)} % Schub` },
   // --- Lagerterminal: Lagertanks (kg), Frachtraum, Verdichter, Sicherungsnetz ---
-  { id: 'schiffslager', cat: 'lager', name: 'Lagertanks', icon: 'tank', max: 5, baseCost: 2250, costMul: 1.8,
+  { id: 'schiffslager', cat: 'lager', name: 'Lagertanks', icon: 'tank', max: 5, baseCost: 900, costMul: 1.8,
     desc: 'Zusätzliche Lagertanks für das Schiff. Die Geschütze können viel mehr Erz lagern, bevor das Schiffslager voll ist – und große Posten bringen beim Verkauf richtig viele Credits.',
     now: (l) => holdText(l), next: (l) => holdText(l + 1) },
-  { id: 'frachtraum', cat: 'lager', name: 'Frachtraum', icon: 'cargo', max: 5, baseCost: 1000, costMul: 2.0,
+  { id: 'frachtraum', cat: 'lager', name: 'Frachtraum', icon: 'cargo', max: 5, baseCost: 400, costMul: 2.0,
     desc: 'Zusätzliche Kisten im Frachtraum des Landers. Du kannst mehr Erz tragen, bevor du zum Lander musst.',
     now: (l) => `${(46.4 + 15 * l).toFixed(1).replace('.', ',')} kg`,
     next: (l) => `${(46.4 + 15 * (l + 1)).toFixed(1).replace('.', ',')} kg` },
-  { id: 'verdichter', cat: 'lager', name: 'Verdichter', icon: 'sort', max: 4, baseCost: 1500, costMul: 2.0,
+  { id: 'verdichter', cat: 'lager', name: 'Verdichter', icon: 'sort', max: 4, baseCost: 600, costMul: 2.0,
     desc: 'Presst das Erz in kompakte Ballen. Die Handelsrakete zahlt für jede Ladung einen höheren Preis.',
     now: (l) => `+${8 * l} % Verkaufserlös`, next: (l) => `+${8 * (l + 1)} % Verkaufserlös` },
-  { id: 'sicherungsnetz', cat: 'lager', name: 'Sicherungsnetz', icon: 'shield', max: 4, baseCost: 1050, costMul: 2.0,
+  { id: 'sicherungsnetz', cat: 'lager', name: 'Sicherungsnetz', icon: 'shield', max: 4, baseCost: 420, costMul: 2.0,
     desc: 'Netze im Frachtraum halten die Ladung fest. Bei Luftmangel verlierst du weniger Fracht.',
     now: (l) => `Frachtverlust ${Math.round((0.5 - 0.05 * l) * 100)} %`, next: (l) => `Frachtverlust ${Math.round((0.5 - 0.05 * (l + 1)) * 100)} %` },
+  // --- Lagerterminal: Lategame ---
+  { id: 'frachtkran', cat: 'lager', name: 'Frachtkran', icon: 'crate', max: 5, baseCost: 22000, costMul: 2.3, req: 'schiffslager', reqLv: 3,
+    desc: 'Ein Schwerlastkran stapelt die Erzblöcke dichter im Schiff. Jede Stufe bringt 2.400 kg mehr Schiffslager.',
+    now: (l) => `+${(2400 * l).toLocaleString('de-DE')} kg Schiffslager`,
+    next: (l) => `+${(2400 * (l + 1)).toLocaleString('de-DE')} kg Schiffslager` },
+  { id: 'handelslizenz', cat: 'lager', name: 'Handelslizenz', icon: 'sell', max: 5, baseCost: 30000, costMul: 2.35, req: 'verdichter', reqLv: 4,
+    desc: 'Eine feste Lizenz der Erde mit besseren Tageskursen. Jede Stufe bringt 10 % mehr Verkaufserlös auf alle Waren.',
+    now: (l) => `+${10 * l} % Verkaufserlös`, next: (l) => `+${10 * (l + 1)} % Verkaufserlös` },
   // --- Geschütze: Freischaltkette, jeweils Anzahl 0..3 ---
   ...SHIP_GUN_IDS.map(gunUpgrade),
   // --- Schiffsausbau: verbessert alle Geschütze ---
-  { id: 'feuerkraft', cat: 'schiff', name: 'Feuerkraft', icon: 'hammer', max: 5, baseCost: 1500, costMul: 1.85,
+  { id: 'feuerkraft', cat: 'schiff', name: 'Feuerkraft', icon: 'hammer', max: 5, baseCost: 600, costMul: 1.85,
     desc: 'Stärkere Munition für alle Geschütze der Raumstation. Jede Stufe bringt 12 % mehr Schaden.',
     now: (l) => `+${12 * l} % Geschützschaden`, next: (l) => `+${12 * (l + 1)} % Geschützschaden` },
-  { id: 'kaliber', cat: 'schiff', name: 'Kaliber', icon: 'range', max: 5, baseCost: 1750, costMul: 1.85,
+  { id: 'kaliber', cat: 'schiff', name: 'Kaliber', icon: 'range', max: 5, baseCost: 700, costMul: 1.85,
     desc: 'Größere Sprengwirkung für alle Geschütze. Jede Stufe bringt 8 % mehr Radius.',
     now: (l) => `+${8 * l} % Wirkungsradius`, next: (l) => `+${8 * (l + 1)} % Wirkungsradius` },
-  { id: 'feuerrate', cat: 'schiff', name: 'Feuerrate', icon: 'bolt', max: 5, baseCost: 1625, costMul: 1.85,
+  { id: 'feuerrate', cat: 'schiff', name: 'Feuerrate', icon: 'bolt', max: 5, baseCost: 650, costMul: 1.85,
     desc: 'Schnellere Nachladung für alle Geschütze. Jede Stufe bringt 8 % mehr Schussrate.',
     now: (l) => `+${8 * l} % Schussrate`, next: (l) => `+${8 * (l + 1)} % Schussrate` },
+  // --- Schiffsausbau: Lategame ---
+  { id: 'reaktorkern', cat: 'schiff', name: 'Reaktorkern', icon: 'gear', max: 5, baseCost: 32000, costMul: 2.3, req: 'feuerkraft', reqLv: 3,
+    desc: 'Ein zweiter Reaktorkern versorgt alle Geschütze mit mehr Energie. Jede Stufe bringt 15 % mehr Schaden und 10 % mehr Schussrate.',
+    now: (l) => `+${15 * l} % Schaden · +${10 * l} % Schussrate`, next: (l) => `+${15 * (l + 1)} % Schaden · +${10 * (l + 1)} % Schussrate` },
+  { id: 'zielcomputer', cat: 'schiff', name: 'Zielcomputer', icon: 'target', max: 4, baseCost: 28000, costMul: 2.3, req: 'kaliber', reqLv: 3,
+    desc: 'Ein Rechner lenkt die Einschläge der Geschütze. Jede Stufe bringt 10 % mehr Wirkungsradius.',
+    now: (l) => `+${10 * l} % Wirkungsradius`, next: (l) => `+${10 * (l + 1)} % Wirkungsradius` },
 ];
 
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -289,7 +319,7 @@ const owned = (upgrades, id) => id === 'pickaxe' || (upgrades[id] || 0) > 0;
 export function isUnlocked(u, upgrades) {
   if (!u) return false;
   if ((upgrades[u.id] || 0) > 0) return true;
-  if (u.req && !owned(upgrades, u.req)) return false;
+  if (u.req && (upgrades[u.req] || 0) < (u.reqLv || 1)) return false;
   if (u.reqTool && !owned(upgrades, u.reqTool)) return false;
   return true;
 }
@@ -299,7 +329,7 @@ export function isVisible(u, upgrades) {
   if ((upgrades[u.id] || 0) > 0) return true;
   if (!u.req && !u.reqTool) return true;
   if (u.reqTool) return owned(upgrades, u.reqTool);
-  return owned(upgrades, u.req);
+  return (upgrades[u.req] || 0) >= (u.reqLv || 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -332,9 +362,9 @@ export function difficultyOf(state) {
 export function getStats(upgrades, custom = null) {
   const lv = (id) => upgrades[id] || 0;
   const diff = DIFFICULTIES.find((d) => d.id === (custom && custom.difficulty)) || DIFFICULTIES[1];
-  const shipPow = 1 + 0.12 * lv('feuerkraft');
-  const shipRad = 1 + 0.08 * lv('kaliber');
-  const shipRate = 1 + 0.08 * lv('feuerrate');
+  const shipPow = (1 + 0.12 * lv('feuerkraft')) * (1 + 0.15 * lv('reaktorkern'));
+  const shipRad = (1 + 0.08 * lv('kaliber')) * (1 + 0.10 * lv('zielcomputer'));
+  const shipRate = (1 + 0.08 * lv('feuerrate')) * (1 + 0.10 * lv('reaktorkern'));
   const gun = (kind) => {
     const g = SHIP_GUNS[kind];
     const l = lv(kind);
@@ -359,26 +389,27 @@ export function getStats(upgrades, custom = null) {
   for (const t of TOOLS) toolTanks[t.id] = lv(`tank_${t.id}`);
   return {
     o2Max: 100 + 25 * lv('sauerstofftank'),
-    o2DrainMul: Math.pow(0.8, lv('sauerstofffilter')) * diff.o2Mul,
+    o2DrainMul: Math.pow(0.8, lv('sauerstofffilter')) * Math.pow(0.85, lv('sauerstoffkompressor')) * diff.o2Mul,
     speedMul: 1 + 0.15 * lv('anzugmotor'),
     powerMul: 1 + 0.15 * lv('schlagkraft'),
     powerLv: lv('schlagkraft'),
+    depthMul: 1 + 0.20 * lv('tiefenbohrer'),
     rateMul: 1 + 0.12 * lv('tempo'),
     rangeBonus: 2.5 * lv('reichweite'),
-    yieldMul: (1 + 0.1 * lv('glueck')) * diff.yieldMul,
+    yieldMul: (1 + 0.1 * lv('glueck') + 0.15 * lv('feinabsiebung')) * diff.yieldMul,
     scannerMul: 1 + 0.10 * lv('scanner'),
     cargoMax: 46.4 + 15 * lv('frachtraum'),
-    sellMul: 1 + 0.08 * lv('verdichter'),
+    sellMul: 1 + 0.08 * lv('verdichter') + 0.10 * lv('handelslizenz'),
     cargoLossFrac: Math.max(0.15, 0.5 - 0.05 * lv('sicherungsnetz')),
     jetFuelMax: 100 + 25 * lv('jetpack'),
-    jetThrustMul: 1 + 0.15 * lv('jetpack'),
+    jetThrustMul: (1 + 0.15 * lv('jetpack')) * (1 + 0.25 * lv('schubduesen')),
     jumpMul: 1 + 0.15 * lv('magnetstiefel'),
     tools,
     toolTanks,
     ship,
     shipLevels,
     shipMax,
-    shipHoldKg: shipHoldKg(lv('schiffslager')),
+    shipHoldKg: shipHoldKg(lv('schiffslager')) + 2400 * lv('frachtkran'),
     shipUpgrades: lv('feuerkraft') + lv('kaliber') + lv('feuerrate'),
     difficulty: diff,
   };
@@ -410,7 +441,7 @@ export function toolStats(tool, stats) {
     // Schlagkraft: more digging power per hit = a deeper chip and a slightly
     // larger target circle (the circle stays compact so hits remove little).
     radius: tool.radius * (1 + 0.04 * (stats.powerLv || 0)),
-    depth: tool.depth * stats.powerMul,
+    depth: tool.depth * stats.powerMul * (stats.depthMul || 1),
     rate: stats.rateMul,
   };
 }

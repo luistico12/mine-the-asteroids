@@ -70,7 +70,7 @@ export function createMiningRingFx({ scene, T, regTex, terrain }) {
     showShock: false, shockT: 0, shockDur: 0.36,
   };
   const _ringQ = new THREE.Quaternion(), _ringN = new THREE.Vector3(), _boreQ = new THREE.Quaternion(), _boreOrigin = new THREE.Vector3();
-  const BORE_MAX = 14; // matches the full dig depth of a shaft
+  const BORE_MAX = 62; // matches the full dig depth down to the core
   const measureBore = (point, normal) => {
     // Depth of the current hole along the digging axis: how far a ray from the
     // hit point straight down the bore travels before it leaves the untouched

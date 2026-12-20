@@ -399,17 +399,18 @@ export function createUI(handlers) {
     const cost = maxed ? 0 : upgradeCost(u, lv);
     const afford = st.credits >= cost;
     const prev = u.req ? UPGRADE_BY_ID[u.req] : u.reqTool ? UPGRADE_BY_ID[u.reqTool] : null;
+    const reqName = prev ? ((u.reqLv || 1) > 1 ? `${prev.name} Stufe ${u.reqLv}` : prev.name) : null;
     const buy = $('detail-buy');
     $('detail-icon').innerHTML = icon(locked ? 'lock' : u.icon);
     $('detail-cat').textContent = u.cat === 'geschuetze' ? 'Geschütz · Montage' : catLabel;
     $('detail-name').textContent = locked ? '???' : u.name;
     $('detail-desc').textContent = locked
-      ? `Gesperrt – kaufe zuerst ${prev ? prev.name : 'das vorherige Modul'}, dann wird dieses Modul freigeschaltet.`
+      ? `Gesperrt – kaufe zuerst ${reqName || 'das vorherige Modul'}, dann wird dieses Modul freigeschaltet.`
       : u.desc;
     if (locked) {
       setStatsRows([
         ['STATUS', 'Gesperrt'],
-        ['VORAUSSETZUNG', prev ? prev.name : '–'],
+        ['VORAUSSETZUNG', reqName || '–'],
         ['ANZAHL', `0 / ${u.max}`],
         ['KOSTEN', '–'],
       ]);

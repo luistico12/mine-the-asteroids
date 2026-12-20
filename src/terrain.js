@@ -13,9 +13,9 @@ import { createTerrainDig } from './terrain-dig.js';
 // The rock material samples its texture triplanar in world space, so steep
 // walls and dug holes never show stretched textures.
 // ---------------------------------------------------------------------------
-export const DIG = { x0: -40, x1: 40, z0: -40, z1: 40, cs: 0.8, maxDepth: 14 };
-export const LANDER = { x: 0, z: -13, flatR: 5.6 };
 export const ASTEROID_R = 58;
+export const DIG = { x0: -40, x1: 40, z0: -40, z1: 40, cs: 0.8, maxDepth: ASTEROID_R + 4 };
+export const LANDER = { x: 0, z: -13, flatR: 5.6 };
 export const ORE_UNITS_PER_M3 = 1.1;
 export const ROCK_UNITS_PER_M3 = 0.75;
 export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
@@ -23,15 +23,15 @@ export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
 // `count` is the number of veins of that ore on the whole asteroid, `depth` is
 // the band (in metres below the surface) where the vein centre may sit.
 export const ORE_TYPES = {
-  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, count: 20, depth: [1.0, 3.2], rMin: 1.9, rMax: 3.0, shape: 'crystal', roughness: 0.16, metalness: 0.15, emissiveIntensity: 0.95 },
-  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, count: 20, depth: [1.0, 3.6], rMin: 1.8, rMax: 2.9, shape: 'nugget', roughness: 0.5, metalness: 0.62, emissiveIntensity: 0.35 },
-  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, count: 12, depth: [1.8, 5.2], rMin: 1.5, rMax: 2.4, shape: 'nugget', roughness: 0.24, metalness: 0.9, emissiveIntensity: 0.75 },
-  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, count: 7, depth: [5.8, 7.8], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.14, metalness: 0.12, emissiveIntensity: 1.1 },
-  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, count: 3, depth: [10.0, 11.6], rMin: 1.2, rMax: 1.9, shape: 'crystal', roughness: 0.26, metalness: 0.28, emissiveIntensity: 1.35 },
-  kobalt: { key: 'kobalt', name: 'Kobaltblau', tint: [0.72, 1.15, 2.2], spark: 0x8fc4ff, chunk: 0x4f8cf0, emissive: 0x1a3fa8, glow: 0x5fa8ff, count: 16, depth: [1.2, 4.4], rMin: 1.7, rMax: 2.8, shape: 'nugget', roughness: 0.34, metalness: 0.5, emissiveIntensity: 0.6 },
-  amethyst: { key: 'amethyst', name: 'Amethyst', tint: [1.55, 0.72, 2.3], spark: 0xe0b0ff, chunk: 0xb65cff, emissive: 0x5a1fb0, glow: 0xc070ff, count: 9, depth: [2.6, 6.2], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.15, metalness: 0.12, emissiveIntensity: 1.05 },
-  smaragd: { key: 'smaragd', name: 'Sternensmaragd', tint: [0.62, 2.05, 1.12], spark: 0x9dffc4, chunk: 0x3fd882, emissive: 0x0e7a3c, glow: 0x4fe08a, count: 6, depth: [7.2, 9.0], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.15, metalness: 0.12, emissiveIntensity: 1.0 },
-  rubin: { key: 'rubin', name: 'Rubin', tint: [2.25, 0.62, 0.82], spark: 0xff9db0, chunk: 0xff4d6a, emissive: 0x9a1030, glow: 0xff5878, count: 4, depth: [8.6, 10.2], rMin: 1.2, rMax: 1.9, shape: 'crystal', roughness: 0.13, metalness: 0.12, emissiveIntensity: 1.1 },
+  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, count: 34, depth: [1.0, 53], rMin: 1.9, rMax: 3.0, shape: 'crystal', roughness: 0.16, metalness: 0.15, emissiveIntensity: 0.95 },
+  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, count: 34, depth: [1.0, 53], rMin: 1.8, rMax: 2.9, shape: 'nugget', roughness: 0.5, metalness: 0.62, emissiveIntensity: 0.35 },
+  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, count: 24, depth: [1.8, 53], rMin: 1.5, rMax: 2.4, shape: 'nugget', roughness: 0.24, metalness: 0.9, emissiveIntensity: 0.75 },
+  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, count: 14, depth: [5.0, 53], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.14, metalness: 0.12, emissiveIntensity: 1.1 },
+  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, count: 5, depth: [9.0, 53], rMin: 1.2, rMax: 1.9, shape: 'crystal', roughness: 0.26, metalness: 0.28, emissiveIntensity: 1.35 },
+  kobalt: { key: 'kobalt', name: 'Kobaltblau', tint: [0.72, 1.15, 2.2], spark: 0x8fc4ff, chunk: 0x4f8cf0, emissive: 0x1a3fa8, glow: 0x5fa8ff, count: 28, depth: [1.2, 53], rMin: 1.7, rMax: 2.8, shape: 'nugget', roughness: 0.34, metalness: 0.5, emissiveIntensity: 0.6 },
+  amethyst: { key: 'amethyst', name: 'Amethyst', tint: [1.55, 0.72, 2.3], spark: 0xe0b0ff, chunk: 0xb65cff, emissive: 0x5a1fb0, glow: 0xc070ff, count: 18, depth: [2.6, 53], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.15, metalness: 0.12, emissiveIntensity: 1.05 },
+  smaragd: { key: 'smaragd', name: 'Sternensmaragd', tint: [0.62, 2.05, 1.12], spark: 0x9dffc4, chunk: 0x3fd882, emissive: 0x0e7a3c, glow: 0x4fe08a, count: 10, depth: [6.0, 53], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.15, metalness: 0.12, emissiveIntensity: 1.0 },
+  rubin: { key: 'rubin', name: 'Rubin', tint: [2.25, 0.62, 0.82], spark: 0xff9db0, chunk: 0xff4d6a, emissive: 0x9a1030, glow: 0xff5878, count: 7, depth: [7.5, 53], rMin: 1.2, rMax: 1.9, shape: 'crystal', roughness: 0.13, metalness: 0.12, emissiveIntensity: 1.1 },
 };
 
 const R = ASTEROID_R;
@@ -245,6 +245,7 @@ export function createTerrain(ctx) {
 
   // Which face does a direction from the asteroid centre hit? (box selection)
   const faceForDir = (dx, dy, dz) => {
+    if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) < 1e-9) return { face: faceById.top, u: 0, v: 0 };
     let best = Infinity, id = 'top';
     if (dx > 0) { const t = U1 / dx; if (t < best) { best = t; id = 'px'; } }
     else if (dx < 0) { const t = U0 / dx; if (t < best) { best = t; id = 'nx'; } }
@@ -287,16 +288,17 @@ export function createTerrain(ctx) {
   const _snA = new THREE.Vector3(), _snB = new THREE.Vector3(), _snP = new THREE.Vector3();
   const surfaceNormalAt = (p, out = new THREE.Vector3()) => {
     _snP.copy(p).sub(AST_CENTER);
-    const r = _snP.length() || 1;
+    const r = _snP.length();
+    if (r < 1e-4) { out.set(0, 1, 0); return out; }
     const nx = _snP.x / r, ny = _snP.y / r, nz = _snP.z / r;
     _snA.set(0, 1, 0); if (Math.abs(ny) > 0.9) _snA.set(1, 0, 0);
     _snA.cross(_snP.set(nx, ny, nz)).normalize();
     _snB.crossVectors(_snP, _snA).normalize();
-    const h0 = surfaceRadius(nx, ny, nz);
+    const h0 = Math.max(0.25, surfaceRadius(nx, ny, nz));
     // Sample about one metre to each side so the normal follows the rock
     // right at the hit point: natural slopes, crater floors and steep dug
-    // walls alike (the target ring and the dig column use this normal).
-    const eps = 1.0 / Math.max(1, h0);
+    // walls alike (the target ring and the dig circle use this normal).
+    const eps = Math.min(1.4, 1.0 / Math.max(0.5, h0));
     const hAt = (du, dv) => {
       const dx = nx + _snA.x * du + _snB.x * dv, dy = ny + _snA.y * du + _snB.y * dv, dz = nz + _snA.z * du + _snB.z * dv;
       const l = Math.hypot(dx, dy, dz) || 1;
@@ -304,7 +306,9 @@ export function createTerrain(ctx) {
     };
     const dA = (hAt(eps, 0) - hAt(-eps, 0)) / (2 * eps);
     const dB = (hAt(0, eps) - hAt(0, -eps)) / (2 * eps);
-    out.set(nx, ny, nz).addScaledVector(_snA, -dA / Math.max(1, h0)).addScaledVector(_snB, -dB / Math.max(1, h0)).normalize();
+    out.set(nx, ny, nz).addScaledVector(_snA, -dA / h0).addScaledVector(_snB, -dB / h0);
+    const ol = out.length();
+    if (!(ol > 1e-5)) out.set(nx, ny, nz); else out.divideScalar(ol);
     return out;
   };
 
@@ -360,8 +364,11 @@ export function createTerrain(ctx) {
   // Distance from the asteroid centre to the surface below a world point.
   const radiusAt = (p) => {
     _h.set(p.x - AST_CENTER.x, p.y - AST_CENTER.y, p.z - AST_CENTER.z);
-    const l = _h.length() || 1;
-    return surfaceRadius(_h.x / l, _h.y / l, _h.z / l);
+    const l = _h.length();
+    if (l < 1e-4) return 0.45;
+    // Keep a tiny stand-off at the very core so gravity, walking frame and
+    // camera always have a valid radial direction.
+    return Math.max(0.45, surfaceRadius(_h.x / l, _h.y / l, _h.z / l));
   };
 
   // -------------------------------------------------------------------------
@@ -412,7 +419,7 @@ export function createTerrain(ctx) {
     if (bin.length !== f.count * 2) return false;
     for (let k = 0; k < f.count; k++) {
       const dep = (bin.charCodeAt(k * 2) | (bin.charCodeAt(k * 2 + 1) << 8)) / 100;
-      f.h[k] = f.orig[k] - Math.min(maxDepth, dep);
+      f.h[k] = Math.max(-R, f.orig[k] - Math.min(maxDepth, dep));
     }
     return true;
   };
@@ -420,7 +427,7 @@ export function createTerrain(ctx) {
   const outerFaces = faces.filter((f) => !f.top);
   // Bumped whenever the vein layout changes, so older saves keep their craters
   // but start the new veins at full volume.
-  const VEIN_FORMAT = 5;
+  const VEIN_FORMAT = 6;
 
   const serialize = () => {
     const outerTotal = outerFaces.reduce((s, f) => s + f.count, 0);
@@ -453,7 +460,7 @@ export function createTerrain(ctx) {
             for (const f of outerFaces) {
               for (let k = 0; k < f.count; k++, o++) {
                 const dep = (bin.charCodeAt(o * 2) | (bin.charCodeAt(o * 2 + 1) << 8)) / 100;
-                f.h[k] = f.orig[k] - Math.min(maxDepth, dep);
+                f.h[k] = Math.max(-R, f.orig[k] - Math.min(maxDepth, dep));
               }
             }
           }
@@ -504,24 +511,35 @@ export function createTerrain(ctx) {
     }
   };
 
-  // Real volume of the diggable shell (every column down to maxDepth) and how
-  // much of it is already gone. Uses the exact same column formula as dig(),
-  // so a fully mined asteroid sums up to exactly diggableVolume.
+  // Real volume of the whole asteroid (every column down to the core, the
+  // protected lander pad aside) and how much of it is already gone. Uses the
+  // exact same shell formula as dig(), so a fully mined asteroid sums up to
+  // exactly diggableVolume.
+  const isProtectedCell = (f, i, j) => f.top && isProtected(f.u0 + i * f.du, f.v0 + j * f.dv + LANDER.z);
+  const shellVolume = (area, topH, botH) => {
+    const r1 = Math.max(0, R + topH), r0 = Math.max(0, R + botH);
+    return area * (r1 * r1 * r1 - r0 * r0 * r0) / (3 * R * R);
+  };
   let diggableVolume = 0;
   for (const f of faces) {
-    for (let k = 0; k < f.count; k++) {
-      const hMid = f.orig[k] - maxDepth * 0.5;
-      diggableVolume += f.baseArea[k] * Math.pow((R + hMid) / R, 2) * maxDepth;
+    for (let j = 0; j <= f.nb; j++) {
+      for (let i = 0; i <= f.na; i++) {
+        if (isProtectedCell(f, i, j)) continue;
+        const k = j * f.vx + i;
+        diggableVolume += shellVolume(f.baseArea[k], f.orig[k], -R);
+      }
     }
   }
   const dugVolume = () => {
     let vol = 0;
     for (const f of faces) {
-      for (let k = 0; k < f.count; k++) {
-        const cut = f.orig[k] - f.h[k];
-        if (cut <= 1e-4) continue;
-        const hMid = (f.orig[k] + f.h[k]) * 0.5;
-        vol += f.baseArea[k] * Math.pow((R + hMid) / R, 2) * cut;
+      for (let j = 0; j <= f.nb; j++) {
+        for (let i = 0; i <= f.na; i++) {
+          if (isProtectedCell(f, i, j)) continue;
+          const k = j * f.vx + i;
+          if (f.h[k] >= f.orig[k] - 1e-4) continue;
+          vol += shellVolume(f.baseArea[k], f.orig[k], f.h[k]);
+        }
       }
     }
     return vol;

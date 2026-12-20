@@ -6,11 +6,16 @@ export function makeRaycast({ AST_CENTER, surfaceRadius }) {
     const step = 0.09;
     let prevT = 0;
     let hx = 0, hy = 0, hz = 0;
+    const radAt = (vx, vy, vz) => {
+      const r = Math.hypot(vx, vy, vz);
+      if (r < 1e-6) return 0;
+      return surfaceRadius(vx / r, vy / r, vz / r);
+    };
     for (let t = step; t <= maxDist + 1e-6; t += step) {
       hx = origin.x + dir.x * t; hy = origin.y + dir.y * t; hz = origin.z + dir.z * t;
       let vx = hx - AST_CENTER.x, vy = hy - AST_CENTER.y, vz = hz - AST_CENTER.z;
       const rr = Math.hypot(vx, vy, vz);
-      const sr = surfaceRadius(vx / rr, vy / rr, vz / rr);
+      const sr = radAt(vx, vy, vz);
       if (rr <= sr) {
         let a = prevT, b = t;
         for (let k = 0; k < 8; k++) {
@@ -18,13 +23,13 @@ export function makeRaycast({ AST_CENTER, surfaceRadius }) {
           const mx = origin.x + dir.x * m, my = origin.y + dir.y * m, mz = origin.z + dir.z * m;
           vx = mx - AST_CENTER.x; vy = my - AST_CENTER.y; vz = mz - AST_CENTER.z;
           const mr = Math.hypot(vx, vy, vz);
-          if (mr <= surfaceRadius(vx / mr, vy / mr, vz / mr)) b = m; else a = m;
+          if (mr <= radAt(vx, vy, vz)) b = m; else a = m;
         }
         vx = origin.x + dir.x * b - AST_CENTER.x;
         vy = origin.y + dir.y * b - AST_CENTER.y;
         vz = origin.z + dir.z * b - AST_CENTER.z;
         const mr = Math.hypot(vx, vy, vz) || 1;
-        const sr2 = surfaceRadius(vx / mr, vy / mr, vz / mr);
+        const sr2 = radAt(vx, vy, vz);
         return {
           x: AST_CENTER.x + (vx / mr) * sr2,
           y: AST_CENTER.y + (vy / mr) * sr2,

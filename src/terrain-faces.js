@@ -111,18 +111,6 @@ export function buildFaceGrids({ R, AST_CENTER, LANDER_Z, terrainHeight, outerHe
         f.baseArea[j * vx + i] = R * R * om;
       }
     }
-    // Smallest world spacing between neighbouring vertices at the deepest
-    // allowed dig: safe search range (in cells) for the circular dig footprint.
-    let sU = Infinity, sV = Infinity;
-    for (let j = 0; j < vz; j++) {
-      for (let i = 0; i < vx; i++) {
-        const k = j * vx + i;
-        if (i < f.na) sU = Math.min(sU, Math.hypot(f.dirs[(k + 1) * 3] - f.dirs[k * 3], f.dirs[(k + 1) * 3 + 1] - f.dirs[k * 3 + 1], f.dirs[(k + 1) * 3 + 2] - f.dirs[k * 3 + 2]));
-        if (j < f.nb) sV = Math.min(sV, Math.hypot(f.dirs[(k + vx) * 3] - f.dirs[k * 3], f.dirs[(k + vx) * 3 + 1] - f.dirs[k * 3 + 1], f.dirs[(k + vx) * 3 + 2] - f.dirs[k * 3 + 2]));
-      }
-    }
-    f.stepU = Math.max(0.02, sU * (R - maxDepth));
-    f.stepV = Math.max(0.02, sV * (R - maxDepth));
     // indices (winding checked against the outward direction)
     const index = new Uint32Array(f.na * f.nb * 6);
     let ii = 0;

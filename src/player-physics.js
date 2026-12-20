@@ -72,7 +72,15 @@ export function stepPlayer(dt, o) {
     // spherical ground, dug walls and the pull toward the centre
     tmpA.copy(pos).sub(CENTER);
     let rr = tmpA.length();
-    nCur.copy(tmpA).divideScalar(rr || 1);
+    if (rr < 0.05) {
+      // Center of a fully dug shaft: keep a tiny stand-off so gravity and
+      // the walking frame always have a valid radial direction.
+      pos.set(CENTER.x, CENTER.y + 0.45, CENTER.z);
+      tmpA.set(0, 0.45, 0); rr = 0.45;
+      nCur.set(0, 1, 0);
+    } else {
+      nCur.copy(tmpA).divideScalar(rr);
+    }
     let surfR = world.radiusAt(pos);
     // How far the ground rose during this substep compared with the distance
     // the miner actually walked. Gentle slopes can be walked up, but the
