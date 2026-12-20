@@ -262,7 +262,7 @@ export function interiorPart5(S) {
     const drift = earthDrift(theta);
     const day = overlayInfo && overlayInfo.day ? overlayInfo.day : 1;
     if (earth) {
-      placeInteriorEarth(earth, drift, day, _earthPos);
+      placeInteriorEarth(earth, drift, day, _earthPos, overlayInfo ? overlayInfo.approach !== false : true);
       earth.surface.rotation.y += dt * 0.007;
       if (earth.clouds) earth.clouds.rotation.y += dt * 0.011;
     }

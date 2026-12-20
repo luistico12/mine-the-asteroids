@@ -62,8 +62,9 @@ export function earthDrift(theta) {
 }
 
 // Earth approaches the asteroid a little every day: f = 0 on day 1, 1 on
-// impact day. dist shrinks the distance, scale grows the apparent size.
-export function earthDayParams(day) {
-  const f = Math.max(0, Math.min(1, ((day || 1) - 1) / 89));
+// contract day. dist shrinks the distance, scale grows the apparent size.
+// Later asteroids are far away from Earth: the approach holds at its start.
+export function earthDayParams(day, approaching = true) {
+  const f = approaching ? Math.max(0, Math.min(1, ((day || 1) - 1) / 119)) : 0;
   return { f, dist: 1 - 0.27 * f, scale: 0.84 + 0.4 * f };
 }

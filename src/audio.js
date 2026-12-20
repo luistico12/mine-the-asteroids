@@ -123,6 +123,15 @@ class AudioSys {
   unlock() {
     [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.16, { type: 'triangle', vol: 0.14, delay: i * 0.08 }));
   }
+  wormhole() {
+    // Pull-in whoosh rising into the jump, then a deep boom at the midpoint.
+    this.noise(1.75, { vol: 0.2, freq: 160, q: 0.8, type: 'bandpass', slide: 2500 });
+    this.tone(48, 1.75, { type: 'sawtooth', vol: 0.1, slide: 360 });
+    this.tone(220, 1.7, { type: 'sine', vol: 0.06, slide: 520 });
+    this.noise(0.45, { vol: 0.2, freq: 1100, q: 0.6, type: 'lowpass', delay: 1.68 });
+    this.tone(76, 0.65, { type: 'sine', vol: 0.24, slide: -34, delay: 1.72 });
+    this.noise(1.5, { vol: 0.13, freq: 520, q: 0.7, type: 'bandpass', slide: -420, delay: 1.78 });
+  }
 
   startLoop(name, kind) {
     if (!this.ctx || this.loops[name]) return;

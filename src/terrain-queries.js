@@ -38,8 +38,8 @@ export function makeRaycast({ AST_CENTER, surfaceRadius, isSolid }) {
 // pad is off limits and every shot lands away from the previous one so a
 // battery of guns spreads its fire over the whole rock instead of one hole.
 const MIN_TARGET_DOT = 0.985; // about 10° between consecutive hits
-export function makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, onPlatform, surfaceRadius }) {
-  const _stDir = new THREE.Vector3(), _stA = new THREE.Vector3(), _stB = new THREE.Vector3(), _stTarget = new THREE.Vector3();
+export function makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, onPlatform, surfaceRadius, surfaceNormalAt, fieldAt }) {
+  const _stDir = new THREE.Vector3(), _stA = new THREE.Vector3(), _stB = new THREE.Vector3(), _stTarget = new THREE.Vector3(), _stN = new THREE.Vector3();
   const _stLast = new THREE.Vector3(0, 1, 0);
   let hasLast = false;
   return (playerPos) => {
@@ -64,9 +64,15 @@ export function makeShipTarget({ AST_CENTER, LANDER, clamp, faceForDir, onPlatfo
       const f = loc.face;
       const ci = clamp(Math.floor((loc.u - f.u0) / f.du), 0, f.na - 1);
       const cj = clamp(Math.floor((loc.v - f.v0) / f.dv), 0, f.nb - 1);
-      if (f.top && onPlatform(f.u0 + ci * f.du, f.v0 + cj * f.dv + LANDER.z)) continue;
+      if (f.top && onPlatform(f.u0 + ci * f.du, f.v0 + cj * f.dv + LANDER.z, 1.2)) continue;
+      _stTarget.set(AST_CENTER.x + ux * sr, AST_CENTER.y + uy * sr, AST_CENTER.z + uz * sr);
+      // Never shoot into a tunnel mouth / carved pocket or a steep overhang:
+      // guns only strip the outward-facing rock skin.
+      if (fieldAt(_stTarget.x, _stTarget.y, _stTarget.z) > 12) continue;
+      surfaceNormalAt(_stTarget, _stN);
+      if (_stN.x * ux + _stN.y * uy + _stN.z * uz < 0.70) continue;
       _stLast.set(ux, uy, uz); hasLast = true;
-      return _stTarget.set(AST_CENTER.x + ux * sr, AST_CENTER.y + uy * sr, AST_CENTER.z + uz * sr);
+      return _stTarget.clone();
     }
     return null;
   };

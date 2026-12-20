@@ -1,9 +1,9 @@
 import { icon } from './icons.js';
 import {
   ITEMS, ITEM_ORDER, TOOLS, CATEGORIES, CATEGORY_TITLES, UPGRADES, UPGRADE_BY_ID, TOTAL_UPGRADE_LEVELS,
-  ASTEROID_TOTAL, upgradeCost, runClock, runTotal, runDeadline, isUnlocked, toolStats,
+  ASTEROID_TOTAL, upgradeCost, runClock, runTotal, isUnlocked, toolStats,
   cargoWeight, cargoValueOf, shipCargoKg, shipCargoValue, shipDayPrice, dayPrice, dayPriceMul, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
-  SIZE_PRESETS, DAY_PRESETS, DIFFICULTIES, DEFAULT_CUSTOM, SAVE_SLOTS,
+  SIZE_PRESETS, DAY_PRESETS, DIFFICULTIES, DEFAULT_CUSTOM, SAVE_SLOTS, moneyMultiplier, CONTRACT_DAYS,
 } from './data.js';
 import { listSaves, getLastSlot, lastSaveInfo } from './persistence.js';
 import { audio } from './audio.js';
@@ -50,6 +50,7 @@ export function createUI(handlers) {
   $('confirm-icon').innerHTML = icon('warning');
   $('quit-icon').innerHTML = icon('rocket');
   $('win-icon').innerHTML = icon('rocket');
+  if ($('fail-icon')) $('fail-icon').innerHTML = icon('warning');
 
   // -------------------------------------------------------------------------
   // Menu
@@ -64,6 +65,7 @@ export function createUI(handlers) {
     if (lastInfo) items.push({ action: 'continue', label: 'Weiterspielen' });
     items.push({ action: 'play', label: 'Spielen' });
     items.push({ action: 'newgame', label: 'Neues Spiel' });
+    items.push({ action: 'credits', label: 'Mitwirkende' });
     items.push({ action: 'settings', label: 'Einstellungen' });
     items.push({ action: 'quit', label: 'Beenden' });
     ui.menuButtons = items;
@@ -97,6 +99,7 @@ export function createUI(handlers) {
   const activateMenu = (action) => {
     audio.init();
     if (action === 'settings') { audio.click(); ui.openSettings('menu', 0); return; }
+    if (action === 'credits') { audio.click(); ui.openCredits(); return; }
     if (action === 'play') { audio.click(); ui.openSaves(); return; }
     if (action === 'newgame') { audio.click(); ui.openNewGame(null); return; }
     if (action === 'quit') { audio.click(); ui.showQuit(); return; }
@@ -115,6 +118,17 @@ export function createUI(handlers) {
     if (btn && Number(btn.dataset.idx) !== ui.menuIndex) { setMenuIndex(Number(btn.dataset.idx)); audio.hover(); }
   });
   $('menu-controls-btn').addEventListener('click', () => { audio.init(); audio.click(); ui.openSettings('menu', 3); });
+  ui.openCredits = () => {
+    ui.mode = 'credits';
+    $('credits-modal').classList.remove('hidden');
+  };
+  ui.closeCredits = () => {
+    $('credits-modal').classList.add('hidden');
+    ui.mode = 'menu';
+    setMenuIndex(ui.menuIndex);
+  };
+  $('credits-close').addEventListener('click', () => { audio.close(); ui.closeCredits(); });
+  $('credits-modal').addEventListener('click', (e) => { if (e.target === $('credits-modal')) { audio.close(); ui.closeCredits(); } });
   $('menu-delete-btn').addEventListener('click', () => { audio.click(); ui.showConfirm(ui.deleteTarget, 'menu'); });
   $('confirm-cancel').addEventListener('click', () => { audio.close(); ui.hideConfirm(); });
   $('confirm-ok').addEventListener('click', () => {
@@ -146,7 +160,7 @@ export function createUI(handlers) {
         return `<div class="slot-row empty ${i === ui.savesIndex ? 'selected' : ''}" data-slot="${i}"><button class="slot-pick" data-slot="${i}"><span class="slot-num">SPIELSTAND ${i + 1}</span><span class="slot-empty">Leer · Neues Spiel starten</span></button></div>`;
       }
       const tag = s.custom ? 'CUSTOM' : 'STANDARD';
-      const deadline = s.impactIn == null ? 'OHNE DEADLINE' : `EINSCHLAG IN ${s.impactIn} TAGEN`;
+      const deadline = s.impactIn == null ? 'OHNE DEADLINE' : `VERTRAG IN ${s.impactIn} TAGEN`;
       return `<div class="slot-row ${i === ui.savesIndex ? 'selected' : ''}" data-slot="${i}"><button class="slot-pick" data-slot="${i}"><span class="slot-num">SPIELSTAND ${i + 1} <span class="slot-tag">${tag}</span></span><span class="slot-main">TAG ${s.day} · ${deadline} · ${fmtDuration(s.playtime)} gespielt</span><span class="slot-meta">${fmtInt(s.credits)} cr · ${fmtSpace(s.total)} m³ · gespeichert: ${fmtDate(s.savedAt)}</span></button><button class="slot-del" data-del="${i}" aria-label="Spielstand ${i + 1} löschen">Löschen</button></div>`;
     }).join('');
   };
@@ -242,7 +256,7 @@ export function createUI(handlers) {
     $('custom-size-val').textContent = `${fmtSpace(custom.sizeM3)} m³`;
     const diff = DIFFICULTIES.find((d) => d.id === custom.difficulty) || DIFFICULTIES[1];
     $('custom-diff-val').textContent = diff.name;
-    const dlText = dl ? `Einschlag in ${custom.days} Tagen` : 'ohne Deadline – du hast alle Zeit';
+    const dlText = dl ? `Bergbauvertrag in ${custom.days} Tagen` : 'ohne Deadline – du hast alle Zeit';
     const slotTxt = ui.mode === 'custom' ? ` · Spielstand ${ui.customSlot + 1}${ui.customFilled ? ' (wird überschrieben)' : ''}` : '';
     $('custom-hint').textContent = `${diff.desc} · Ziel: ${fmtSpace(custom.sizeM3)} m³ · ${dlText}${slotTxt}`;
     document.querySelectorAll('#custom-rows .set-row').forEach((el, i) => el.classList.toggle('selected', i === cRow));
@@ -445,7 +459,7 @@ export function createUI(handlers) {
   const showLagerLot = (id, st, stats, day) => {
     const it = ITEMS[id];
     const n = (st.shipCargo || {})[id] || 0;
-    const unit = shipDayPrice(id, day);
+    const unit = shipDayPrice(id, day, stats.contractMul || 1);
     const gain = n * unit;
     const buy = $('detail-buy');
     $('detail-icon').innerHTML = icon(it.icon);
@@ -494,9 +508,11 @@ export function createUI(handlers) {
       const rows = tradeRows(st);
       const total = owned.reduce((s, id) => s + st.cargo[id], 0);
       const sellMul = stats.sellMul || 1;
+      const contractMul = stats.contractMul || 1;
       const value = cargoValueOf(st.cargo, sellMul, day);
       const shipKg = shipCargoKg(st.shipCargo);
-      const shipValue = shipCargoValue(st.shipCargo, day);
+      const shipValue = shipCargoValue(st.shipCargo, day, contractMul);
+      const totalValue = value + shipValue;
       const cargoMax = handlers.getCargoMax ? handlers.getCargoMax() : 0;
       if (hints) hints.innerHTML = '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> verkaufen / starten</span><span><span class="key">Esc</span> schließen</span>';
       $('term-installed-label').textContent = 'GEWICHT';
@@ -522,7 +538,7 @@ export function createUI(handlers) {
           for (const id of shipOwned) {
             const it = ITEMS[id];
             const n = st.shipCargo[id];
-            const unit = shipDayPrice(id, day);
+            const unit = shipDayPrice(id, day, contractMul);
             const mul = dayPriceMul(day, `schiff-${id}`);
             html += `<div class="sell-row ship-lot ${idx === ui.tRow ? 'selected' : ''}" data-row="${idx}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name} <span class="lot-tag">Großposten</span></span><span class="sell-count">× ${fmtInt(n)}</span><span class="sell-line">${fmtInt(unit)} cr ${trendTag(mul)} · <b>${fmtInt(n * unit)} cr</b></span></div>`;
             idx++;
@@ -534,20 +550,23 @@ export function createUI(handlers) {
       if (sel && sel.kind === 'ship') {
         const it = ITEMS[sel.id];
         const n = (st.shipCargo || {})[sel.id] || 0;
-        const unit = shipDayPrice(sel.id, day);
+        const unit = shipDayPrice(sel.id, day, contractMul);
         const gain = n * unit;
         $('detail-icon').innerHTML = icon(it.icon);
         $('detail-cat').textContent = 'Schiffslager · Großposten';
         $('detail-name').textContent = it.name;
-        $('detail-desc').textContent = `${it.name} aus dem Schiffslager der NA-1. Die Geschütze schneiden kompakte Blöcke – der Tageskurs bestimmt den Stückpreis, verkauft wird der ganze Posten.`;
-        setStatsRows([
+        $('detail-desc').textContent = `${it.name} aus dem Schiffslager der NA-1. Die Geschütze schneiden kompakte Blöcke – der Tageskurs bestimmt den Stückpreis. „Alles verkaufen“ nimmt diesen Großposten und die gesamte Anzug-Fracht mit.`;
+        const shipRows = [
           ['POSTEN', `${fmtInt(n)} Stk. · ${fmtInt(n * it.weight)} kg`],
           ['TAGESPREIS', `${fmtInt(unit)} cr ${trendTag(dayPriceMul(day, `schiff-${sel.id}`))}`],
-          ['ERLÖS', `${fmtInt(gain)} cr`],
+          ['POSTENWERT', `${fmtInt(gain)} cr`],
           ['SCHIFFSLAGER', `${fmtInt(shipKg)} / ${fmtInt(stats.shipHoldKg)} kg`],
-        ]);
-        buy.disabled = gain <= 0;
-        buy.innerHTML = `Posten verkaufen<span class="buy-sub">+${fmtInt(gain)} cr</span>`;
+          ['GESAMT (FRACHT + POSTEN)', `${fmtInt(totalValue)} cr`],
+        ];
+        if (contractMul > 1.001) shipRows.push(['VERTRAGSMULTIPLIKATOR', `×${contractMul.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`]);
+        setStatsRows(shipRows);
+        buy.disabled = totalValue <= 0;
+        buy.innerHTML = totalValue > 0 ? `Alles verkaufen<span class="buy-sub">+${fmtInt(totalValue)} cr</span>` : 'Alles verkaufen';
         return;
       }
       if (sel && sel.kind === 'cargo') {
@@ -555,34 +574,39 @@ export function createUI(handlers) {
         const n = st.cargo[sel.id] || 0;
         const unit = Math.round(dayPrice(sel.id, day) * sellMul);
         $('detail-icon').innerHTML = icon(it.icon);
-        $('detail-cat').textContent = 'Handelsrakete · Gesamte Fracht';
+        $('detail-cat').textContent = 'Handelsrakete · Alles verkaufen';
         $('detail-name').textContent = it.name;
-        $('detail-desc').textContent = `Die Handelsrakete bringt deine gesamte Anzug-Fracht auf einmal zur Erde und zahlt den vollen Tageskurs sofort aus – auch ${fmtInt(n)} Stk. ${it.name} (${fmtInt(unit)} cr je Stück). Das Schiffslager wird separat als Großposten verkauft.`;
+        $('detail-desc').textContent = `Die Handelsrakete verkauft deine gesamte Anzug-Fracht UND alle Großposten aus dem Schiffslager auf einmal an die Erde – auch ${fmtInt(n)} Stk. ${it.name} (${fmtInt(unit)} cr je Stück).`;
         const statRows = [
           ['FRACHT', `${fmtSpace(total)} Stk. · ${fmtKg(cargoWeight(st.cargo))} kg`],
           ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(cargoMax)} kg`],
-          ['ERLÖS', `${fmtInt(value)} cr`],
+          ['FRACHT-ERLÖS', `${fmtInt(value)} cr`],
         ];
-        if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
+        if (shipKg > 0) statRows.push(['SCHIFFSLAGER (GROSSPOSTEN)', `${fmtInt(shipKg)} / ${fmtInt(stats.shipHoldKg)} kg · ${fmtInt(shipValue)} cr`]);
+        statRows.push(['GESAMT', `${fmtInt(totalValue)} cr`]);
+        if (contractMul > 1.001) statRows.push(['VERTRAGSMULTIPLIKATOR', `×${contractMul.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`]);
+        else if (sellMul > 1.001) statRows.push(['VERKAUFSBONUS', `+${Math.round((sellMul - 1) * 100)} %`]);
         setStatsRows(statRows);
-        buy.disabled = value <= 0;
-        buy.innerHTML = value > 0 ? `Alles verkaufen<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Alles verkaufen';
+        buy.disabled = totalValue <= 0;
+        buy.innerHTML = totalValue > 0 ? `Alles verkaufen<span class="buy-sub">+${fmtInt(totalValue)} cr</span>` : 'Alles verkaufen';
         return;
       }
       $('detail-icon').innerHTML = icon('rocket');
       $('detail-cat').textContent = 'Fracht zur Erde';
-      $('detail-name').textContent = 'Handelsrakete';
-      $('detail-desc').textContent = 'Die Handelsrakete bringt deine gesamte Anzug-Fracht auf einmal zur Erde und zahlt den vollen Tageskurs sofort aus. Das Schiffslager wird separat als Großposten verkauft; die Kurse wechseln jeden Tag.';
+      $('detail-name').textContent = 'Alles verkaufen';
+      $('detail-desc').textContent = 'Die Handelsrakete verkauft deine gesamte Anzug-Fracht UND alle Großposten aus dem Schiffslager auf einmal an die Erde und zahlt den vollen Tageskurs sofort aus. Die Kurse wechseln jeden Tag.';
       const statRows = [
         ['FRACHT', `${fmtSpace(total)} Stück`],
         ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(cargoMax)} kg`],
-        ['ERLÖS', `${fmtInt(value)} cr`],
+        ['FRACHT-ERLÖS', `${fmtInt(value)} cr`],
       ];
-      if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
-      if (shipKg > 0) statRows.push(['SCHIFFSLAGER', `${fmtInt(shipKg)} / ${fmtInt(stats.shipHoldKg)} kg · ${fmtInt(shipValue)} cr`]);
+      if (shipKg > 0) statRows.push(['SCHIFFSLAGER (GROSSPOSTEN)', `${fmtInt(shipKg)} / ${fmtInt(stats.shipHoldKg)} kg · ${fmtInt(shipValue)} cr`]);
+      statRows.push(['GESAMT', `${fmtInt(totalValue)} cr`]);
+      if (contractMul > 1.001) statRows.push(['VERTRAGSMULTIPLIKATOR', `×${contractMul.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`]);
+      else if (sellMul > 1.001) statRows.push(['VERKAUFSBONUS', `+${Math.round((sellMul - 1) * 100)} %`]);
       setStatsRows(statRows);
-      buy.disabled = value <= 0;
-      buy.innerHTML = value > 0 ? `Alles verkaufen<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Alles verkaufen';
+      buy.disabled = totalValue <= 0;
+      buy.innerHTML = totalValue > 0 ? `Alles verkaufen<span class="buy-sub">+${fmtInt(totalValue)} cr</span>` : 'Alles verkaufen';
       return;
     }
 
@@ -606,7 +630,7 @@ export function createUI(handlers) {
           const i = rows.findIndex((r) => r.kind === 'lot' && r.id === id);
           const it = ITEMS[id];
           const n = st.shipCargo[id];
-          const unit = shipDayPrice(id, day);
+          const unit = shipDayPrice(id, day, stats.contractMul || 1);
           html += `<div class="sell-row ship-lot ${i === ui.tRow ? 'selected' : ''}" data-row="${i}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-line">${fmtInt(n * it.weight)} kg · <b>${fmtInt(n * unit)} cr</b></span></div>`;
         }
       }
@@ -645,18 +669,9 @@ export function createUI(handlers) {
 
   const tradeSelected = () => {
     const st = state();
-    const rows = tradeRows(st);
-    const sel = rows[ui.tRow];
-    if (sel && sel.kind === 'ship') {
-      const gain = handlers.onSellShipLot(sel.id);
-      if (gain <= 0) audio.deny();
-      ui.tRow = clamp(ui.tRow, 0, Math.max(0, tradeRows(state()).length - 1));
-      renderStation();
-      return;
-    }
-    // One button sells the whole suit hold at once: the trade rocket brings
-    // every material on board to Earth in a single launch.
-    if (!ownedCargo(st).length) { audio.deny(); renderStation(); return; }
+    // "Alles verkaufen" sells the whole suit hold AND every big ship-cargo lot
+    // in one launch – no matter which row is highlighted.
+    if (!ownedCargo(st).length && !ownedShipCargo(st).length) { audio.deny(); renderStation(); return; }
     const gain = handlers.onSendTrade();
     ui.tRow = 0;
     renderStation();
@@ -731,6 +746,7 @@ export function createUI(handlers) {
   const startTradeView = tradeCtl.startTradeView;
   const stopTradeView = tradeCtl.stopTradeView;
   ui.playTradeLaunch = tradeCtl.playTradeLaunch;
+  ui.stopTradeView = () => stopTradeView();
 
   // -------------------------------------------------------------------------
   // Pause
@@ -747,9 +763,11 @@ export function createUI(handlers) {
     const clock = runClock(st);
     const total = runTotal(st);
     const remaining = Math.max(0, total - (st.progress || 0));
-    const head = clock.impactIn == null ? `TAG ${clock.day} · OHNE DEADLINE` : `TAG ${clock.day} · EINSCHLAG IN ${clock.impactIn} TAGEN`;
+    const head = clock.impactIn == null ? `TAG ${clock.day} · OHNE DEADLINE` : `TAG ${clock.day} · VERTRAG IN ${clock.impactIn} TAGEN`;
     const customTag = st.custom ? ' · CUSTOM-MODUS' : '';
-    $('pause-stats').innerHTML = `${head}${customTag} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Asteroid: ${fmtSpace(remaining)} m³ übrig · Abgebaut: ${fmtSpace(st.stats.dug || 0)} m³ · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
+    const mult = moneyMultiplier(st.asteroidLevel || 0);
+    const multTag = mult > 1.001 ? ` · Geld-Multiplikator ×${mult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '';
+    $('pause-stats').innerHTML = `${head}${customTag}${multTag} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Asteroid: ${fmtSpace(remaining)} m³ übrig · Abgebaut: ${fmtSpace(st.stats.dug || 0)} m³ · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
   };
   const setPauseIndex = (i) => {
     ui.pauseIndex = (i + PAUSE_ITEMS.length) % PAUSE_ITEMS.length;
@@ -851,9 +869,14 @@ export function createUI(handlers) {
     ui.mode = 'won';
     const total = stats.total || ASTEROID_TOTAL;
     const nextTotal = Math.round(total * 1.5);
+    const nextMult = moneyMultiplier((stats.level || 0) + 1);
     const wt = $('win-text');
     if (wt) wt.textContent = `${fmtSpace(total)} m³ Gestein sind gebrochen! Als Nächstes wartet ein noch größerer Asteroid mit ${fmtSpace(nextTotal)} m³.`;
-    $('win-stats').innerHTML = `Spielzeit: <b>${fmtDuration(stats.playtime)}</b> · Abgebaut: <b>${fmtSpace(stats.dug)} m³</b><br>Schiffsgeschütze: <b>${fmtSpace(stats.shipDug)} m³</b> · Verdient: <b>${fmtInt(stats.earned)} cr</b>`;
+    const ww = $('win-warn');
+    if (ww) ww.textContent = `Ein Wurmloch zieht dich zum nächsten Asteroiden: Upgrades, Waren und Credits gehen verloren – nur der Geld-Multiplikator bleibt (danach ×${nextMult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`;
+    const days = stats.days === undefined ? CONTRACT_DAYS : stats.days;
+    const contractTxt = days == null ? 'Ohne Deadline' : (days === CONTRACT_DAYS ? `${CONTRACT_DAYS} Tage (4 Monate)` : `${days} Tage`);
+    $('win-stats').innerHTML = `Spielzeit: <b>${fmtDuration(stats.playtime)}</b> · Abgebaut: <b>${fmtSpace(stats.dug)} m³</b><br>Schiffsgeschütze: <b>${fmtSpace(stats.shipDug)} m³</b> · Verdient: <b>${fmtInt(stats.earned)} cr</b><br>Nächster Vertrag: <b>${contractTxt}</b> · Neuer Geld-Multiplikator: <b>×${nextMult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>`;
     const wb = $('win-continue');
     if (wb) wb.textContent = 'Nächster Asteroid';
     $('win-overlay').classList.remove('hidden');
@@ -862,8 +885,25 @@ export function createUI(handlers) {
   $('win-continue').addEventListener('click', () => { audio.click(); handlers.onWinAction('next'); });
   $('win-menu').addEventListener('click', () => { audio.click(); handlers.onWinAction('menu'); });
 
+  // Contract expired: show the failure card instead of silently running on.
+  ui.showFail = (stats) => {
+    ui.mode = 'failed';
+    const days = stats.days;
+    const timeTxt = days == null ? 'Die Vertragszeit ist abgelaufen' : `Die Vertragszeit von ${days} Tagen ist abgelaufen`;
+    const ft = $('fail-text');
+    if (ft) ft.textContent = `${timeTxt} – auf Asteroid ${(stats.level || 0) + 1} sind noch ${fmtSpace(stats.remaining)} m³ Gestein übrig. Der Bergbauvertrag ist gescheitert.`;
+    const mult = moneyMultiplier(stats.level || 0);
+    $('fail-stats').innerHTML = `Spielzeit: <b>${fmtDuration(stats.playtime)}</b> · Abgebaut: <b>${fmtSpace(stats.dug)} m³</b> · Verdient: <b>${fmtInt(stats.earned)} cr</b><br>${stats.day != null ? `Tag <b>${stats.day}</b> · ` : ''}Geld-Multiplikator: <b>×${mult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>`;
+    const retry = $('fail-retry');
+    if (retry) retry.style.display = stats.hasSave === false ? 'none' : '';
+    $('fail-overlay').classList.remove('hidden');
+  };
+  ui.hideFail = () => { const el = $('fail-overlay'); if (el) el.classList.add('hidden'); };
+  $('fail-retry').addEventListener('click', () => { audio.click(); handlers.onFailAction('retry'); });
+  $('fail-menu').addEventListener('click', () => { audio.click(); handlers.onFailAction('menu'); });
+
   ui.closeAllModals = () => {
-    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'sleep-overlay', 'quit-overlay', 'respawn-overlay', 'confirm-overlay', 'win-overlay', 'custom-modal', 'saves-modal', 'newgame-modal']) {
+    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'sleep-overlay', 'quit-overlay', 'respawn-overlay', 'confirm-overlay', 'win-overlay', 'fail-overlay', 'custom-modal', 'saves-modal', 'newgame-modal', 'credits-modal']) {
       const el = $(id);
       if (el) el.classList.add('hidden');
     }
@@ -874,6 +914,10 @@ export function createUI(handlers) {
   // -------------------------------------------------------------------------
   window.addEventListener('keydown', (e) => {
     const code = e.code;
+    if (ui.mode === 'credits') {
+      if (code === 'Escape' || code === 'Enter' || code === 'NumpadEnter' || code === 'Space') { e.preventDefault(); audio.close(); ui.closeCredits(); }
+      return;
+    }
     if (ui.mode === 'menu') {
       if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); setMenuIndex(ui.menuIndex - 1); audio.hover(); }
       else if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); setMenuIndex(ui.menuIndex + 1); audio.hover(); }
@@ -958,6 +1002,11 @@ export function createUI(handlers) {
     }
     if (ui.mode === 'won') {
       if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); $('win-continue').click(); }
+      return;
+    }
+    if (ui.mode === 'failed') {
+      if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); $('fail-retry').click(); }
+      else if (code === 'Escape') { e.preventDefault(); $('fail-menu').click(); }
       return;
     }
     if (ui.mode === 'quit') {

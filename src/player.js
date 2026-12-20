@@ -310,7 +310,7 @@ export function createPlayer(camera, world, hooks) {
 
     // interaction proximity: every lander airlock takes the miner back to the station
     state.nearInteract = null;
-    if (!state.respawning && world.lander.boards.some((b) => pos.distanceTo(b) < 2.7)) state.nearInteract = 'lander';
+    if (!state.respawning && world.lander.boards.some((b) => pos.distanceTo(b) < 1.3)) state.nearInteract = 'lander';
 
     // mining / target ring
     const miningNow = miner.update(dt, stats, settings, canControl);

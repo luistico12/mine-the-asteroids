@@ -170,6 +170,10 @@ export function applySave(state, save) {
 
 export function writeSave(state, player, world, inGame, force = false) {
   if (!force && !inGame) return;
+  // A failed contract must never overwrite the last playable save (the win
+  // save at progress === total is still valid because the rock is done).
+  const clock = runClock(state);
+  if (clock.impactIn != null && clock.impactIn <= 0 && state.progress < runTotal(state) - 0.5) return;
   const slot = validSlot(state.slot) ? state.slot : 0;
   const data = {
     v: 3,

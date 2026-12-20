@@ -11,8 +11,8 @@ export function createHandlers(ctx) {
   return {
     getState: () => state,
     getSettings: () => state.settings,
-    getStats: () => getStats(state.upgrades, state.custom),
-    getCargoMax: () => cargoMaxFor(getStats(state.upgrades, state.custom), ctx.getToolId ? ctx.getToolId() : 'pickaxe'),
+    getStats: () => getStats(state.upgrades, state.custom, state.asteroidLevel),
+    getCargoMax: () => cargoMaxFor(getStats(state.upgrades, state.custom, state.asteroidLevel), ctx.getToolId ? ctx.getToolId() : 'pickaxe'),
     getOrbitTheta: () => { const w = env().world; return w && w.station && w.station.state ? w.station.state.theta : 0; },
     onSleepWake: () => wakeUp(),
     onMenuAction: (action) => {
@@ -47,7 +47,7 @@ export function createHandlers(ctx) {
       if (customCfg) {
         fresh.custom = {
           deadlineOn: !!customCfg.deadlineOn,
-          days: Math.max(1, Math.round(customCfg.days || 90)),
+          days: Math.max(1, Math.round(customCfg.days || 120)),
           sizeM3: Math.round(customCfg.sizeM3 || 5000000),
           difficulty: customCfg.difficulty || 'normal',
         };
@@ -71,7 +71,7 @@ export function createHandlers(ctx) {
       const s = slotOf(slot);
       const fresh = newSaveState();
       fresh.slot = s;
-      fresh.custom = { deadlineOn: !!cfg.deadlineOn, days: Math.max(1, Math.round(cfg.days || 90)), sizeM3: Math.round(cfg.sizeM3 || 5000000), difficulty: cfg.difficulty || 'normal' };
+      fresh.custom = { deadlineOn: !!cfg.deadlineOn, days: Math.max(1, Math.round(cfg.days || 120)), sizeM3: Math.round(cfg.sizeM3 || 5000000), difficulty: cfg.difficulty || 'normal' };
       applySave(state, fresh);
       state.slot = s;
       state.hasSave = false;
@@ -108,18 +108,28 @@ export function createHandlers(ctx) {
       ui.mode = 'menu';
       ui.showMenu(lastSaveInfo());
     },
+    onFailAction: (action) => {
+      const { ui } = env();
+      ui.hideFail();
+      state.failed = false;
+      if (action === 'retry') {
+        const save = loadSave(state.slot);
+        if (save) { applySave(state, save); startGame(); return; }
+      }
+      goToMenu(false);
+    },
   };
 }
 
 export function createPlayerHooks(ctx) {
   const { state, actions, enterStation } = ctx;
   return {
-    getStats: () => getStats(state.upgrades, state.custom),
+    getStats: () => getStats(state.upgrades, state.custom, state.asteroidLevel),
     // Stop when not even one more piece of plain rock fits: the hold has to
     // be sold before digging continues (rock is the lightest common load).
     canMine: () => {
       const toolId = ctx.getToolId ? ctx.getToolId() : 'pickaxe';
-      return cargoWeight(state.cargo) + ITEMS[ROCK_ID].weight <= cargoMaxFor(getStats(state.upgrades, state.custom), toolId) + 0.001;
+      return cargoWeight(state.cargo) + ITEMS[ROCK_ID].weight <= cargoMaxFor(getStats(state.upgrades, state.custom, state.asteroidLevel), toolId) + 0.001;
     },
     onCargoFull: () => actions.onCargoFull(),
     onDig: (res) => actions.onDig(res),

@@ -1,5 +1,29 @@
 # Credits & Lizenzierte Assets
 
+## Mitwirkende
+
+**Mine the Asteroids · Ein Projekt von Luis D. (LMC Studio)**
+
+**LMC Studio**
+
+- Luis D. – Founder
+- Eliah Z. – Co-Founder
+- Leander H. – Co-Founder
+
+**TECHNIK, OPEN SOURCE & LIZENZEN**
+
+- **Lizenz & Quellcode:** MIT-Lizenz – Frei verfügbar auf GitHub ([github.com/luistico12/mine-the-asteroids](https://github.com/luistico12/mine-the-asteroids))
+- **3D-Engine & Bibliotheken:** Three.js / WebGL / Vite, Baloo 2 & Nunito (SIL Open Font License)
+- **Audio & Soundeffekte:** Eigene Web-Audio-Synthese (prozedural, ohne Audiodateien)
+- **Studio-Website:** [luistico12.github.io/lmc-studio](https://luistico12.github.io/lmc-studio)
+- **Kenney Assets:** [https://kenney.nl/](https://kenney.nl/)
+
+**Ermöglicht durch Freebuff von Codebuff**
+
+Kostenlos. Ohne Tracking. Open Source.
+
+## Über dieses Projekt
+
 Mine the Asteroids erzeugt alle 3D-Modelle, Erz-Texturen, Partikel, Hologramme, UI-Grafiken und Sounds **prozedural im Code** (Canvas, Three.js, WebAudio). Als einzige Bilddatei wird die Erde aus dem freien Kenney-Planets-Paket (CC0) verwendet und mit prozeduralen Atmosphären-Schalen kombiniert. Es werden keine kostenpflichtigen oder nicht-freien Assets geladen; alle Anfragen laufen über die eigene Seite bzw. das gleiche Protokoll (kein Mixed Content).
 
 ## Eingesetzte freie Assets & Bibliotheken

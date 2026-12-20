@@ -4,7 +4,7 @@ import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
   ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, SHIP_GUN_IDS, SHIP_GUNS,
   runTotal, runClock, upgradeCost, isUnlocked, getStats, cargoWeight, cargoValueOf, cargoMaxFor, fmtInt,
-  shipCargoKg, shipDayPrice, progressPerM3,
+  shipCargoKg, shipCargoValue, shipDayPrice, progressPerM3,
 } from './data.js';
 
 export const SHIP_KINDS = SHIP_GUN_IDS;
@@ -33,7 +33,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
   const shipMount = {};
   for (const kind of SHIP_KINDS) { shipTimers[kind] = 1.0 + Math.random() * 2.5; shipMount[kind] = 0; }
 
-  const stats = () => getStats(state.upgrades, state.custom);
+  const stats = () => getStats(state.upgrades, state.custom, state.asteroidLevel);
   const activeToolId = () => {
     const { player } = env();
     const idx = player && player.state ? player.state.toolIndex : 0;
@@ -303,43 +303,62 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     return cargoValueOf(state.cargo, stats().sellMul || 1, runClock(state).day);
   }
 
-  // Sell the whole suit hold to Earth at once with the station's trade
-  // rocket. An optional item id sells only that one material (test hook).
+  // Sell everything to Earth at once with the station's trade rocket: the
+  // whole suit hold AND every big ship-cargo lot (what the guns mined).
+  // An optional item id sells only that one suit material (test hook).
   function sendTradeRocket(itemId = null) {
     if (state.mode !== 'station') return 0;
     const { ui, world, interior } = env();
     const only = itemId && ITEMS[itemId] ? itemId : null;
-    const total = only ? (state.cargo[only] || 0) : totalCargo();
-    if (total <= 0) {
-      ui.toast(only ? `${ITEMS[only].name} ist nicht im Frachtraum.` : 'Frachtraum leer – grabe zuerst Gestein oder Erz ab.', 'warn', 'cargo');
+    const suitTotal = only ? (state.cargo[only] || 0) : totalCargo();
+    const shipIds = ITEM_ORDER.filter((id) => ((state.shipCargo && state.shipCargo[id]) || 0) > 0);
+    const shipPieces = shipIds.reduce((n, id) => n + state.shipCargo[id], 0);
+    if (suitTotal <= 0 && (only || shipPieces <= 0)) {
+      ui.toast(only ? `${ITEMS[only].name} ist nicht im Frachtraum.` : 'Frachtraum und Schiffslager sind leer – grabe zuerst Gestein oder Erz ab.', 'warn', 'cargo');
       audio.deny();
       return 0;
     }
-    const sellMul = stats().sellMul || 1;
-    const sold = only ? { [only]: total } : { ...state.cargo };
-    for (const id of ITEM_ORDER) {
-      const n = sold[id] || 0;
-      if (n > 0) state.stats.sold += n;
+    const s = stats();
+    const day = runClock(state).day;
+    const sellMul = s.sellMul || 1;
+    let gain = 0, shipGain = 0;
+    if (suitTotal > 0) {
+      const sold = only ? { [only]: suitTotal } : { ...state.cargo };
+      for (const id of ITEM_ORDER) {
+        const n = sold[id] || 0;
+        if (n > 0) state.stats.sold += n;
+      }
+      gain += cargoValueOf(sold, sellMul, day);
+      if (only) {
+        delete state.cargo[only];
+        delete oreAcc[only];
+        if (only === ROCK_ID) rockAcc = 0;
+      } else {
+        state.cargo = {};
+        for (const k of Object.keys(oreAcc)) delete oreAcc[k];
+        rockAcc = 0;
+      }
     }
-    const gain = cargoValueOf(sold, sellMul, runClock(state).day);
-    if (only) {
-      delete state.cargo[only];
-      delete oreAcc[only];
-      if (only === ROCK_ID) rockAcc = 0;
-    } else {
-      state.cargo = {};
-      for (const k of Object.keys(oreAcc)) delete oreAcc[k];
-      rockAcc = 0;
+    if (!only && shipPieces > 0) {
+      shipGain = shipCargoValue(state.shipCargo, day, s.contractMul || 1);
+      state.stats.sold += shipPieces;
+      state.shipCargo = {};
+      for (const k of Object.keys(shipToastPending)) delete shipToastPending[k];
     }
-    state.credits += gain;
-    state.stats.earned += gain;
+    const totalGain = gain + shipGain;
+    state.credits += totalGain;
+    state.stats.earned += totalGain;
     world.station.launchTradeRocket();
     if (interior && interior.launchTradeRocket) interior.launchTradeRocket();
     audio.sell();
     audio.rocket();
-    ui.toast(only ? `Handelsrakete gestartet: ${ITEMS[only].name} +${fmtInt(gain)} cr` : `Handelsrakete gestartet: +${fmtInt(gain)} cr`, 'good', 'rocket');
+    const label = only
+      ? `${ITEMS[only].name} +${fmtInt(totalGain)} cr`
+      : (shipGain > 0 && gain > 0 ? `Fracht +${fmtInt(gain)} cr · Großposten +${fmtInt(shipGain)} cr` : `+${fmtInt(totalGain)} cr`);
+    ui.toast(`Handelsrakete gestartet: ${label}`, 'good', 'rocket');
+    if (ui && ui.refreshStation) ui.refreshStation();
     saveGame();
-    return gain;
+    return totalGain;
   }
 
   // Sell one whole ship cargo lot (a big post from the station's guns).
@@ -348,7 +367,8 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     const { ui } = env();
     const n = (state.shipCargo && state.shipCargo[id]) || 0;
     if (n <= 0) return 0;
-    const gain = n * shipDayPrice(id, runClock(state).day);
+    const s = stats();
+    const gain = n * shipDayPrice(id, runClock(state).day, s.contractMul || 1);
     delete state.shipCargo[id];
     state.credits += gain;
     state.stats.earned += gain;
@@ -384,7 +404,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
       // asteroid while you look out of its window.
       if (interior && interior.vistaShot) interior.vistaShot(kind, target, _shipFrom);
       world.fireShipShot(kind, _shipFrom, target, radius, (hit) => {
-        const r = world.dig(hit, radius, power * GUN_DIG_DEPTH);
+        const r = world.digGun(hit, radius, power * GUN_DIG_DEPTH);
         if (r.dugM3 > 0) {
           state.stats.dug = (state.stats.dug || 0) + r.dugM3;
           state.stats.shipDug = (state.stats.shipDug || 0) + r.dugM3;

@@ -111,7 +111,7 @@ export function createWorld(renderer, T, K = null) {
   // Solid slab of the landing platform (same box as its player collider).
   const PLATFORM_BOX = {
     minX: LANDER.x - LANDER.platformHalf, maxX: LANDER.x + LANDER.platformHalf,
-    minY: LANDER.platformTop - LANDER.platformThick, maxY: LANDER.platformTop,
+    minY: LANDER.platformHover + LANDER.platformTop - LANDER.platformThick, maxY: LANDER.platformHover + LANDER.platformTop,
     minZ: LANDER.z - LANDER.platformHalf, maxZ: LANDER.z + LANDER.platformHalf,
   };
   const raycastTerrain = (origin, dir, far) => {
@@ -134,6 +134,7 @@ export function createWorld(renderer, T, K = null) {
   };
 
   const dig = (point, radius, maxLen) => terrain.dig(point, radius, maxLen);
+  const digGun = (point, radius, maxLen) => terrain.digGun(point, radius, maxLen);
   const groundPointTop = (x, z) => terrain.topWorld(x, z, terrain.heightAt(x, z));
 
   // -------------------------------------------------------------------------
@@ -162,6 +163,8 @@ export function createWorld(renderer, T, K = null) {
     lander.hatchRingMat.opacity = 0.45 + pulse * 0.35;
     for (const ring of lander.hatchRings) ring.rotation.z = t * 0.6;
     lander.light.intensity = 24 + Math.sin(t * 5.3) * 2;
+    if (lander.hoverMat) lander.hoverMat.opacity = 0.42 + 0.2 * pulse;
+    if (lander.hoverLight) lander.hoverLight.intensity = 16 + pulse * 12;
     // dust drift
     if (dust.visible) {
       const dp = dustGeo.attributes.position;
@@ -199,11 +202,12 @@ export function createWorld(renderer, T, K = null) {
     radiusAt: terrain.radiusAt, ceilingAt: terrain.ceilingAt, surfaceRadius: terrain.surfaceRadius,
     raycastTerrain, dig, nearestVein: terrain.nearestVein,
     shipTarget: terrain.shipTarget,
+    digGun,
     serializeTerrain: terrain.serialize, restoreTerrain: terrain.restore, resetTerrain: terrain.reset,
     setBeam: fx.setBeam, setImpact: fx.setImpact, setMiningRing: fx.setMiningRing, pulseMiningRing: fx.pulseMiningRing,
     spawnSparks: fx.spawnSparks, spawnDust: fx.spawnDust, explode: fx.explode, launchMissile: fx.launchMissile, fireShipShot: fx.fireShipShot,
     stationMuzzle, update, setQuality,
-    setEarthDay(day) { sky.setEarthDay(day); },
+    setEarthDay(day, approaching = true) { sky.setEarthDay(day, approaching); },
     oreTypes: ORE_TYPES,
     get elapsed() { return elapsed; },
   };

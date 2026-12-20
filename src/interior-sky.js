@@ -54,9 +54,9 @@ export function buildInteriorSky(S) {
 }
 
 // Position + scale of Earth for a given orbit phase and mission day.
-export function placeInteriorEarth(earth, drift, day, outPos) {
+export function placeInteriorEarth(earth, drift, day, outPos, approaching = true) {
   if (!earth) return 1;
-  const p = earthDayParams(day);
+  const p = earthDayParams(day, approaching);
   outPos.set(
     (EARTH_BASE.x + drift.x * EARTH_DRIFT_X) * p.dist,
     (EARTH_BASE.y + drift.y * EARTH_DRIFT_Y) * p.dist,

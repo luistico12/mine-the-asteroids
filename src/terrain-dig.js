@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
 // ---------------------------------------------------------------------------
-// Vertex editing + digging for the asteroid faces. One hit removes ONLY the
-// rock inside the target circle (same radius as the target ring): every
+// Vertex editing + digging for the asteroid heightfield faces. On flat ground
+// one hit removes ONLY the rock inside the target circle (same radius as the
+// target ring): every
 // height column whose current surface – its top or an exposed shaft wall –
 // comes within the circle radius of the aim point in 3D is pushed toward the
 // core by the hit depth, fading out to zero at the rim. No column is ever cut

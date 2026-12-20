@@ -84,7 +84,7 @@
 
         <div class="na-counter">
           <div class="na-remaining"><b id="hud-remaining">5 000 000</b><span>m³</span></div>
-          <div class="na-day">TAG <span id="hud-day">1</span><span id="hud-impact-wrap"> · EINSCHLAG IN <span id="hud-impact">89</span></span></div>
+          <div class="na-day">TAG <span id="hud-day">1</span><span id="hud-impact-wrap"> · VERTRAG IN <span id="hud-impact">119</span> TAGEN</span><span id="hud-mult-wrap" class="hidden"> · GELD ×<span id="hud-mult">1,00</span></span></div>
           <div class="na-shift" id="hud-shift">−0 m³ in dieser Schicht</div>
         </div>
 
@@ -111,7 +111,7 @@
           <canvas id="hud-radar" width="168" height="168"></canvas>
           <div class="na-tool">
             <span class="na-tool-ico" id="hud-tool-ico"></span>
-            <div class="na-tool-text"><b id="hud-tool-name">Spitzhacke</b><span id="hud-tool-stats">Hieb ∅ 1,2 m · 3,0 m</span></div>
+            <div class="na-tool-text"><b id="hud-tool-name">Spitzhacke</b><span id="hud-tool-stats">Hieb ∅ 1,7 m · Tiefe 0,5 m · 3,0 m</span></div>
           </div>
         </div>
 
@@ -208,7 +208,7 @@
           <div class="ng-choices" id="newgame-choices">
             <button class="ng-choice selected" data-choice="standard" type="button">
               <b>Standard-Spiel</b>
-              <span>5 000 000 m³ · 90 Tage Deadline · Schwierigkeit Normal</span>
+              <span>5 000 000 m³ · 4 Monate Bergbauvertrag (120 Tage) · Schwierigkeit Normal</span>
             </button>
             <button class="ng-choice" data-choice="custom" type="button">
               <b>Custom-Modus</b>
@@ -235,8 +235,8 @@
           <p class="custom-lead">Stelle Deadline, Größe und Schwierigkeit selbst ein. Der Asteroid wird für dieses Spiel neu aufgebaut.</p>
           <div class="dashed-rule"></div>
           <div class="custom-rows" id="custom-rows">
-            <div class="set-row" data-crow="0"><span class="set-label">Deadline</span><div class="set-control"><button class="toggle" id="custom-deadline" aria-label="Deadline aktiv" aria-pressed="true"></button><span class="set-value" id="custom-deadline-val">90 Tage</span></div></div>
-            <div class="set-row" data-crow="1"><span class="set-label">Tage bis zum Einschlag</span><div class="set-control"><button class="stepper-btn" id="custom-days-minus" aria-label="weniger Tage">‹</button><span class="set-value" id="custom-days-val">90</span><button class="stepper-btn" id="custom-days-plus" aria-label="mehr Tage">›</button></div></div>
+            <div class="set-row" data-crow="0"><span class="set-label">Deadline</span><div class="set-control"><button class="toggle" id="custom-deadline" aria-label="Deadline aktiv" aria-pressed="true"></button><span class="set-value" id="custom-deadline-val">120 Tage</span></div></div>
+            <div class="set-row" data-crow="1"><span class="set-label">Tage bis Vertragsende</span><div class="set-control"><button class="stepper-btn" id="custom-days-minus" aria-label="weniger Tage">‹</button><span class="set-value" id="custom-days-val">120</span><button class="stepper-btn" id="custom-days-plus" aria-label="mehr Tage">›</button></div></div>
             <div class="set-row" data-crow="2"><span class="set-label">Asteroidgröße</span><div class="set-control"><button class="stepper-btn" id="custom-size-minus" aria-label="kleiner">‹</button><span class="set-value" id="custom-size-val">5 000 000 m³</span><button class="stepper-btn" id="custom-size-plus" aria-label="größer">›</button></div></div>
             <div class="set-row" data-crow="3"><span class="set-label">Schwierigkeit</span><div class="set-control"><button class="stepper-btn" id="custom-diff-minus" aria-label="leichter">‹</button><span class="set-value" id="custom-diff-val">Normal</span><button class="stepper-btn" id="custom-diff-plus" aria-label="schwerer">›</button></div></div>
           </div>
@@ -329,7 +329,7 @@
           <span class="zzz zzz-c" aria-hidden="true">Z</span>
           <div class="sleep-moon" aria-hidden="true"></div>
           <h2>SCHLAFPAUSE</h2>
-          <p>Du schläfst in der Koje der NA-1. Sauerstoff und Jetpack werden aufgefüllt – die Erde kommt einen Tag näher.</p>
+          <p>Du schläfst in der Koje der NA-1. Sauerstoff und Jetpack werden aufgefüllt – der Bergbauvertrag rückt einen Tag näher.</p>
           <div class="sleep-progress"><i id="sleep-fill"></i></div>
           <div class="sleep-days"><span>TAG <b id="sleep-day">1</b></span><span class="sleep-arrow">→</span><span>TAG <b id="sleep-next">2</b></span></div>
           <div class="sleep-hint"><span class="key">Enter</span> Aufwachen</div>
@@ -359,12 +359,66 @@
         </div>
       </div>
 
+      <!-- Mitwirkende -->
+      <div id="credits-modal" class="modal-layer hidden">
+        <div class="settings-panel paper-card credits-panel" role="dialog" aria-modal="true" aria-label="Mitwirkende">
+          <h2 class="panel-title">Mitwirkende</h2>
+          <p class="credits-lead">Mine the Asteroids · Ein Projekt von Luis D. (LMC Studio)</p>
+          <div class="dashed-rule"></div>
+          <div class="credits-cols">
+            <section>
+              <h3 class="credits-head">LMC Studio</h3>
+              <ul class="credits-list">
+                <li><b>Luis D.</b><span>Founder</span></li>
+                <li><b>Eliah Z.</b><span>Co-Founder</span></li>
+                <li><b>Leander H.</b><span>Co-Founder</span></li>
+              </ul>
+            </section>
+            <section>
+              <h3 class="credits-head">Technik, Open Source &amp; Lizenzen</h3>
+              <ul class="credits-list credits-tech">
+                <li><b>Lizenz &amp; Quellcode:</b> MIT-Lizenz – Frei verfügbar auf GitHub (<a href="https://github.com/luistico12/mine-the-asteroids" target="_blank" rel="noopener">github.com/luistico12/mine-the-asteroids</a>)</li>
+                <li><b>3D-Engine &amp; Bibliotheken:</b> Three.js / WebGL / Vite, Baloo 2 &amp; Nunito (SIL Open Font License)</li>
+                <li><b>Audio &amp; Soundeffekte:</b> Eigene Web-Audio-Synthese (prozedural, ohne Audiodateien)</li>
+                <li><b>Studio-Website:</b> <a href="https://luistico12.github.io/lmc-studio" target="_blank" rel="noopener">luistico12.github.io/lmc-studio</a></li>
+                <li><b>Kenney Assets:</b> <a href="https://kenney.nl/" target="_blank" rel="noopener">https://kenney.nl/</a></li>
+              </ul>
+            </section>
+          </div>
+          <div class="credits-thanks">
+            <p>Ermöglicht durch <b>Freebuff</b> von <b>Codebuff</b></p>
+            <p>Kostenlos. Ohne Tracking. Open Source.</p>
+          </div>
+          <div class="panel-footer">
+            <button class="btn btn-yellow" id="credits-close">Schließen</button>
+            <div class="panel-hints">
+              <span><span class="key">Esc</span> schließen</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contract failed overlay -->
+      <div id="fail-overlay" class="overlay hidden">
+        <div class="respawn-card win-card paper-card" role="dialog" aria-modal="true" aria-label="Vertrag gescheitert">
+          <div class="respawn-icon" id="fail-icon"></div>
+          <h2>VERTRAG GESCHEITERT</h2>
+          <p id="fail-text">Die Vertragszeit ist abgelaufen – der Asteroid ist noch nicht vollständig abgebaut.</p>
+          <div class="win-stats" id="fail-stats"></div>
+          <div class="buy-row confirm-row">
+            <button class="btn btn-yellow" id="fail-retry">Letzten Spielstand laden</button>
+            <button class="btn btn-paper" id="fail-menu">Zum Hauptmenü</button>
+          </div>
+        </div>
+      </div>
+
       <!-- Win overlay -->
       <div id="win-overlay" class="overlay hidden">
         <div class="respawn-card win-card paper-card" role="dialog" aria-modal="true" aria-label="Asteroid zerstört">
           <div class="respawn-icon" id="win-icon"></div>
           <h2>ASTEROID ZERSTÖRT</h2>
           <p id="win-text">5 000 000 m³ Gestein sind gebrochen. Die Erde ist sicher – und du hast eine neue Legende geschrieben.</p>
+          <p class="win-warn" id="win-warn">Ein Wurmloch zieht dich zum nächsten Asteroiden: Upgrades, Waren und Credits gehen verloren – nur der Geld-Multiplikator bleibt.</p>
           <div class="win-stats" id="win-stats"></div>
           <div class="buy-row confirm-row">
             <button class="btn btn-yellow" id="win-continue">Nächster Asteroid</button>

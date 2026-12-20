@@ -90,10 +90,11 @@ export function installHUD(ui) {
   };
 
   const toolLine = (tool, ts) => {
-    if (tool.kind === 'melee') return `Hieb ∅ ${fmt1(ts.radius)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
-    if (tool.kind === 'drill') return `Bohren ∅ ${fmt1(ts.radius)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
-    if (tool.kind === 'beam') return `Strahl ∅ ${fmt1(ts.radius)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
-    return `Salve ${fmt1(tool.interval / ts.rate)} s · Tiefe ${fmt1(ts.depth)} m · ∅ ${fmt1(ts.radius)} m`;
+    const dia = ts.radius * 2;
+    if (tool.kind === 'melee') return `Hieb ∅ ${fmt1(dia)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'drill') return `Bohren ∅ ${fmt1(dia)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'beam') return `Strahl ∅ ${fmt1(dia)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
+    return `Salve ${fmt1(tool.interval / ts.rate)} s · Tiefe ${fmt1(ts.depth)} m · ∅ ${fmt1(dia)} m`;
   };
 
   // ---------------------------------------------------------------------
@@ -250,6 +251,13 @@ export function installHUD(ui) {
     const noDeadline = d.impactIn == null;
     if (wrap) wrap.classList.toggle('hidden', noDeadline);
     if (!noDeadline) setText('hud-impact', 'impact', String(d.impactIn));
+    const mw = $('hud-mult-wrap');
+    if (mw) {
+      const mult = d.contractMul ?? d.mult ?? 1;
+      const show = mult > 1.001;
+      mw.classList.toggle('hidden', !show);
+      if (show) setText('hud-mult', 'mult', mult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    }
   };
 
   ui.updateInsideHUD = (d) => {

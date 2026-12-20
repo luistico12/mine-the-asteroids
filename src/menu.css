@@ -68,3 +68,24 @@
   #screen-menu #menu-list button { padding: 13px 16px; font-size: clamp(24px, 6.6vw, 34px); min-height: 58px; }
   #screen-menu .menu-actions { right: 14px; bottom: 14px; gap: 8px; }
 }
+
+/* Mitwirkende modal */
+.credits-panel { width: min(920px, 94vw); }
+.credits-lead { margin: 0 0 12px; font-family: var(--font-display); font-weight: 700; font-size: clamp(18px, 2vw, 24px); color: var(--ink, #22262e); }
+.credits-cols { display: grid; grid-template-columns: minmax(220px, 0.8fr) 1.6fr; gap: 22px 34px; margin-top: 6px; }
+.credits-head { margin: 0 0 10px; font-family: var(--font-display); font-weight: 800; font-size: 19px; letter-spacing: 0.04em; text-transform: uppercase; color: #b7651c; }
+.credits-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.credits-list li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 16px; line-height: 1.35; }
+.credits-list li b { font-weight: 800; }
+.credits-list li span { color: #6b655c; font-weight: 700; }
+.credits-tech { gap: 9px; }
+.credits-tech li { display: block; }
+.credits-tech a { color: #1f6f8f; font-weight: 800; word-break: break-word; }
+.credits-tech a:hover { text-decoration: underline; }
+.credits-thanks { margin-top: 18px; padding: 12px 16px; border-radius: 12px; background: rgba(255, 177, 74, 0.16); border: 1px dashed rgba(183, 101, 28, 0.45); }
+.credits-thanks p { margin: 0; font-weight: 700; }
+.credits-thanks p + p { margin-top: 3px; color: #6b655c; font-size: 14px; }
+.win-warn { margin: 4px 0 0; padding: 9px 12px; border-radius: 10px; background: rgba(183, 101, 28, 0.13); border: 1px dashed rgba(183, 101, 28, 0.4); font-size: 14px; font-weight: 700; }
+@media (max-width: 720px) {
+  .credits-cols { grid-template-columns: 1fr; gap: 16px; }
+}

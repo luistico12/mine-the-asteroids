@@ -7,7 +7,13 @@ export const SETTINGS_KEY = 'mine-the-asteroids-settings-v1';
 // times on the big counter so a session shows real progress.
 export const ASTEROID_TOTAL = 5000000;
 export const PROGRESS_PER_M3 = 500;
-export const IMPACT_DAYS = 90;
+// Mining contract: 4 months (120 days) per asteroid. Only the first asteroid
+// approaches Earth; later asteroids stay put, but the contract clock remains.
+export const CONTRACT_DAYS = 120;
+export const IMPACT_DAYS = CONTRACT_DAYS;
+// Every new asteroid multiplies all sale income by this step (×1.00, ×1.25 …).
+export const MONEY_MULT_STEP = 0.25;
+export const moneyMultiplier = (asteroidLevel = 0) => 1 + MONEY_MULT_STEP * Math.max(0, Math.floor(asteroidLevel || 0));
 
 export const ROCK_ID = 'gestein';
 
@@ -74,8 +80,9 @@ export function dayPriceMul(day, id) {
 }
 // Today's price of a suit-cargo good (before the Verdichter bonus).
 export const dayPrice = (id, day = 1) => Math.max(1, Math.round(ITEMS[id].value * dayPriceMul(day, id)));
-// Today's price of one piece from a ship-cargo lot.
-export const shipDayPrice = (id, day = 1) => Math.max(1, Math.round(shipItemValue(id) * dayPriceMul(day, `schiff-${id}`)));
+// Today's price of one piece from a ship-cargo lot (times the asteroid
+// contract multiplier).
+export const shipDayPrice = (id, day = 1, mul = 1) => Math.max(1, Math.round(shipItemValue(id) * dayPriceMul(day, `schiff-${id}`) * mul));
 
 // The ship's hold is measured in kilograms. The guns cut compact blocks, so
 // the hold grows in big steps: 800 kg at the start, +1,600 kg per tank level.
@@ -87,9 +94,9 @@ export function shipCargoKg(shipCargo) {
   for (const id of ITEM_ORDER) kg += ((shipCargo && shipCargo[id]) || 0) * ITEMS[id].weight;
   return kg;
 }
-export function shipCargoValue(shipCargo, day = 1) {
+export function shipCargoValue(shipCargo, day = 1, mul = 1) {
   let v = 0;
-  for (const id of ITEM_ORDER) v += ((shipCargo && shipCargo[id]) || 0) * shipDayPrice(id, day);
+  for (const id of ITEM_ORDER) v += ((shipCargo && shipCargo[id]) || 0) * shipDayPrice(id, day, mul);
   return v;
 }
 
@@ -362,7 +369,7 @@ export const DIFFICULTIES = [
   { id: 'schwer', name: 'Schwer', yieldMul: 0.85, o2Mul: 1.25, desc: 'Weniger Ausbeute, schnellerer Luftverbrauch.' },
   { id: 'extrem', name: 'Extrem', yieldMul: 0.7, o2Mul: 1.5, desc: 'Zäher Fels, knappe Luft. Nur für Profis.' },
 ];
-export const DEFAULT_CUSTOM = { deadlineOn: true, days: 90, sizeM3: 5000000, difficulty: 'normal' };
+export const DEFAULT_CUSTOM = { deadlineOn: true, days: CONTRACT_DAYS, sizeM3: 5000000, difficulty: 'normal' };
 
 // Every finished asteroid unlocks a bigger one: each level adds 50 % of the
 // base volume (5,000,000 → 7,500,000 → 10,000,000 → …).
@@ -382,8 +389,9 @@ export function difficultyOf(state) {
   return DIFFICULTIES.find((d) => d.id === (c && c.difficulty)) || DIFFICULTIES[1];
 }
 
-export function getStats(upgrades, custom = null) {
+export function getStats(upgrades, custom = null, asteroidLevel = 0) {
   const lv = (id) => upgrades[id] || 0;
+  const contractMul = moneyMultiplier(asteroidLevel);
   const diff = DIFFICULTIES.find((d) => d.id === (custom && custom.difficulty)) || DIFFICULTIES[1];
   const shipPow = (1 + 0.12 * lv('feuerkraft')) * (1 + 0.15 * lv('reaktorkern'));
   const shipRad = (1 + 0.08 * lv('kaliber')) * (1 + 0.10 * lv('zielcomputer'));
@@ -426,7 +434,8 @@ export function getStats(upgrades, custom = null) {
     rangeBonus: 2.5 * lv('reichweite'),
     yieldMul: (1 + 0.1 * lv('glueck') + 0.15 * lv('feinabsiebung')) * diff.yieldMul,
     scannerMul: 1 + 0.10 * lv('scanner'),
-    sellMul: 1 + 0.08 * lv('verdichter') + 0.10 * lv('handelslizenz'),
+    sellMul: (1 + 0.08 * lv('verdichter') + 0.10 * lv('handelslizenz')) * contractMul,
+    contractMul,
     cargoLossFrac: Math.max(0.15, 0.5 - 0.05 * lv('sicherungsnetz')),
     jetFuelMax: 100 + 25 * lv('jetpack'),
     jetThrustMul: (1 + 0.15 * lv('jetpack')) * (1 + 0.25 * lv('schubduesen')),

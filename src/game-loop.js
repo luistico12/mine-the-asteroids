@@ -9,7 +9,7 @@ import { RADAR_RANGE } from './ui-prelude.js';
 // Main loop: fixed clamped delta from real elapsed time, per-mode updates and
 // HUD data assembly. Everything else is reached through ctx getters.
 export function createLoop(ctx) {
-  const { state, actions, saveGame, env, isTouchOn, getCanvas } = ctx;
+  const { state, actions, saveGame, env, isTouchOn, getCanvas, contractFailed } = ctx;
   let lastFrame = performance.now();
   let pendingTime = 0;
 
@@ -34,7 +34,8 @@ export function createLoop(ctx) {
 
     state.elapsed += dt;
     const t = state.elapsed;
-    const stats = getStats(state.upgrades, state.custom);
+    const stats = getStats(state.upgrades, state.custom, state.asteroidLevel);
+    const approaching = (state.asteroidLevel || 0) === 0;
     const { world, player, interior, ui, touch, camera, renderer } = env();
     if (!world || !renderer) return;
     if (player) player.state.freeMouse = state.mode === 'playing' && !isTouchOn() && document.pointerLockElement !== getCanvas();
@@ -44,10 +45,19 @@ export function createLoop(ctx) {
     const total = runTotal(state);
     const radarRange = RADAR_RANGE * (stats.scannerMul || 1);
 
+    // Contract expired (120 days by default) while the asteroid is still not
+    // fully mined: the run fails instead of silently continuing at day 120.
+    if ((state.mode === 'playing' || state.mode === 'inside' || state.mode === 'station')
+      && clock.impactIn != null && clock.impactIn <= 0 && state.progress < total - 0.5) {
+      if (contractFailed) contractFailed();
+      else renderer.render(state.inside ? interior.scene : world.scene, camera);
+      return;
+    }
+
     if (state.mode === 'playing') {
       state.stats.playtime += dt;
       player.update(dt, stats, state.settings);
-      world.setEarthDay(clock.day);
+      world.setEarthDay(clock.day, approaching);
       world.update(dt, t, player.pos, 'play');
       actions.tickToasts(dt);
       actions.updateShipGuns(dt, stats);
@@ -66,8 +76,8 @@ export function createLoop(ctx) {
         jetFrac: player.jetFuel / stats.jetFuelMax,
         tool, toolStats: ts, toolIndex: player.state.toolIndex, flashlightOn: player.state.flashlightOn,
         cargoWeight: weight, cargoMax, ores,
-        shipCargo: { kg: shipCargoKg(state.shipCargo), max: stats.shipHoldKg, value: shipCargoValue(state.shipCargo, clock.day) },
-        ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
+        shipCargo: { kg: shipCargoKg(state.shipCargo), max: stats.shipHoldKg, value: shipCargoValue(state.shipCargo, clock.day, stats.contractMul || 1) },
+        ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax, contractMul: stats.contractMul || 1,
         radar: radarData(world, player), radarRange,
         waypoint: waypointData(world, player, camera),
         aimInfo: player.state.aimInfo, nearInteract: player.state.nearInteract,
@@ -83,9 +93,9 @@ export function createLoop(ctx) {
     } else if (state.mode === 'inside' || state.mode === 'station') {
       state.stats.playtime += dt;
       actions.updateShipGuns(dt, stats);
-      world.setEarthDay(clock.day);
+      world.setEarthDay(clock.day, approaching);
       world.update(dt, t, player.pos, 'station');
-      const board = { remaining: total - state.progress, day: clock.day, impactIn: clock.impactIn, shiftM3: state.shiftM3, frac: state.progress / Math.max(1, total) };
+      const board = { remaining: total - state.progress, day: clock.day, impactIn: clock.impactIn, shiftM3: state.shiftM3, frac: state.progress / Math.max(1, total), approach: approaching, mult: stats.contractMul || 1, contractMul: stats.contractMul || 1 };
       interior.update(dt, t, board);
       if (state.mode === 'inside') {
         const weight = cargoWeight(state.cargo);
@@ -94,7 +104,7 @@ export function createLoop(ctx) {
         ui.updateInsideHUD({
           ...board, credits: state.credits, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul),
           cargoWeight: weight, cargoMax, ores,
-          shipCargo: { kg: shipCargoKg(state.shipCargo), max: stats.shipHoldKg, value: shipCargoValue(state.shipCargo, clock.day) },
+          shipCargo: { kg: shipCargoKg(state.shipCargo), max: stats.shipHoldKg, value: shipCargoValue(state.shipCargo, clock.day, stats.contractMul || 1) },
           ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
         });
         touch.sync();
@@ -106,6 +116,10 @@ export function createLoop(ctx) {
       } else {
         actions.tickToasts(dt, true);
       }
+    } else if (state.mode === 'wormhole') {
+      world.update(dt, t, player.pos, 'paused');
+      const wh = env().wormhole;
+      if (wh) wh.update(dt);
     } else if (state.mode === 'paused' || state.mode === 'sleeping' || state.mode === 'won' || (state.mode === 'settings' && ctx.inGame())) {
       world.update(dt, t, player.pos, 'paused');
       if (state.inside) interior.update(dt, t, null);

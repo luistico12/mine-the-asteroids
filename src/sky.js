@@ -26,10 +26,10 @@ export function buildSky({ scene, T, regTex }) {
   const earth = earthRig.group;
   // Earth circles the asteroid on its own orbit: its base position turns
   // around the asteroid's vertical axis as the station's orbit phase grows.
-  let orbitTheta = ORBIT_START_THETA, dayNow = 1;
+  let orbitTheta = ORBIT_START_THETA, dayNow = 1, approaching = true;
   const _rel = new THREE.Vector3();
   const applyEarth = () => {
-    const p = earthDayParams(dayNow);
+    const p = earthDayParams(dayNow, approaching);
     _rel.copy(EARTH_POS).sub(ASTEROID_CENTER);
     const d = orbitTheta - ORBIT_START_THETA;
     const c = Math.cos(d), s = Math.sin(d);
@@ -56,8 +56,9 @@ export function buildSky({ scene, T, regTex }) {
       nebula.update(t); nebA.update(t); nebB.update(t);
       nebula.mesh.rotation.y += dt * 0.0012; nebA.mesh.rotation.y -= dt * 0.0016; nebB.mesh.rotation.y += dt * 0.001;
     },
-    setEarthDay(day) {
+    setEarthDay(day, approach = true) {
       dayNow = day;
+      approaching = approach !== false;
       applyEarth();
     },
     setEarthOrbit(theta) {

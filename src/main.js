@@ -17,13 +17,14 @@ import { loadSettings, saveSettings, applySave, writeSave, saveInfo as saveInfoO
 import { buildStationInterior } from './stationInterior.js';
 import { audio } from './audio.js';
 import {
-  TOOLS, getStats, runClock, runTotal, runDeadline, DEFAULT_SETTINGS, fmtSpace,
+  TOOLS, getStats, runClock, runTotal, runDeadline, DEFAULT_SETTINGS, fmtSpace, moneyMultiplier,
 } from './data.js';
 import { updateMenuCamera } from './hud-data.js';
 import { createGameActions } from './game-actions.js';
 import { createPointerLock } from './game-lock.js';
 import { createLoop } from './game-loop.js';
 import { createHandlers, createPlayerHooks } from './game-wiring.js';
+import { createWormhole } from './wormhole.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -49,6 +50,7 @@ const state = {
   inside: false,
   respawning: false,
   won: false,
+  failed: false,
   autosaveTimer: 0,
   elapsed: 0,
 };
@@ -62,6 +64,7 @@ let camera = null;
 let canvas = null;
 let touch = null;
 let interior = null;
+let wormhole = null;
 let touchOn = false;
 // Set while the game itself releases the mouse (station terminal); the unlock
 // event must not open the pause menu then.
@@ -178,7 +181,7 @@ function enterStation() {
   player.setActive(false);
   if (player.state.flashlightOn) player.toggleFlashlight();
   // Docking at the station refills the tanks and starts a new shift.
-  const stats = getStats(state.upgrades, state.custom);
+  const stats = getStats(state.upgrades, state.custom, state.asteroidLevel);
   player.oxygen = stats.o2Max;
   player.jetFuel = stats.jetFuelMax;
   state.shiftM3 = 0;
@@ -226,13 +229,20 @@ function useInteract(id) {
 // calendar one day ahead and saves the game.
 function sleepInBed() {
   if (state.mode !== 'inside' || state.sleepPending) return;
+  const dlCheck = runDeadline(state);
+  const clockNow = runClock(state);
+  if (dlCheck && clockNow.impactIn != null && clockNow.impactIn <= 0 && state.progress < runTotal(state) - 0.5) {
+    contractFailed();
+    return;
+  }
   state.sleepPending = true;
   state.mode = 'sleeping';
   interior.setActive(false);
   if (touch) touch.setEnabled(false);
   ui.setPrompt(null);
-  const before = runClock(state).day;
-  ui.openSleep(before, before + 1);
+  const before = clockNow.day;
+  const afterDay = dlCheck ? Math.min(dlCheck, before + 1) : before + 1;
+  ui.openSleep(before, afterDay);
   clearTimeout(sleepTimer);
   sleepTimer = setTimeout(wakeUp, 3400);
 }
@@ -242,14 +252,23 @@ function wakeUp() {
   state.sleepPending = false;
   clearTimeout(sleepTimer);
   sleepTimer = 0;
-  const stats = getStats(state.upgrades, state.custom);
+  const stats = getStats(state.upgrades, state.custom, state.asteroidLevel);
   player.oxygen = stats.o2Max;
   player.jetFuel = stats.jetFuelMax;
-  const before = runClock(state).day;
+  const beforeClock = runClock(state);
+  const before = beforeClock.day;
   const dl = runDeadline(state);
   if (!dl || before < dl) state.restDays = Math.min(dl ? dl - 1 : 100000, (state.restDays || 0) + 1);
-  const after = runClock(state).day;
+  const afterClock = runClock(state);
+  const after = afterClock.day;
   ui.closeSleep();
+  // The contract ends when the last day is over and the rock is still not
+  // fully mined: fail without saving so the previous save stays retryable.
+  if (afterClock.impactIn != null && afterClock.impactIn <= 0 && state.progress < runTotal(state) - 0.5) {
+    if (state.mode === 'menu' || state.mode === 'loading') return;
+    contractFailed();
+    return;
+  }
   if (state.mode === 'menu' || state.mode === 'loading') return;
   ui.mode = 'inside';
   state.mode = 'inside';
@@ -306,39 +325,105 @@ function winGame() {
   ui.showWin({
     playtime: state.stats.playtime, shipDug: state.stats.shipDug || 0, dug: state.stats.dug || 0, earned: state.stats.earned || 0,
     total: runTotal(state), custom: !!state.custom, level: state.asteroidLevel || 0,
+    days: runDeadline(state),
   });
 }
 
-// After a finished asteroid: the next one is 50 % bigger. Upgrades, credits
-// and cargo stay; the rock, progress and calendar start fresh.
+// Contract expired (120 days on the default rules) before the asteroid was
+// fully mined. The run is lost; nothing is saved, so the last save stays
+// playable from the pause menu / main menu.
+function contractFailed() {
+  if (state.failed) return;
+  state.failed = true;
+  state.mode = 'lost';
+  clearTimeout(sleepTimer); sleepTimer = 0; state.sleepPending = false;
+  if (state.inside) {
+    state.inside = false;
+    interior.setActive(false);
+    world.scene.add(camera);
+    ui.setInterior(false);
+  }
+  player.setActive(false);
+  if (touch) touch.setEnabled(false);
+  clearLockRetry();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  audio.close();
+  audio.alarm();
+  if (ui.stopTradeView) ui.stopTradeView();
+  ui.closeAllModals();
+  ui.setPrompt(null);
+  const clock = runClock(state);
+  ui.showFail({
+    day: clock.day, days: runDeadline(state), playtime: state.stats.playtime, dug: state.stats.dug || 0,
+    earned: state.stats.earned || 0, remaining: Math.max(0, runTotal(state) - state.progress),
+    level: state.asteroidLevel || 0, hasSave: !!lastSaveInfo(),
+  });
+}
+
+// After a finished asteroid: the next one is 50 % bigger. A wormhole pulls
+// the miner through to it: at the midpoint ALL upgrades, cargo, ship lots and
+// credits are lost; only the permanent money multiplier (×1.25 per asteroid)
+// stays. The rock, progress and contract calendar start fresh.
 function nextAsteroid() {
-  state.asteroidLevel = (state.asteroidLevel || 0) + 1;
-  state.progress = 0;
-  state.restDays = 0;
-  state.shiftM3 = 0;
+  if (state.mode === 'wormhole') return;
+  clearTimeout(sleepTimer); sleepTimer = 0; state.sleepPending = false;
+  if (ui) { ui.closeSleep(); ui.hideWin(); ui.closeAllModals(); ui.setPrompt(null); ui.setInterior(false); }
+  if (interior) interior.setActive(false);
+  if (state.inside) { state.inside = false; world.scene.add(camera); }
   state.won = false;
-  state.mode = 'playing';
-  state.inside = false;
-  ui.hideWin();
-  world.resetTerrain();
-  world.setEarthDay(1);
-  A.resetRun();
-  const stats = getStats(state.upgrades, state.custom);
-  player.resetForNewGame(stats);
-  A.syncProgress();
-  A.syncShipGuns();
-  ui.showHUD();
-  player.setActive(true);
-  if (touch) touch.setEnabled(touchOn);
-  if (!touchOn) requestLock();
-  saveGame(true);
-  ui.toast(`Neuer Asteroid · ${fmtSpace(runTotal(state))} m³ – größer als der letzte!`, 'good', 'rocket');
+  state.failed = false;
+  state.respawning = false;
+  state.mode = 'wormhole';
+  player.setActive(false);
+  world.setBeam(false); world.setImpact(false);
+  if (touch) touch.setEnabled(false);
+  clearLockRetry();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  audio.setLoop('mine', 0); audio.setLoop('jet', 0);
+  audio.open();
+  audio.wormhole();
+  wormhole.start({
+    onMid: () => {
+      state.asteroidLevel = (state.asteroidLevel || 0) + 1;
+      state.credits = 0;
+      state.upgrades = {};
+      state.cargo = {};
+      state.shipCargo = {};
+      state.progress = 0;
+      state.restDays = 0;
+      state.shiftM3 = 0;
+      state.savedTool = 0;
+      state.won = false;
+      world.resetTerrain();
+      world.setEarthDay(1, false);
+      A.resetRun();
+      const stats = getStats(state.upgrades, state.custom, state.asteroidLevel);
+      player.resetForNewGame(stats);
+      A.syncProgress();
+      A.syncShipGuns();
+    },
+    onDone: () => {
+      if (state.mode !== 'wormhole') return;
+      state.mode = 'playing';
+      state.won = false;
+      ui.showHUD();
+      player.setActive(true);
+      if (touch) { touch.setEnabled(touchOn); touch.sync(); }
+      if (!touchOn) requestLock();
+      saveGame(true);
+      const mult = moneyMultiplier(state.asteroidLevel).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      ui.toast(`Neuer Asteroid · ${fmtSpace(runTotal(state))} m³ · Geld-Multiplikator ×${mult}`, 'good', 'rocket');
+      setTimeout(() => {
+        if (state.mode === 'playing') ui.toast('Upgrades, Waren und Credits sind weg – nur der Geld-Multiplikator bleibt.', '', 'pickaxe');
+      }, 2400);
+    },
+  });
 }
 
 // ---------------------------------------------------------------------------
 // Gameplay actions (game-actions.js)
 // ---------------------------------------------------------------------------
-const env = () => ({ world, player, ui, interior, camera, renderer, touch });
+const env = () => ({ world, player, ui, interior, camera, renderer, touch, wormhole });
 const A = createGameActions({ state, env, saveGame, winGame });
 
 function startGame() {
@@ -347,6 +432,7 @@ function startGame() {
   state.inside = false;
   state.respawning = false;
   state.won = false;
+  state.failed = false;
   clearTimeout(sleepTimer); sleepTimer = 0; state.sleepPending = false;
   if (ui) ui.closeSleep();
   if (interior) interior.setActive(false);
@@ -355,9 +441,12 @@ function startGame() {
   state.autosaveTimer = 0;
   state.shiftM3 = 0;
   A.resetRun();
-  const stats = getStats(state.upgrades, state.custom);
+  const stats = getStats(state.upgrades, state.custom, state.asteroidLevel);
   player.resetForNewGame(stats);
-  if (state.savedTerrain) world.restoreTerrain(state.savedTerrain); else world.resetTerrain();
+  // Never keep the terrain of another slot when a save cannot be restored.
+  let terrainOk = false;
+  if (state.savedTerrain) terrainOk = world.restoreTerrain(state.savedTerrain);
+  if (!terrainOk) world.resetTerrain();
   state.savedTerrain = null;
   // The HUD counter follows the real dug volume: syncing here also fixes
   // progress from older saves, where the 5,000,000 m³ were far off.
@@ -376,10 +465,15 @@ function startGame() {
   audio.startLoop('jet', 'jet');
   audio.open();
   if (!touchOn) requestLock();
+  // An already expired (legacy) save must not overwrite itself before the
+  // failure is shown.
+  const startClock = runClock(state);
+  const expired = startClock.impactIn != null && startClock.impactIn <= 0 && state.progress < runTotal(state) - 0.5;
   // Persist the chosen slot right away so the new game shows up in the
   // save-slot picker (and "Weiterspielen" points at it from now on).
-  saveGame(true);
+  if (!expired) saveGame(true);
   if (state.progress >= runTotal(state)) { winGame(); return; }
+  if (expired) { contractFailed(); return; }
   ui.toast('Willkommen auf Asteroid 2037 XK', 'good', 'rocket');
   setTimeout(() => {
     if (state.mode === 'playing') ui.toast('Grabe Gestein und Erz ab. Mit E an einer Lander-Luke fliegst du zur Raumstation.', '', 'pickaxe');
@@ -395,6 +489,7 @@ function goToMenu(save = true) {
   state.mode = 'menu';
   state.inside = false;
   state.respawning = false;
+  state.failed = false;
   if (interior) interior.setActive(false);
   world.scene.add(camera);
   ui.setInterior(false);
@@ -424,7 +519,7 @@ const playerHooks = createPlayerHooks({ state, actions: A, enterStation, ui: () 
 // Main loop (game-loop.js)
 // ---------------------------------------------------------------------------
 const loop = createLoop({
-  state, actions: A, saveGame, env,
+  state, actions: A, saveGame, env, contractFailed,
   isTouchOn: () => touchOn,
   getCanvas: () => canvas,
   inGame: () => inGame,
@@ -454,15 +549,16 @@ async function boot() {
   ui = createUI(handlers);
   const tips = [
     'Tipp: Mit E an einer der vier Lander-Luken fliegst du zur Raumstation NA-1. Dort läufst du durch den Hangar zu den Terminals: Handel, Lager, Werkstatt, Anzug und Schiffsbau.',
+    'Tipp: Jeder Bergbauvertrag läuft 4 Monate (120 Tage). Nur der erste Asteroid rast auf die Erde zu – die weiteren bleiben weit draußen, aber die Vertragszeit läuft trotzdem.',
     'Tipp: Die Luft geht überall auf dem Asteroiden aus – nur an Bord der Raumstation wird sie wieder aufgefüllt.',
     'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst am Lander auf.',
     'Tipp: An Bord der Station verkauft die Handelsrakete mit einem Klick die gesamte Fracht – Gestein und alle Erz-Sorten auf einmal – zum Tageskurs an die Erde. Die Preise beim Handelsterminal ändern sich jeden Tag; ein Blick auf die Pfeile lohnt sich.',
-    'Tipp: Die Geschütze der Raumstation kreisen mit der Station um den Asteroiden und feuern von allein, sobald du sie kaufst. Ist ein Asteroid vollständig abgebaut, geht es mit einem noch größeren weiter.',
+    'Tipp: Die Geschütze der Raumstation kreisen mit der Station um den Asteroiden und feuern von allein, sobald du sie kaufst. Ist ein Asteroid vollständig abgebaut, zieht dich ein Wurmloch zum nächsten, noch größeren Asteroiden – Upgrades, Waren und Credits sind dann weg, nur der Geld-Multiplikator bleibt.',
     'Tipp: Der Ring auf dem Fels zeigt genau den Bereich, den dein Werkzeug abbaut. Triffst du eine Wand oder den Boden eines Stollens, gräbst du Tunnel in den Fels – der Fels darüber bleibt stehen. Halte die Maustaste gedrückt: Nach kurzer Zeit wird der Cooldown des Werkzeugs immer kürzer.',
     'Tipp: Der Vorschlaghammer und die weiteren Werkzeuge stehen in der Werkstatt schon ab dem ersten Tag zum Kauf bereit – du musst nicht erst mit der Spitzhacke anfangen.',
     'Tipp: Am freistehenden Holo-Terminal im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein – alles, was sie abbauen, landet im Schiffslager und wird als großer Posten verkauft.',
     'Tipp: Am Lagerterminal lagerst und verkaufst du alles, was die Schiffsgeschütze abbauen – in Kilogramm. Die Lagertanks fassen Stufe für Stufe viele Tonnen mehr. Jeder Werkzeug-Tank vergrößert die Frachtkapazität deines Anzugs und nimmt bei jedem Hieb zusätzlich Erz aus der getroffenen Ader auf.',
-    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt. Die Raumstation NA-1 umkreist den Fels auf einer sichtbaren Bahn, und die Erde wandert auf ihrer eigenen Bahn um ihn herum – jeden Tag kommt sie näher.',
+    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt. Die Raumstation NA-1 umkreist den Fels auf einer sichtbaren Bahn, und die Erde wandert auf ihrer eigenen Bahn um ihn herum – nur auf dem ersten Asteroiden kommt sie ihm jeden Tag näher.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Erzadern sind über die ganze Oberfläche verstreut, wertvolle Erze sind selten und stecken tief im Fels.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];
@@ -475,18 +571,19 @@ async function boot() {
   ui.setLoading(0.93, 'Baue Asteroid 2037 XK …');
   await tick();
 
+  wormhole = createWormhole();
   world = createWorld(renderer, T, K);
   world.scene.add(camera);
   player = createPlayer(camera, world, playerHooks);
   interior = buildStationInterior({
     camera, T, world, K,
-    hooks: { useInteract, setPrompt: (text) => ui.setPrompt(text), getStats: () => getStats(state.upgrades, state.custom) },
+    hooks: { useInteract, setPrompt: (text) => ui.setPrompt(text), getStats: () => getStats(state.upgrades, state.custom, state.asteroidLevel) },
   });
   touch = createTouch({
     player,
     interior,
     isInside: () => state.inside,
-    getStats: () => getStats(state.upgrades, state.custom),
+    getStats: () => getStats(state.upgrades, state.custom, state.asteroidLevel),
     getSettings: () => state.settings,
     onPause: () => openPause(),
   });
@@ -583,8 +680,8 @@ async function boot() {
   window.addEventListener('contextmenu', (e) => { if (touchOn) e.preventDefault(); });
 
   window.__mta = {
-    state, player, world, ui, touch, interior, openStation, closeStation, enterStation, exitStation, openPause, startGame, goToMenu, applySettings, enableTouchUI,
-    addProgress: A.addProgress, sendTrade: A.sendTradeRocket, buyUpgrade: A.buyUpgrade, totalCargo: A.totalCargo, cargoValue: A.cargoValue, getStats: () => getStats(state.upgrades, state.custom), sleepInBed, wakeUp,
+    state, player, world, ui, touch, interior, wormhole, openStation, closeStation, enterStation, exitStation, openPause, startGame, goToMenu, applySettings, enableTouchUI, nextAsteroid, contractFailed,
+    addProgress: A.addProgress, sendTrade: A.sendTradeRocket, buyUpgrade: A.buyUpgrade, totalCargo: A.totalCargo, cargoValue: A.cargoValue, getStats: () => getStats(state.upgrades, state.custom, state.asteroidLevel), sleepInBed, wakeUp,
     actions: A, loop, lock,
   };
   loop.start();

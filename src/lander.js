@@ -52,8 +52,12 @@ function hazardTex() {
 
 export function buildLander({ regTex, scene, addCollider, platform = false }) {
   const group = new THREE.Group();
-  group.position.set(LANDER_POS.x, 0, LANDER_POS.z);
+  // The asteroid platform hovers above the rock: the whole ship + deck is
+  // lifted by platformHover, so a normal jump is not enough – use the jetpack.
+  const lift = platform ? LANDER.platformHover : 0;
+  group.position.set(LANDER_POS.x, lift, LANDER_POS.z);
   scene.add(group);
+  let hoverMat = null, hoverLight = null;
 
   const hullWhite = new THREE.MeshStandardMaterial({ color: 0xe9e4d8, roughness: 0.4, metalness: 0.34, envMapIntensity: 0.85 });
   const hullWarm = new THREE.MeshStandardMaterial({ color: 0xbfbbaf, roughness: 0.48, metalness: 0.32, envMapIntensity: 0.85 });
@@ -154,8 +158,22 @@ export function buildLander({ regTex, scene, addCollider, platform = false }) {
       cyl(0.085, 0.1, 0.075, dark, sx * (ph - 0.3), pt + 0.04, sz * (ph - 0.3), 0, 0, 0, 12);
       orb(0.048, sx * sz > 0 ? glowCyan : glowWarm, sx * (ph - 0.3), pt + 0.105, sz * (ph - 0.3), 10);
     }
+    // hover thrusters under the four corners (cyan glow onto the rock)
+    hoverMat = new THREE.MeshBasicMaterial({ color: 0x6fe8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.36, 22), hoverMat);
+      disc.rotation.x = Math.PI / 2;
+      disc.position.set(sx * (ph - 0.66), pt - pk - 0.02, sz * (ph - 0.66));
+      group.add(disc);
+      const beamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.3, 0.28, 16, 1, true), hoverMat);
+      beamMesh.position.set(sx * (ph - 0.66), pt - pk - 0.15, sz * (ph - 0.66));
+      group.add(beamMesh);
+    }
+    hoverLight = new THREE.PointLight(0x6fe8ff, 22, 11, 1.8);
+    hoverLight.position.set(0, pt - pk - 0.35, 0);
+    group.add(hoverLight);
     // solid slab collision for the miner; dig rays pass under it
-    addCollider(LANDER_POS.x, pt - pk / 2, LANDER_POS.z, ph * 2, pk, ph * 2, { digThrough: true });
+    addCollider(LANDER_POS.x, lift + pt - pk / 2, LANDER_POS.z, ph * 2, pk, ph * 2, { digThrough: true });
   }
 
   // -------------------------------------------------------------------------
@@ -406,20 +424,23 @@ export function buildLander({ regTex, scene, addCollider, platform = false }) {
   const hatchRingMat = new THREE.MeshBasicMaterial({ color: 0xffa04a, transparent: true, opacity: 0.45, side: THREE.DoubleSide, toneMapped: false });
   const hatchRings = [];
 
-  // --- world-space anchor points (one per airlock) ---
+  // --- world-space anchor points on the deck (one per airlock) ---
   const wp = (x, y, z) => new THREE.Vector3(LANDER_POS.x + x, y, LANDER_POS.z + z);
-  const boards = [wp(3.2, 0, 0.15), wp(-3.2, 0, 0.15), wp(0, 0, 3.45), wp(0, 0, -3.45)];
+  const deckY = lift + LANDER.platformTop;
+  const boards = platform
+    ? [wp(3.25, deckY, 0.15), wp(-3.25, deckY, 0.15), wp(0, deckY, 3.25), wp(0, deckY, -3.25)]
+    : [wp(3.2, 0, 0.15), wp(-3.2, 0, 0.15), wp(0, 0, 3.45), wp(0, 0, -3.45)];
   const board = boards[0];
 
   // collision boxes of the hull (covering the landing legs too) and the four
   // staircases so the miner cannot walk through the ship
-  addCollider(LANDER_POS.x, 2.25, LANDER_POS.z, 4.3, 4.5, 4.5);
-  addCollider(LANDER_POS.x + 2.1, 0.6, LANDER_POS.z + 0.15, 1.0, 1.2, 1.1);
-  addCollider(LANDER_POS.x - 2.1, 0.6, LANDER_POS.z + 0.15, 1.0, 1.2, 1.1);
-  addCollider(LANDER_POS.x, 0.6, LANDER_POS.z + 2.6, 1.15, 1.2, 0.85);
-  addCollider(LANDER_POS.x, 0.6, LANDER_POS.z - 2.6, 1.15, 1.2, 0.85);
+  addCollider(LANDER_POS.x, lift + 2.25, LANDER_POS.z, 4.3, 4.5, 4.5);
+  addCollider(LANDER_POS.x + 2.1, lift + 0.6, LANDER_POS.z + 0.15, 1.0, 1.2, 1.1);
+  addCollider(LANDER_POS.x - 2.1, lift + 0.6, LANDER_POS.z + 0.15, 1.0, 1.2, 1.1);
+  addCollider(LANDER_POS.x, lift + 0.6, LANDER_POS.z + 2.6, 1.15, 1.2, 0.85);
+  addCollider(LANDER_POS.x, lift + 0.6, LANDER_POS.z - 2.6, 1.15, 1.2, 0.85);
 
   return {
-    group, board, boards, beaconMat, hatchRingMat, hatchRings, light,
+    group, board, boards, beaconMat, hatchRingMat, hatchRings, light, hoverMat, hoverLight, deckY,
   };
 }

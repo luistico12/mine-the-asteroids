@@ -21,7 +21,7 @@ export const WIN = { x0: -4.8, x1: 4.8, y0: 1.1, y1: 3.55 };
 // Freestanding holo terminal for the shipyard: open floor left of centre,
 // clear on all sides so it can be walked around and used from every direction.
 export const HOLO = { x: -4.4, z: 0.9 };
-export const LANDER_SPOT = { x: 0, z: 5.4 };
+export const LANDER_SPOT = { x: 0, z: 6.9 };
 // Small crew cabin along the left wall with an open doorway.
 export const CABIN_DOOR = { z0: -4.7, z1: -3.5 };
 

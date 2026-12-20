@@ -22,7 +22,7 @@ export function interiorPart4(S) {
     { id: 'bett', x: -7.75, z: -4.95, r: 1.5, label: 'Untere Koje · Schlafen bis zum nächsten Tag', short: 'Koje' },
     { id: 'bett_oben', x: -7.55, z: -6.45, r: 1.4, label: 'Obere Koje · Schlafen bis zum nächsten Tag', short: 'Koje' },
     // The hangar lander can be boarded from every side.
-    { id: 'lander', x: LANDER_SPOT.x, z: LANDER_SPOT.z, r: 4.4, free: true, label: 'Lander besteigen · Zurück zum Asteroiden', short: 'Lander' },
+    { id: 'lander', x: LANDER_SPOT.x, z: LANDER_SPOT.z, r: 3.0, free: true, label: 'Lander besteigen · Zurück zum Asteroiden', short: 'Lander' },
   ];
 
   // ---------------------------------------------------------------------------
