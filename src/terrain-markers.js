@@ -7,20 +7,27 @@ export function buildOreMarkers({ T, cloneTex, fx, veins, rnd, surfaceRadius, R,
     const t = ORE_TYPES[key];
     const crystal = t.shape === 'crystal';
     const texSet = T.ores && T.ores[key];
+    // White base colour so the ore's own colour map and emissive map show
+    // unmodified; PBR values come from the ore type.
     const m = new THREE.MeshStandardMaterial({
-      color: texSet ? 0xffffff : t.chunk, roughness: crystal ? 0.22 : 0.42, metalness: key === 'gold' ? 0.8 : 0.3,
-      emissive: t.emissive, emissiveIntensity: crystal ? 1.35 : 0.85, flatShading: !texSet,
+      color: 0xffffff, roughness: t.roughness ?? (crystal ? 0.18 : 0.45), metalness: t.metalness ?? (key === 'gold' ? 0.85 : 0.3),
+      emissive: 0xffffff, emissiveIntensity: t.emissiveIntensity ?? (crystal ? 0.9 : 0.45), flatShading: false,
+      envMapIntensity: 1.15,
     });
     if (texSet) {
       m.map = cloneTex(texSet.map, 1, 1);
-      m.emissiveMap = cloneTex(texSet.map, 1, 1);
+      m.emissiveMap = cloneTex(texSet.emissiveMap || texSet.map, 1, 1);
       m.normalMap = cloneTex(texSet.normalMap, 1, 1);
-      m.normalScale = new THREE.Vector2(0.9, 0.9);
+      m.normalScale = new THREE.Vector2(1.1, 1.1);
+    } else {
+      m.color.setHex(t.chunk); m.emissive.setHex(t.emissive);
     }
     markerMats[key] = m;
   }
-  const crystalGeo = new THREE.OctahedronGeometry(1, 0);
-  const nuggetGeo = new THREE.DodecahedronGeometry(1, 0);
+  // pointed crystal columns for crystal ores, irregular nuggets for the rest
+  const crystalGeo = new THREE.ConeGeometry(0.62, 2.2, 5, 1);
+  crystalGeo.translate(0, 0.25, 0);
+  const nuggetGeo = new THREE.IcosahedronGeometry(1, 0);
   const markers = [];
   const mDir = new THREE.Vector3(), mTanA = new THREE.Vector3(), mTanB = new THREE.Vector3();
   const qTilt = new THREE.Quaternion(), eTilt = new THREE.Euler();
@@ -54,7 +61,7 @@ export function buildOreMarkers({ T, cloneTex, fx, veins, rnd, surfaceRadius, R,
       const crystal = v.type.shape === 'crystal';
       const mesh = new THREE.Mesh(crystal ? crystalGeo : nuggetGeo, markerMats[v.key]);
       const s = 0.16 + rnd() * 0.16;
-      mesh.scale.set(s, s * (crystal ? 2.2 : 1.2), s);
+      mesh.scale.set(s * (crystal ? 0.95 : 1.0), s * (crystal ? 1.25 : 1.2), s * (crystal ? 0.95 : 1.0));
       mesh.quaternion.setFromUnitVectors(UP, mDir);
       eTilt.set(rnd() * 0.8 - 0.4, rnd() * 6.28, rnd() * 0.8 - 0.4);
       qTilt.setFromEuler(eTilt);

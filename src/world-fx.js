@@ -224,8 +224,14 @@ export function createWorldFx({ scene, T, regTex, terrain, audio }) {
   let shotCursor = 0;
   const SHOT_STYLE = {
     kanone: { color: 0xfff2b8, thick: 0.085, len: 1.6, speed: 90, arc: 0.25 },
+    autocannon: { color: 0xffd27a, thick: 0.06, len: 1.2, speed: 150, arc: 0.12 },
+    seismic: { color: 0xff8a5a, thick: 0.16, len: 2.0, speed: 70, arc: 0.55 },
     raketen: { color: 0xffa040, thick: 0.16, len: 2.1, speed: 46, arc: 0.9 },
     railgun: { color: 0x9fe8ff, thick: 0.07, len: 1, speed: 340, arc: 0, rail: true },
+    massdriver: { color: 0xd8e2ee, thick: 0.2, len: 2.6, speed: 120, arc: 0.3 },
+    laserbeam: { color: 0xff6ac8, thick: 0.09, len: 1, speed: 420, arc: 0, rail: true },
+    orbital: { color: 0xffe08a, thick: 0.34, len: 4.2, speed: 210, arc: 0, rail: true },
+    collapsar: { color: 0xb39bff, thick: 0.4, len: 2.8, speed: 60, arc: 0.7 },
   };
   const fireShipShot = (kind, from, target, radius, onHit) => {
     const st = SHOT_STYLE[kind] || SHOT_STYLE.kanone;

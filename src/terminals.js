@@ -77,32 +77,66 @@ export function buildTerminals(ctx) {
       lbox(g, 0.34, 0.1, 0.16, m.dark, sx * W * 0.28, h - 0.26, -0.56);
       lbox(g, 0.26, 0.03, 0.1, glow(accentHex), sx * W * 0.28, h - 0.32, -0.56);
     }
+    // cable tray under the cornice + ribs across the back wall
+    lrbox(g, W - 0.4, 0.09, 0.12, 0.03, m.steel, 0, h - 0.42, -0.72);
+    lbox(g, W - 0.5, 0.03, 0.13, accentMat, 0, h - 0.42, -0.715);
+    for (const sx of [-0.34, 0, 0.34]) lbox(g, 0.08, 0.16, 0.05, m.dark, sx * W, h - 0.42, -0.66);
+    // floor plinth + kick vents so the booth sits on the deck
+    lrbox(g, W + 0.12, 0.1, 0.42, 0.03, m.dark, 0, 0.05, -0.58);
+    lbox(g, W - 0.2, 0.025, 0.04, accentMat, 0, 0.09, -0.365);
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 4; i++) lbox(g, 0.3, 0.035, 0.03, m.steel, sx * (W / 2 - 0.42), 0.3 + i * 0.1, -0.6);
+      // rivets along the pillars
+      for (let i = 0; i < 6; i++) lbox(g, 0.05, 0.05, 0.04, m.steel, sx * (W / 2 - 0.06), 0.5 + i * 0.72, -0.5);
+    }
   };
 
   // console core: pedestal + tilted screen with custom UI --------------------
-  const makeConsole = (g, { kind, accent, accentMat, titleTex, wide = 2.0, screenY = 1.4, z = 0.5, pedMat = m.dark, signY = 3.56 }) => {
+  const makeConsole = (g, { kind, accent, accentMat, titleTex, wide = 2.0, screenY = 1.4, z = 0.5, pedMat = m.dark, signY = 3.56, x = 0, signX = 0 }) => {
+    const cg = new THREE.Group();
+    cg.position.x = x; g.add(cg);
     const pw = wide;
-    lrbox(g, pw, 0.88, 0.66, 0.12, pedMat, 0, 0.44, z);
-    lrbox(g, pw + 0.08, 0.16, 0.72, 0.06, accentMat, 0, 0.88, z);
-    lbox(g, pw * 0.82, 0.05, 0.03, glow(accent), 0, 0.76, z + 0.335);
-    // front service hatch + vents
-    lrbox(g, pw * 0.5, 0.4, 0.05, 0.03, m.hullDim, 0, 0.4, z + 0.33);
-    lbox(g, pw * 0.36, 0.04, 0.04, m.dark, 0, 0.46, z + 0.36);
-    lbox(g, pw * 0.36, 0.04, 0.04, m.dark, 0, 0.36, z + 0.36);
-    lbox(g, pw - 0.16, 0.06, 0.04, m.steel, 0, 0.11, z + 0.34);
-    // screen housing + screen
-    lrbox(g, 1.72, 1.04, 0.1, 0.05, m.dark, 0, screenY, z + 0.04, -0.52);
-    lplane(g, 1.6, 0.9, basic(panelScreen(kind, accent)), 0, screenY + 0.005, z + 0.1, -0.52);
-    lbox(g, 1.8, 0.07, 0.2, m.dark, 0, screenY + 0.5, z - 0.02, -0.52);
-    lbox(g, 1.5, 0.035, 0.03, glow(accent), 0, screenY + 0.53, z + 0.11, -0.52);
-    // accent status LEDs on the screen frame
-    for (let i = 0; i < 3; i++) lbox(g, 0.07, 0.04, 0.03, glow(i === 0 ? 0xffb14a : accent), -0.72 + i * 0.12, screenY - 0.5, z + 0.14, -0.52);
-    // wall name plate above the screen
+    // shaped pedestal: base plinth, body, chamfered shoulder, padded top
+    lrbox(cg, pw + 0.1, 0.12, 0.76, 0.04, m.dark, 0, 0.06, z);
+    lrbox(cg, pw, 0.8, 0.64, 0.1, pedMat, 0, 0.5, z);
+    lrbox(cg, pw + 0.06, 0.16, 0.74, 0.06, accentMat, 0, 0.94, z);
+    lrbox(cg, pw - 0.12, 0.05, 0.68, 0.02, m.hull, 0, 1.035, z);
+    lbox(cg, pw * 0.84, 0.045, 0.03, glow(accent), 0, 0.84, z + 0.335);
+    // recessed front service hatch with handle + vents + bolts
+    lrbox(cg, pw * 0.56, 0.44, 0.06, 0.03, m.hullDim, 0, 0.42, z + 0.32);
+    lbox(cg, pw * 0.2, 0.035, 0.04, m.steel, 0, 0.56, z + 0.355);
+    for (let i = 0; i < 3; i++) lbox(cg, pw * 0.4, 0.035, 0.04, m.dark, 0, 0.42 - i * 0.08, z + 0.355);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) lcyl(cg, 0.028, 0.028, 0.03, 8, m.steel, sx * (pw * 0.31), 0.42 + sy * 0.19, z + 0.36, Math.PI / 2, 0, 0);
+    // side vent grilles on the pedestal flanks
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 4; i++) lbox(cg, 0.035, 0.03, 0.36, m.dark, sx * (pw / 2 + 0.005), 0.3 + i * 0.09, z);
+      lbox(cg, 0.03, 0.4, 0.42, accentMat, sx * (pw / 2 + 0.006), 0.62, z);
+    }
+    // cable running down the pedestal to the floor
+    lpipe(cg, pw * 0.32, 0.9, z + 0.3, pw * 0.38, 0.08, z + 0.34, 0.028, m.rubber, 8);
+    // screen housing: outer shell, inner bezel with orange trim, glass screen
+    lrbox(cg, 1.84, 1.14, 0.12, 0.06, m.dark, 0, screenY, z + 0.02, -0.52);
+    lrbox(cg, 1.72, 1.02, 0.05, 0.03, m.steel, 0, screenY, z + 0.07, -0.52);
+    lplane(cg, 1.58, 0.89, basic(panelScreen(kind, accent)), 0, screenY + 0.004, z + 0.103, -0.52);
+    lbox(cg, 1.62, 0.035, 0.03, glow(accent), 0, screenY + 0.485, z + 0.1, -0.52);
+    lbox(cg, 1.62, 0.035, 0.03, glow(accent), 0, screenY - 0.485, z + 0.1, -0.52);
+    lbox(cg, 1.88, 0.08, 0.22, m.dark, 0, screenY + 0.54, z - 0.03, -0.52);
+    lbox(cg, 1.5, 0.035, 0.03, glow(accent), 0, screenY + 0.58, z + 0.09, -0.52);
+    // hooded glare shield over the screen
+    lrbox(cg, 1.7, 0.06, 0.36, 0.02, m.dark, 0, screenY + 0.64, z + 0.16, 0.12);
+    // status LEDs + small speaker grille under the screen
+    for (let i = 0; i < 4; i++) lbox(cg, 0.07, 0.04, 0.03, glow(i === 0 ? 0xffb14a : accent), -0.24 + i * 0.12, screenY - 0.56, z + 0.13, -0.52);
+    for (let i = 0; i < 5; i++) lbox(cg, 0.02, 0.07, 0.03, m.dark, 0.36 + i * 0.05, screenY - 0.56, z + 0.13, -0.52);
+    // keypad strip on the desk top
+    lrbox(cg, pw * 0.42, 0.04, 0.16, 0.015, m.dark, -pw * 0.22, 1.075, z + 0.12);
+    for (let i = 0; i < 6; i++) lbox(cg, 0.055, 0.025, 0.05, i === 0 ? glow(0xffb14a) : (i === 1 ? glow(accent) : m.steel), -pw * 0.22 - 0.15 + i * 0.06, 1.1, z + 0.12);
+    // wall name plate above the screen (kept centred on the booth wall)
     const sign = signTex(titleTex[0], titleTex[1], accent, titleTex[2]);
-    lrbox(g, 3.2, 0.66, 0.1, 0.05, m.dark, 0, signY, -0.67);
-    lplane(g, 3.06, 0.575, basic(sign), 0, signY, -0.615);
-    lbox(g, 3.2, 0.06, 0.06, accentMat, 0, signY - 0.34, -0.62);
-    return { pw };
+    lrbox(g, 3.2, 0.66, 0.1, 0.05, m.dark, signX, signY, -0.67);
+    lplane(g, 3.06, 0.575, basic(sign), signX, signY, -0.615);
+    lbox(g, 3.2, 0.06, 0.06, accentMat, signX, signY - 0.34, -0.62);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) lcyl(g, 0.035, 0.035, 0.03, 8, m.steel, signX + sx * 1.52, signY + sy * 0.26, -0.61, Math.PI / 2, 0, 0);
+    return { pw, group: cg, x };
   };
 
   // =========================================================================
@@ -284,12 +318,13 @@ export function buildTerminals(ctx) {
 
   buildWerkBooth({ scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic });
 
-  buildAnzugBooth({ scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic });
+  const anzugCtl = buildAnzugBooth({ scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic });
 
   // =========================================================================
   // Animation: flight of the trade rocket inside the orbit window
   // =========================================================================
   const update = (dt, t, theta = ORBIT_START_THETA) => {
+    if (anzugCtl && anzugCtl.update) anzugCtl.update(dt, t);
     // Earth drifts in the orbit window while NA-1 circles the asteroid; the
     // backdrop and the rocket's aim point are recalculated together.
     const drift = earthDrift(theta);

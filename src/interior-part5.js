@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { earthDrift, ORBIT_START_THETA } from './orbit.js';
 import { signTex as makeSign } from './terminals.js';
-import { EYE, RADIUS, ROOM, SPAWN, SPRINT, WALK, clamp, signTex } from './interior-tex.js';
+import { EYE, RADIUS, ROOM, SPAWN, SPRINT, WALK, HOLO, clamp, signTex } from './interior-tex.js';
 import { SEAT_SPOTS, SEAT_BY_ID } from './interior-seats.js';
 import { placeInteriorEarth, EARTH_BASE } from './interior-sky.js';
 
 // Part 5 of the station interior: controller, interaction (terminals, beds,
 // usable seats) and the per-frame update loop.
 export function interiorPart5(S) {
-  const { SPOTS, addCol, addRug, box, camera, colliders, cyl, drawBoard, drawHoloScreen, drawPorthole, drawWindowOverlay, group, holoDust, holoEngineGlows, holoGuns, holoScan, holoSpin, hooks, lander, matCushionOchre, matDark, matFabricCream, matFabricNavy, matFabricRust, matFabricTeal, matHull, matOrange, matRed, matRug, matRugWarm, portholes, posterTex, rbox, scene, sky, terminals, torus, vistaGuns, vistaSpin, vistaStation, wallPlane, world } = S;
+  const { SPOTS, addCol, addRug, box, camera, colliders, cyl, drawBoard, drawHoloScreen, drawPorthole, drawWindowOverlay, group, holoDust, holoEngineGlows, holoGuns, holoScan, holoSpin, hooks, lander, matCushionOchre, matDark, matFabricCream, matFabricNavy, matFabricRust, matFabricTeal, matHull, matOrange, matRed, matRug, matRugWarm, portholes, posterTex, rbox, scene, sky, terminals, torus, vistaSpin, wallPlane, world } = S;
   const earth = sky ? sky.earth : null;
   const ALL_SPOTS = SPOTS.concat(SEAT_SPOTS);
 
@@ -34,9 +34,12 @@ export function interiorPart5(S) {
     cyl(r * 0.4, r * 0.4, 0.07, 12, matDark, x, h + 0.03, z);
   };
 
-  // rugs in the open area around the holo table
-  rbox(2.45, 0.03, 1.6, 0.02, matRug, 2.4, 0.02, -2.3);
-  rbox(1.95, 0.024, 1.2, 0.02, matRugWarm, 2.4, 0.05, -2.3);
+  // Round rug under the freestanding holo terminal (kept flat and clean).
+  cyl(1.9, 1.9, 0.016, 48, matRug, HOLO.x, 0.012, HOLO.z);
+  cyl(1.62, 1.62, 0.014, 48, matRugWarm, HOLO.x, 0.022, HOLO.z);
+  // A second rug marks the open lounge corner by the panorama window.
+  rbox(2.2, 0.026, 1.5, 0.02, matRug, 2.6, 0.018, -2.5);
+  rbox(1.75, 0.02, 1.1, 0.02, matRugWarm, 2.6, 0.04, -2.5);
 
   // ---------------------------------------------------------------------------
   // Lounge 1 "Sternen-Lounge": front right, under the info board and porthole
@@ -270,20 +273,6 @@ export function interiorPart5(S) {
     if (sky) sky.update(dt, t);
     for (const p of portholes) { p.dx = drift.x; p.dy = drift.y; }
     vistaSpin.rotation.y += dt * 0.03;
-    if (vistaStation && world && world.station && world.station.group) {
-      // mirror the real station: same spot on the same orbit, same attitude,
-      // so the window shows exactly the orbit you see from the asteroid
-      const sg = world.station.group;
-      // children of vistaInner use asteroid world coords (vistaInner already
-      // shifts by -AST_CENTER), so the real station position goes in as is
-      vistaStation.position.copy(sg.position);
-      vistaStation.quaternion.copy(sg.quaternion);
-      if (world.station.gunGroups) {
-        for (const kind of Object.keys(vistaGuns)) vistaGuns[kind].forEach((g, i) => {
-          if (g) g.visible = world.station.gunGroups[kind][i].visible;
-        });
-      }
-    }
     // portholes: live little scene, redrawn about 8 times per second
     portTimer -= dt;
     if (portTimer <= 0) {
@@ -294,20 +283,25 @@ export function interiorPart5(S) {
     terminals.update(dt, t, theta);
     // lander airlock rings pulse like outside on the asteroid
     const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
-    lander.hatchRingMat.opacity = 0.45 + pulse * 0.35;
-    for (const ring of lander.hatchRings) ring.rotation.z = t * 0.6;
-    // holo table animation + gun loadout
+    if (lander && lander.hatchRingMat) lander.hatchRingMat.opacity = 0.45 + pulse * 0.35;
+    if (lander && lander.hatchRings) for (const ring of lander.hatchRings) ring.rotation.z = t * 0.6;
+    if (lander && lander.beaconMat) lander.beaconMat.emissiveIntensity = 1.1 + pulse * 2.6;
+    // freestanding holo terminal animation + gun loadout
     holoSpin.rotation.y += dt * 0.2;
-    holoSpin.position.y = 2.5 + Math.sin(t * 1.1) * 0.035;
-    if (holoScan) holoScan.position.y = 1.72 + ((t * 0.3) % 1) * 1.35;
-    if (holoDust) { holoDust.rotation.y = -t * 0.14; holoDust.position.y = 2.3 + Math.sin(t * 0.7) * 0.06; }
+    holoSpin.position.set(HOLO.x, 2.44 + Math.sin(t * 1.1) * 0.035, HOLO.z);
+    if (holoScan) holoScan.position.y = 1.62 + ((t * 0.3) % 1) * 1.35;
+    if (holoDust) { holoDust.rotation.y = -t * 0.14; holoDust.position.y = 2.25 + Math.sin(t * 0.7) * 0.06; }
     for (let i = 0; i < holoEngineGlows.length; i++) holoEngineGlows[i].material.opacity = 0.4 + 0.22 * Math.sin(t * 5 + i * 1.7);
     const statsNow = hooks.getStats ? hooks.getStats() : null;
     if (statsNow) {
-      const sig = `${statsNow.ship.kanone.lv}|${statsNow.ship.raketen.lv}|${statsNow.ship.railgun.lv}|${statsNow.shipUpgrades}`;
+      const shipNow = statsNow.ship || {};
+      const sig = `${Object.keys(shipNow).map((k) => `${k}:${shipNow[k] && shipNow[k].lv ? shipNow[k].lv : 0}`).join(',')}|${statsNow.shipUpgrades || 0}|${statsNow.shipLevels || 0}/${statsNow.shipMax || 0}`;
       if (sig !== holoSig) {
         holoSig = sig;
-        for (const kind of Object.keys(holoGuns)) holoGuns[kind].forEach((g, i) => { g.visible = i < statsNow.ship[kind].lv; });
+        for (const kind of Object.keys(holoGuns)) {
+          const lv = shipNow[kind] && shipNow[kind].lv ? shipNow[kind].lv : 0;
+          holoGuns[kind].forEach((g, i) => { g.visible = i < lv; });
+        }
         drawHoloScreen(statsNow);
       }
     }
@@ -354,16 +348,18 @@ export function interiorPart5(S) {
       }
       bobPhase += dt * (6.2 + sp * 0.9);
 
-      // nearest terminal / bunk / seat / airlock in front of the player
-      let best = null, bestD = Infinity;
+      // nearest terminal / bunk / seat / airlock in front of the player.
+      // View-based spots (terminals, beds) win over free spots (lander, holo
+      // terminal, seats) when the player actually faces them.
+      let best = null, bestScore = Infinity;
       for (const sp2 of ALL_SPOTS) {
         const dx = sp2.x - pos.x, dz = sp2.z - pos.z;
         const d = Math.hypot(dx, dz);
         if (d > sp2.r) continue;
-        // seats and the lander are "free" spots: no view direction needed
-        const freeSpot = sp2.id === 'lander' || sp2.id.startsWith('sitz');
+        const freeSpot = sp2.free || sp2.id === 'lander' || sp2.id === 'holo' || sp2.id.startsWith('sitz');
         if (!freeSpot && d > 0.9 && (dx * fx + dz * fz) / d < 0.1) continue;
-        if (d < bestD) { bestD = d; best = sp2; }
+        const score = d / sp2.r + (freeSpot ? 0.22 : 0);
+        if (score < bestScore) { bestScore = score; best = sp2; }
       }
       const key2 = best ? best.id : null;
       if (key2 !== nearId) {

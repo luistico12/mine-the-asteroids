@@ -18,7 +18,7 @@ export function installHUD(ui) {
     return ui.radar;
   };
 
-  const drawRadar = (r) => {
+  const drawRadar = (r, range = RADAR_RANGE) => {
     const rd = getRadar();
     if (!rd || !r) return;
     const c = rd.ctx, W = rd.cv.width, cx = W / 2, cy = W / 2, R = W / 2 - 5;
@@ -36,7 +36,7 @@ export function installHUD(ui) {
     c.fillStyle = grad;
     c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, ang, ang + 0.8); c.closePath(); c.fill();
     // blips are already in the miner's tangent frame: forward = up
-    const map = (x, z) => [cx + (x / RADAR_RANGE) * R, cy - (z / RADAR_RANGE) * R];
+    const map = (x, z) => [cx + (x / range) * R, cy - (z / range) * R];
     // ore veins, each with its signed height relative to the miner
     c.save();
     c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.clip();
@@ -45,7 +45,7 @@ export function installHUD(ui) {
     for (const v of r.veins) {
       const [x, y] = map(v.x, v.z);
       if (Math.hypot(x - cx, y - cy) > R - 3) continue;
-      const rad = Math.max(2.2, (v.r * 0.5 / RADAR_RANGE) * R);
+      const rad = Math.max(2.2, (v.r * 0.5 / range) * R);
       c.globalAlpha = 0.28;
       c.fillStyle = hex(v.glow);
       c.beginPath(); c.arc(x, y, rad * 1.9, 0, Math.PI * 2); c.fill();
@@ -73,7 +73,7 @@ export function installHUD(ui) {
     if (r.station) {
       let sx = r.station.x, sz = r.station.z;
       const sd = Math.hypot(sx, sz) || 1;
-      const lim = RADAR_RANGE * 0.94;
+      const lim = range * 0.94;
       if (sd > lim) { sx = (sx / sd) * lim; sz = (sz / sd) * lim; }
       const [stx, sty] = map(sx, sz);
       c.strokeStyle = '#7fe3ff'; c.lineWidth = 2;
@@ -150,8 +150,10 @@ export function installHUD(ui) {
         ? d.ores.map((o) => `<span class="na-ore"><i style="background:${o.color}"></i>${o.count}</span>`).join('')
         : '<span class="na-ore muted">leer</span>';
     }
+    if (d.shipCargo) {
+      setText('hud-ship-val', 'shipVal', `${d.shipCargo.units} / ${d.shipCargo.max}`);
+    }
     if (d.ship) {
-      setText('hud-ship-val', 'shipVal', `${d.shipLevels} / ${d.shipMax}`);
       const shipKey = d.ship.map((g) => g.lv).join('');
       if (ui.hudCache.shipKey !== shipKey) {
         ui.hudCache.shipKey = shipKey;
@@ -160,10 +162,17 @@ export function installHUD(ui) {
     }
   };
 
+  const setImpact = (d) => {
+    const wrap = $('hud-impact-wrap');
+    const noDeadline = d.impactIn == null;
+    if (wrap) wrap.classList.toggle('hidden', noDeadline);
+    if (!noDeadline) setText('hud-impact', 'impact', String(d.impactIn));
+  };
+
   ui.updateInsideHUD = (d) => {
     setText('hud-remaining', 'remaining', fmtSpace(d.remaining));
     setText('hud-day', 'day', String(d.day));
-    setText('hud-impact', 'impact', String(d.impactIn));
+    setImpact(d);
     setText('hud-shift', 'shift', `−${fmtSpace(d.shiftM3)} m³ in dieser Schicht`);
     if (ui.hudCache.insideAir !== 1) {
       ui.hudCache.insideAir = 1;
@@ -180,7 +189,7 @@ export function installHUD(ui) {
     // top counter
     setText('hud-remaining', 'remaining', fmtSpace(d.remaining));
     setText('hud-day', 'day', String(d.day));
-    setText('hud-impact', 'impact', String(d.impactIn));
+    setImpact(d);
     setText('hud-shift', 'shift', `−${fmtSpace(d.shiftM3)} m³ in dieser Schicht`);
 
     // lander waypoint
@@ -216,10 +225,11 @@ export function installHUD(ui) {
       ui.hudCache.toolIco = d.toolIndex;
       $('hud-tool-ico').innerHTML = icon(d.tool.icon);
     }
+    const radarRange = d.radarRange || RADAR_RANGE;
     setText('hud-scanner-dist', 'scanDist', d.scannerDist == null
-      ? 'KEINE ADER'
+      ? `RADAR · ${Math.round(radarRange)} M`
       : `ADER ${Math.max(0, Math.round(d.scannerDist))} M${d.scannerHeight == null ? '' : ` · ${fmtSigned(d.scannerHeight)} M`}`);
-    drawRadar(d.radar);
+    drawRadar(d.radar, radarRange);
 
     // cargo + ship
     updateCargoShip(d);

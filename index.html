@@ -89,7 +89,7 @@
 
         <div class="na-counter">
           <div class="na-remaining"><b id="hud-remaining">5 000 000</b><span>m³</span></div>
-          <div class="na-day">TAG <span id="hud-day">1</span> · EINSCHLAG IN <span id="hud-impact">89</span></div>
+          <div class="na-day">TAG <span id="hud-day">1</span><span id="hud-impact-wrap"> · EINSCHLAG IN <span id="hud-impact">89</span></span></div>
           <div class="na-shift" id="hud-shift">−0 m³ in dieser Schicht</div>
         </div>
 
@@ -132,7 +132,7 @@
           <div class="na-cargo-row"><span class="na-cargo-title">CARGO</span><b id="hud-cargo-w">0,0 kg</b></div>
           <div class="na-bar na-bar-cargo"><i id="hud-cargo-bar"></i></div>
           <div class="na-cargo-sub"><span id="hud-weight-max">max. 46,4 kg</span><span class="na-ores" id="hud-ore-row"></span></div>
-          <div class="na-cargo-row na-ship-row"><span class="na-cargo-title">SCHIFF</span><b id="hud-ship-val">0 / 7</b></div>
+          <div class="na-cargo-row na-ship-row"><span class="na-cargo-title">SCHIFFSLAGER</span><b id="hud-ship-val">0 / 240</b></div>
           <div class="na-ship-bars" id="hud-ship-row"></div>
         </div>
 
@@ -168,6 +168,32 @@
           <h2>SCHWARZ VOR AUGEN</h2>
           <p>Deine Luft ist ausgegangen. Der Lander hat dich zurückgeholt – du wachst in der Kabine auf.</p>
           <div class="loss-chip" id="respawn-loss">−50 % Fracht verloren</div>
+        </div>
+      </div>
+
+      <!-- Custom mode -->
+      <div id="custom-modal" class="modal-layer hidden">
+        <div class="settings-panel paper-card custom-panel" role="dialog" aria-modal="true" aria-label="Custom-Modus">
+          <h2 class="panel-title">Custom-Modus</h2>
+          <p class="custom-lead">Stelle Deadline, Größe und Schwierigkeit selbst ein. Der Asteroid wird für dieses Spiel neu aufgebaut.</p>
+          <div class="dashed-rule"></div>
+          <div class="custom-rows" id="custom-rows">
+            <div class="set-row" data-crow="0"><span class="set-label">Deadline</span><div class="set-control"><button class="toggle" id="custom-deadline" aria-label="Deadline aktiv" aria-pressed="true"></button><span class="set-value" id="custom-deadline-val">90 Tage</span></div></div>
+            <div class="set-row" data-crow="1"><span class="set-label">Tage bis zum Einschlag</span><div class="set-control"><button class="stepper-btn" id="custom-days-minus" aria-label="weniger Tage">‹</button><span class="set-value" id="custom-days-val">90</span><button class="stepper-btn" id="custom-days-plus" aria-label="mehr Tage">›</button></div></div>
+            <div class="set-row" data-crow="2"><span class="set-label">Asteroidgröße</span><div class="set-control"><button class="stepper-btn" id="custom-size-minus" aria-label="kleiner">‹</button><span class="set-value" id="custom-size-val">5 000 000 m³</span><button class="stepper-btn" id="custom-size-plus" aria-label="größer">›</button></div></div>
+            <div class="set-row" data-crow="3"><span class="set-label">Schwierigkeit</span><div class="set-control"><button class="stepper-btn" id="custom-diff-minus" aria-label="leichter">‹</button><span class="set-value" id="custom-diff-val">Normal</span><button class="stepper-btn" id="custom-diff-plus" aria-label="schwerer">›</button></div></div>
+          </div>
+          <p class="custom-hint" id="custom-hint"></p>
+          <div class="panel-footer">
+            <button class="btn btn-yellow" id="custom-start">Custom-Spiel starten</button>
+            <button class="btn btn-paper" id="custom-cancel">Abbrechen</button>
+            <div class="panel-hints">
+              <span><span class="key">W</span><span class="key">S</span> wählen</span>
+              <span><span class="key">A</span><span class="key">D</span> ändern</span>
+              <span><span class="key">Enter</span> starten</span>
+              <span><span class="key">Esc</span> zurück</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -281,7 +307,7 @@
         <div class="respawn-card win-card paper-card" role="dialog" aria-modal="true" aria-label="Asteroid zerstört">
           <div class="respawn-icon" id="win-icon"></div>
           <h2>ASTEROID ZERSTÖRT</h2>
-          <p>5 000 000 m³ Gestein sind gebrochen. Die Erde ist sicher – und du hast eine neue Legende geschrieben.</p>
+          <p id="win-text">5 000 000 m³ Gestein sind gebrochen. Die Erde ist sicher – und du hast eine neue Legende geschrieben.</p>
           <div class="win-stats" id="win-stats"></div>
           <div class="buy-row confirm-row">
             <button class="btn btn-yellow" id="win-continue">Weiter schürfen</button>

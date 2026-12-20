@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { buildEarth } from './atmosphere.js';
-import { createStarField, createNebulaDome, createRingedPlanet, makeNebulaTexture } from './space-fx.js';
+import { createStarField, createNebulaDome, makeNebulaTexture } from './space-fx.js';
 import { earthDayParams } from './orbit.js';
 
 // Space panorama seen through the station windows: layered colourful nebulae,
-// shader star fields, sun glow, a ringed gas giant and Earth. Earth drifts as
-// NA-1 orbits the asteroid and grows a little closer every day.
+// shader star fields, sun glow and Earth. There is no ringed planet in the
+// background any more – Earth is the central object. Earth drifts as NA-1
+// orbits the asteroid and grows a little closer every day.
 export const EARTH_BASE = new THREE.Vector3(-298, 43, -470);
 export const EARTH_DRIFT_X = 68, EARTH_DRIFT_Y = 21;
 export const EARTH_RADIUS = 54;
@@ -32,9 +33,6 @@ export function buildInteriorSky(S) {
     scene.add(sun);
   }
 
-  const planet = createRingedPlanet({ radius: 20, position: [268, 74, -610], tilt: [0.5, 0.4, 0.2], spin: 0.016, sunDir: [0.86, 0.14, 0.49] });
-  scene.add(planet.group);
-
   let earth = null;
   if (T && T.earth && T.earth.map) {
     earth = buildEarth({ T, radius: EARTH_RADIUS, glowMap: T.glow && T.glow.map ? T.glow.map : null, halo: 2.4, segments: 72, emissive: 0.5, sunDir: [0.86, 0.14, 0.49] });
@@ -45,11 +43,10 @@ export function buildInteriorSky(S) {
   }
 
   return {
-    domes, stars, bright, sun, planet, earth,
+    domes, stars, bright, sun, earth,
     update(dt, t) {
       for (const d of domes) d.update(t);
       stars.update(t); bright.update(t);
-      planet.update(dt, t);
     },
     setPixelRatio(pr) { stars.setPixelRatio(pr); bright.setPixelRatio(pr); },
   };

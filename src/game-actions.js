@@ -2,28 +2,37 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
-  ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, ASTEROID_TOTAL, PROGRESS_PER_M3,
-  upgradeCost, getStats, cargoWeight, cargoValueOf, fmtInt,
+  ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, PROGRESS_PER_M3, SHIP_GUN_IDS, SHIP_GUNS, shipItemValue,
+  runTotal, upgradeCost, isUnlocked, getStats, cargoWeight, cargoValueOf, fmtInt,
 } from './data.js';
 
-export const SHIP_KINDS = ['kanone', 'raketen', 'railgun'];
-export const SHIP_COLORS = { kanone: '#ffb14a', raketen: '#ff7a4a', railgun: '#7fe3ff' };
+export const SHIP_KINDS = SHIP_GUN_IDS;
+export const SHIP_COLORS = {
+  kanone: '#ffb14a', autocannon: '#ffd27a', seismic: '#ff8a5a', raketen: '#ff7a4a', railgun: '#7fe3ff',
+  massdriver: '#c7d2e0', laserbeam: '#ff6ac8', orbital: '#ffe08a', collapsar: '#b39bff',
+};
 // Ship guns are support: each hit chips a shallow column (metres per point of
 // gun damage) instead of the full circle the player's tools dig in one hit.
 const GUN_DIG_DEPTH = 1.5;
 
 // ---------------------------------------------------------------------------
 // Gameplay actions: ore collection, progress, oxygen loss, upgrades, trade
-// rocket sales and the station's autonomous ship guns.
+// rocket sales, ship cargo lots and the station's autonomous ship guns.
 // ---------------------------------------------------------------------------
 export function createGameActions({ state, env, saveGame, winGame }) {
   const oreAcc = {};
   const oreToastPending = {};
   let oreToastTimer = 0;
   let rockAcc = 0;
+  const shipAcc = {};
+  const shipToastPending = {};
+  let shipToastTimer = 0;
   let cargoFullToastTimer = 0;
-  const shipTimers = { kanone: 1.2, raketen: 2.0, railgun: 2.6 };
-  const shipMount = { kanone: 0, raketen: 0, railgun: 0 };
+  const shipTimers = {};
+  const shipMount = {};
+  for (const kind of SHIP_KINDS) { shipTimers[kind] = 1.0 + Math.random() * 2.5; shipMount[kind] = 0; }
+
+  const stats = () => getStats(state.upgrades, state.custom);
 
   function flushOreToasts() {
     oreToastTimer = 0;
@@ -37,29 +46,68 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     audio.loot();
   }
 
-  function addProgress(m3) {
-    if (m3 <= 0 || state.progress >= ASTEROID_TOTAL) return;
-    const before = state.progress;
-    state.progress = Math.min(ASTEROID_TOTAL, state.progress + m3 * PROGRESS_PER_M3);
-    state.shiftM3 += state.progress - before;
-    if (state.progress >= ASTEROID_TOTAL) winGame();
+  function flushShipToasts() {
+    shipToastTimer = 0;
+    const { ui } = env();
+    const ids = Object.keys(shipToastPending);
+    if (!ids.length) return;
+    const parts = ids.map((id) => `+${shipToastPending[id]} ${ITEMS[id].short}`);
+    const first = ids[0];
+    for (const id of ids) delete shipToastPending[id];
+    ui.toast(`Schiffslager: ${parts.join(' · ')}`, 'good', ITEMS[first].icon);
   }
 
-  function collectOre(res) {
+  function addProgress(m3) {
+    if (m3 <= 0 || state.progress >= runTotal(state)) return;
+    const before = state.progress;
+    state.progress = Math.min(runTotal(state), state.progress + m3 * PROGRESS_PER_M3);
+    state.shiftM3 += state.progress - before;
+    if (state.progress >= runTotal(state)) winGame();
+  }
+
+  // Material dug by the station's guns goes to the ship's own hold. It never
+  // touches the suit cargo, and it is not limited by the suit's weight.
+  function collectShipOre(res) {
+    const s = stats();
+    let units = 0;
+    for (const id of ITEM_ORDER) units += state.shipCargo[id] || 0;
+    const cap = s.shipHold;
+    const push = (id, amount) => {
+      shipAcc[id] = (shipAcc[id] || 0) + amount;
+      const n = Math.floor(shipAcc[id]);
+      if (n <= 0) return;
+      shipAcc[id] -= n;
+      let take = Math.min(n, Math.max(0, cap - units));
+      // Stone is the bulk good of the ship hold, so fill it first when space is short.
+      if (take > 0) {
+        units += take;
+        state.shipCargo[id] = (state.shipCargo[id] || 0) + take;
+        shipToastPending[id] = (shipToastPending[id] || 0) + take;
+      }
+    };
+    for (const [id, m3] of Object.entries(res.ore || {})) {
+      if (!ITEMS[id]) continue;
+      push(id, m3 * ORE_UNITS_PER_M3 * s.yieldMul);
+    }
+    if (res.rockM3 > 0) push(ROCK_ID, res.rockM3 * ROCK_UNITS_PER_M3);
+  }
+
+  function collectOre(res, toShip = false, gainMul = 1) {
+    if (toShip) { collectShipOre(res); return; }
     const { ui } = env();
-    const stats = getStats(state.upgrades);
+    const s = stats();
     let weight = cargoWeight(state.cargo);
     let lost = false;
     for (const [id, m3] of Object.entries(res.ore)) {
       const it = ITEMS[id];
       if (!it) continue;
-      oreAcc[id] = (oreAcc[id] || 0) + m3 * ORE_UNITS_PER_M3 * stats.yieldMul;
+      oreAcc[id] = (oreAcc[id] || 0) + m3 * ORE_UNITS_PER_M3 * s.yieldMul * gainMul;
       const n = Math.floor(oreAcc[id]);
       if (n <= 0) continue;
       oreAcc[id] -= n;
       let added = 0;
       for (let k = 0; k < n; k++) {
-        if (weight + it.weight <= stats.cargoMax + 0.001) { weight += it.weight; added++; }
+        if (weight + it.weight <= s.cargoMax + 0.001) { weight += it.weight; added++; }
         else lost = true;
       }
       if (added > 0) {
@@ -79,7 +127,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
         let added = 0;
         let full = false;
         for (let k = 0; k < n; k++) {
-          if (weight + it.weight <= stats.cargoMax + 0.001) { weight += it.weight; added++; }
+          if (weight + it.weight <= s.cargoMax + 0.001) { weight += it.weight; added++; }
           else { full = true; break; }
         }
         if (added > 0) {
@@ -100,7 +148,13 @@ export function createGameActions({ state, env, saveGame, winGame }) {
   function onDig(res) {
     state.stats.dug = (state.stats.dug || 0) + res.dugM3;
     addProgress(res.dugM3);
-    collectOre(res);
+    // The tank upgrade of the tool in hand takes in more ore per collection.
+    const { player } = env();
+    const idx = player && player.state ? player.state.toolIndex : 0;
+    const tool = TOOLS[idx] || TOOLS[0];
+    const s = stats();
+    const gainMul = 1 + 0.2 * ((s.toolTanks && s.toolTanks[tool.id]) || 0);
+    collectOre(res, false, gainMul);
   }
 
   function handleOxygenEmpty() {
@@ -110,7 +164,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     player.beginRespawn();
     // Lose a share of the loot (rounded down), starting with the cheapest stacks.
     // The Lander-Service "Sicherungsnetz" lowers that share.
-    const lossStats = getStats(state.upgrades);
+    const lossStats = stats();
     const lossFrac = lossStats.cargoLossFrac != null ? lossStats.cargoLossFrac : 0.5;
     let total = 0;
     for (const id of ITEM_ORDER) total += state.cargo[id] || 0;
@@ -132,11 +186,11 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     audio.alarm();
     ui.showRespawn(lostKg, lossFrac);
     setTimeout(() => {
-      const stats = getStats(state.upgrades);
+      const s = stats();
       const p = env().player;
       p.respawn();
-      p.oxygen = stats.o2Max;
-      p.jetFuel = stats.jetFuelMax;
+      p.oxygen = s.o2Max;
+      p.jetFuel = s.jetFuelMax;
       saveGame();
     }, 900);
     setTimeout(() => {
@@ -151,6 +205,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     const { player, ui } = env();
     const lv = state.upgrades[id] || 0;
     if (lv >= u.max) return false;
+    if (!isUnlocked(u, state.upgrades)) return false;
     const cost = upgradeCost(u, lv);
     if (state.credits < cost) return false;
     state.credits -= cost;
@@ -163,12 +218,13 @@ export function createGameActions({ state, env, saveGame, winGame }) {
       if (idx >= 0) player.setTool(idx);
       ui.toast(`Neues Werkzeug: ${u.name} – ausgerüstet (Taste ${idx + 1})`, 'good', u.icon);
     } else {
-      ui.toast(`${u.name} auf Stufe ${lv + 1} installiert`, 'good', u.icon);
+      ui.toast(`${u.name}: ${lv + 1}/${u.max} installiert`, 'good', u.icon);
     }
-    const stats = getStats(state.upgrades);
-    if (id === 'sauerstofftank') player.oxygen = Math.min(stats.o2Max, player.oxygen + 25);
-    if (id === 'jetpack') player.jetFuel = Math.min(stats.jetFuelMax, player.jetFuel + 25);
-    if (['kanone', 'raketen', 'railgun'].includes(id)) syncShipGuns();
+    const s = stats();
+    if (id === 'sauerstofftank') player.oxygen = Math.min(s.o2Max, player.oxygen + 25);
+    if (id === 'jetpack') player.jetFuel = Math.min(s.jetFuelMax, player.jetFuel + 25);
+    if (u.gun) syncShipGuns();
+    if (ui && ui.refreshStation) ui.refreshStation();
     saveGame();
     return true;
   }
@@ -180,10 +236,10 @@ export function createGameActions({ state, env, saveGame, winGame }) {
   }
 
   function cargoValue() {
-    return cargoValueOf(state.cargo, getStats(state.upgrades).sellMul || 1);
+    return cargoValueOf(state.cargo, stats().sellMul || 1);
   }
 
-  // Sell the whole hold to Earth with the station's trade rocket.
+  // Sell the whole suit hold to Earth with the station's trade rocket.
   function sendTradeRocket() {
     if (state.mode !== 'station') return 0;
     const { ui, world, interior } = env();
@@ -193,7 +249,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
       audio.deny();
       return 0;
     }
-    const sellMul = getStats(state.upgrades).sellMul || 1;
+    const sellMul = stats().sellMul || 1;
     for (const id of ITEM_ORDER) {
       const n = state.cargo[id] || 0;
       if (n > 0) state.stats.sold += n;
@@ -213,18 +269,39 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     return gain;
   }
 
+  // Sell one whole ship cargo lot (a big post from the station's guns).
+  function sellShipLot(id) {
+    if (state.mode !== 'station') return 0;
+    const { ui } = env();
+    const n = (state.shipCargo && state.shipCargo[id]) || 0;
+    if (n <= 0) return 0;
+    const gain = Math.round(n * shipItemValue(id));
+    delete state.shipCargo[id];
+    state.credits += gain;
+    state.stats.earned += gain;
+    state.stats.sold += n;
+    audio.sell();
+    ui.toast(`Schiffsposten ${ITEMS[id].name} verkauft: +${fmtInt(gain)} cr`, 'good', ITEMS[id].icon);
+    if (ui && ui.refreshStation) ui.refreshStation();
+    saveGame();
+    return gain;
+  }
+
   // Ship guns: the station's mounted guns chip away at the asteroid on their own.
   const _shipFrom = new THREE.Vector3();
-  function updateShipGuns(dt, stats) {
-    if (state.progress >= ASTEROID_TOTAL) return;
+  function updateShipGuns(dt, sIn = null) {
+    if (state.progress >= runTotal(state)) return;
     const { world, player } = env();
+    const s = sIn || stats();
     for (const kind of SHIP_KINDS) {
-      const g = stats.ship[kind];
+      const g = s.ship[kind];
       if (!g || !g.interval) { shipTimers[kind] = 1.0 + Math.random() * 2.5; continue; }
       shipTimers[kind] -= dt;
       if (shipTimers[kind] > 0) continue;
       shipTimers[kind] = g.interval * (0.9 + Math.random() * 0.2);
-      const muzzle = world.stationMuzzle(kind, shipMount[kind]++);
+      const mounts = (SHIP_GUNS[kind] && SHIP_GUNS[kind].max) || 3;
+      const mountIdx = shipMount[kind]++ % Math.max(1, g.lv || 1);
+      const muzzle = world.stationMuzzle(kind, Math.min(mountIdx, mounts - 1));
       if (!muzzle) continue;
       _shipFrom.copy(muzzle);
       const target = world.shipTarget(player.pos);
@@ -235,7 +312,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
         if (r.dugM3 > 0) {
           state.stats.dug = (state.stats.dug || 0) + r.dugM3;
           state.stats.shipDug = (state.stats.shipDug || 0) + r.dugM3;
-          collectOre(r);
+          collectOre(r, true);
           addProgress(r.dugM3);
         }
       });
@@ -244,7 +321,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
 
   function syncShipGuns() {
     const { world } = env();
-    if (world) world.station.setGuns(getStats(state.upgrades).ship);
+    if (world) world.station.setGuns(stats().ship);
   }
 
   function onCargoFull() {
@@ -256,7 +333,10 @@ export function createGameActions({ state, env, saveGame, winGame }) {
   function resetRun() {
     for (const k of Object.keys(oreAcc)) delete oreAcc[k];
     for (const k of Object.keys(oreToastPending)) delete oreToastPending[k];
+    for (const k of Object.keys(shipAcc)) delete shipAcc[k];
+    for (const k of Object.keys(shipToastPending)) delete shipToastPending[k];
     oreToastTimer = 0;
+    shipToastTimer = 0;
     rockAcc = 0;
     cargoFullToastTimer = 0;
     for (const k of SHIP_KINDS) shipTimers[k] = 1.0 + Math.random() * 2;
@@ -270,9 +350,11 @@ export function createGameActions({ state, env, saveGame, winGame }) {
       flushOreToasts();
       if (refreshStation) { const ui = env().ui; if (ui && ui.refreshStation) ui.refreshStation(); }
     }
+    shipToastTimer += dt;
+    if (shipToastTimer > 2.4 && Object.keys(shipToastPending).length) flushShipToasts();
   }
   return {
     flushOreToasts, addProgress, collectOre, onDig, handleOxygenEmpty, buyUpgrade, totalCargo, cargoValue,
-    sendTradeRocket, updateShipGuns, syncShipGuns, onCargoFull, resetRun, tickToasts, shipTimers, shipMount,
+    sendTradeRocket, sellShipLot, updateShipGuns, syncShipGuns, onCargoFull, resetRun, tickToasts, shipTimers, shipMount,
   };
 }

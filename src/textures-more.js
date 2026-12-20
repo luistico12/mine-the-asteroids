@@ -73,6 +73,11 @@ export function makeEarth() {
   const ctx = c.getContext('2d');
   const img = ctx.createImageData(W, H);
   const d = img.data;
+  // extra layers: ocean/roughness mask (green = roughness) and night lights
+  const oc = mkCanvas(W, H), octx = oc.getContext('2d');
+  const oimg = octx.createImageData(W, H), od = oimg.data;
+  const lc = mkCanvas(W, H), lctx = lc.getContext('2d');
+  const limg = lctx.createImageData(W, H), ld = limg.data;
   const inBox = (lon, lat, lo0, lo1, la0, la1) => lon > lo0 && lon < lo1 && lat > la0 && lat < la1;
   let i = 0;
   for (let y = 0; y < H; y++) {
@@ -143,9 +148,32 @@ export function makeEarth() {
       // gentle baked shading for depth
       const sh = 0.94 + 0.08 * fbm(u * 2, v * 2, 2, 2, 983);
       d[i] = clamp(r * sh, 0, 255); d[i + 1] = clamp(g * sh, 0, 255); d[i + 2] = clamp(b * sh, 0, 255); d[i + 3] = 255;
+
+      // roughness mask: dark oceans (glossy), bright land, medium ice
+      const sea = 1 - land;
+      const roughV = clamp(lerp(lerp(0.92, 0.16, sea), 0.45, Math.max(seaIce, ice) * 0.85), 0, 1);
+      od[i] = 255; od[i + 1] = Math.round(255 * roughV); od[i + 2] = 255; od[i + 3] = 255;
+      // night-side city lights: clustered on populated land, dark elsewhere
+      let city = 0;
+      if (land > 0.5 && ice < 0.5) {
+        let pop = 0.12;
+        if (inBox(lon, lat, -10, 42, 34, 62)) pop = 1.0;
+        else if (inBox(lon, lat, -92, -68, 25, 48)) pop = 0.95;
+        else if (inBox(lon, lat, -125, -100, 28, 50)) pop = 0.7;
+        else if (inBox(lon, lat, 66, 145, 8, 45)) pop = 0.95;
+        else if (inBox(lon, lat, 40, 60, 8, 34)) pop = 0.7;
+        else if (inBox(lon, lat, -60, -35, -34, -5)) pop = 0.6;
+        else if (inBox(lon, lat, 110, 155, -40, -18)) pop = 0.5;
+        const dens = fbm(u * 70, v * 70, 70, 2, 993);
+        const cluster = fbm(u * 24, v * 24, 24, 2, 997);
+        city = land * (1 - ice) * pop * smoothstep(0.56, 0.74, dens) * (0.3 + 0.7 * smoothstep(0.35, 0.7, cluster));
+      }
+      ld[i] = Math.round(255 * city); ld[i + 1] = Math.round(198 * city); ld[i + 2] = Math.round(132 * city); ld[i + 3] = 255;
     }
   }
   ctx.putImageData(img, 0, 0);
+  octx.putImageData(oimg, 0, 0);
+  lctx.putImageData(limg, 0, 0);
 
   // --- cloud layer (white with alpha, periodic in u) ---
   const CW = 1024, CH = 512;
@@ -171,7 +199,12 @@ export function makeEarth() {
     }
   }
   cctx.putImageData(cimg, 0, 0);
-  return { map: tex(c, { repeat: false }), clouds: tex(cc, { repeat: false }) };
+  return {
+    map: tex(c, { repeat: false }),
+    clouds: tex(cc, { repeat: false }),
+    lights: tex(lc, { repeat: false }),
+    ocean: tex(oc, { repeat: false }),
+  };
 }
 
 // ---------------------------------------------------------------------------

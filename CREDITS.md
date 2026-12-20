@@ -1,0 +1,24 @@
+# Credits & Lizenzierte Assets
+
+Mine the Asteroids erzeugt alle 3D-Modelle, Erz-Texturen, Partikel, Hologramme, UI-Grafiken und Sounds **prozedural im Code** (Canvas, Three.js, WebAudio). Es werden keine kostenpflichtigen oder nicht-freien Assets geladen; alle Anfragen laufen über die eigene Seite bzw. das gleiche Protokoll (kein Mixed Content).
+
+## Eingesetzte freie Assets & Bibliotheken
+
+| Asset / Bibliothek | Verwendung | Lizenz | Quelle |
+| --- | --- | --- | --- |
+| **three.js** (0.180) | 3D-Rendering | MIT | https://threejs.org/ |
+| **Baloo 2** (Ek Type) | UI-Display-Schrift (via `@fontsource/baloo-2`, lokal gebündelt) | SIL Open Font License 1.1 (OFL) | https://fonts.google.com/specimen/Baloo+2 |
+| **Nunito** (Vernon Adams et al.) | UI- und HUD-Schrift (via `@fontsource/nunito`, lokal gebündelt) | SIL Open Font License 1.1 (OFL) | https://fonts.google.com/specimen/Nunito |
+| **Kenney Space Kit / Rock Assets** (Kenney.nl) | CC0-3D-Modelle (Rocks, Crystals, Meteors, Stations-Module) als optionale Deko – beim Build über `scripts/fetch-kenney.mjs` von kenney.nl geladen; die App hat für alle Teile prozedurale Fallbacks | CC0 1.0 Universal | https://kenney.nl/assets |
+
+## Eigene prozedurale Inhalte
+
+- **Erz-Texturen** (`src/textures-ores.js`): Sternengold, Raumeis, Meteoreisen, Kobaltblau, Raumkristall, Amethyst, Sternensmaragd, Rubin, Plasmit, Regolith – jeweils Farb-, Normal- und Emissive-Map.
+- **Erde** (`src/atmosphere.js`, `src/textures-more.js`): 3D-Planetenmodell mit Tag/Nacht-Shader, Ozean-Glanz, Wolken, Atmosphärenrand und Stadtlichtern.
+- **Modelle** (`src/lander.js`, `src/station.js`, `src/station-parts.js`, `src/station-guns.js`, `src/terminals*.js`, `src/interior-*.js`, `src/toolviews.js`): Lander, Station NA-1, 9 Geschütztypen, Terminals, Anzug-Booth mit Holo-Blueprint, Stationsinneres, Werkzeuge.
+- **Icons** (`src/icons.js`): einheitliches SVG-Duotone-Set, selbst gezeichnet.
+- **Sound** (`src/audio.js`): prozeduraler WebAudio-Synthesizer.
+
+## Referenz
+
+Die Steam-Seite zu **No Asteroids** (https://store.steampowered.com/app/5527800/No_Asteroids/) diente nur als Analyse-Referenz für UI-Aufbau, Freischaltketten und Stil (siehe `docs/no-asteroids-reference.md`). Es wurden keine Grafik-, Audio- oder sonstigen Dateien aus dem Spiel übernommen.

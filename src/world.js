@@ -4,7 +4,6 @@ import { createTerrain, ORE_TYPES, AST_CENTER, ASTEROID_R } from './terrain.js';
 import { buildStation } from './station.js';
 import { terrainHeight, raySphere, rayBox, makeRng } from './world-util.js';
 import { buildSky, EARTH_POS } from './sky.js';
-import { buildBoulders } from './boulders.js';
 import { audio } from './audio.js';
 import { createWorldFx } from './world-fx.js';
 import { makeSpaceEnvTexture } from './space-fx.js';
@@ -42,7 +41,7 @@ export function createWorld(renderer, T, K = null) {
   scene.environmentIntensity = 0.42;
 
   // -------------------------------------------------------------------------
-  // Sky: colourful stars, layered nebulae, ringed planet, Earth, sun
+  // Sky: colourful stars, layered nebulae, 3D Earth, sun
   // -------------------------------------------------------------------------
   const sky = buildSky({ scene, T, regTex });
   const { earthRig, earth } = sky;
@@ -77,9 +76,13 @@ export function createWorld(renderer, T, K = null) {
   const terrain = createTerrain({ T, cloneTex, scene, terrainHeight, fxGroup: markerGroup });
 
   // -------------------------------------------------------------------------
-  // Boulders, lander, orbiting station
+  // No loose boulders on the surface: the asteroid stays clean for digging.
+  // Empty group kept for callers that still reference it.
   // -------------------------------------------------------------------------
-  const { boulderGroup, rockMat } = buildBoulders({ scene, T, cloneTex, rnd, terrain, addSphereCollider, K });
+  const boulderGroup = new THREE.Group();
+  boulderGroup.name = 'boulders';
+  scene.add(boulderGroup);
+  const rockMat = null;
   const lander = buildLander({ regTex, scene, addCollider });
   const station = buildStation({ scene, T, earthPos: earth.position, K });
 

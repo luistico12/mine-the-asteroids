@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { AST_CENTER, ASTEROID_R } from './terrain.js';
-import { STATION_ORBIT_RADIUS, STATION_ORBIT_NORMAL } from './orbit.js';
 import { buildInteriorSky } from './interior-sky.js';
 import { WIN, clamp, fmtSpace, roundRect } from './interior-tex.js';
 
@@ -15,8 +14,9 @@ export function interiorPart2(S) {
   const earth = sky.earth;
 
   // ---------------------------------------------------------------------------
-  // Live vista: the real asteroid (shared geometry, boulders, ore markers and
-  // the lander) plus an orbiting copy of station NA-1 outside the window.
+  // Live vista: the real asteroid (shared geometry, ore markers and the
+  // lander) seen from the station. The station itself is never part of the
+  // view – you are looking out of its window.
   // ---------------------------------------------------------------------------
   const VISTA_POS = new THREE.Vector3(18, 14, -440);
   const vista = new THREE.Group();
@@ -63,19 +63,14 @@ export function interiorPart2(S) {
     o.material = Array.isArray(o.material) ? o.material.map((mat) => vistaMat(mat, selfLit)) : vistaMat(o.material, selfLit);
     o.castShadow = false; o.receiveShadow = false;
   });
-  let vistaStation = null;
-  const vistaGuns = { kanone: [], raketen: [], railgun: [] };
+  const vistaStation = null;
+  const vistaGuns = {};
   if (world && world.terrain && world.terrain.faces) {
     for (const f of world.terrain.faces) {
       if (!f.mesh) continue;
       const m = f.mesh.clone();
       m.frustumCulled = false;
       vistaInner.add(m);
-    }
-    if (world.boulderGroup) {
-      const b = world.boulderGroup.clone(true);
-      b.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-      vistaInner.add(b);
     }
     if (world.markerGroup) vistaInner.add(world.markerGroup.clone(true));
     if (world.lander && world.lander.group) vistaInner.add(world.lander.group.clone(true));
@@ -103,47 +98,10 @@ export function interiorPart2(S) {
         vistaInner.add(m);
       }
     }
-    // orbiting station copy with its own orbit trace
-    {
-      const trace = new THREE.Mesh(
-        new THREE.TorusGeometry(STATION_ORBIT_RADIUS, 0.75, 8, 96),
-        new THREE.MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
-      );
-      // torus lies in XY (ring axis +Z): align its axis with the orbit normal
-      trace.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), STATION_ORBIT_NORMAL);
-      trace.position.copy(AST_CENTER);
-      vistaInner.add(trace);
-      if (world.station && world.station.group) {
-        const st = world.station.group.clone(true);
-        vistaTune(st, 0.1);
-        st.scale.setScalar(2.0);
-        st.name = 'vistaStation';
-        vistaInner.add(st);
-        vistaStation = st;
-        const realGuns = world.station.gunGroups;
-        if (realGuns) {
-          for (const kind of Object.keys(realGuns)) {
-            realGuns[kind].forEach((rg, i) => {
-              const idx = world.station.group.children.indexOf(rg);
-              if (idx >= 0 && st.children[idx]) vistaGuns[kind][i] = st.children[idx];
-            });
-          }
-        }
-      }
-    }
   }
-  // shallow ore veins still present -> AR labels in the window
+  // Ore labels in the window were removed on purpose: the panorama view stays
+  // clean and shows only the asteroid, Earth and the progress strip.
   const oreWatch = [];
-  if (world && world.terrain && world.terrain.veins) {
-    for (const v of world.terrain.veins) {
-      // only veins near the surface get an AR label (same check as the markers)
-      if (v.depth < v.r + 0.8) {
-        const nx = v.wx - AST_CENTER.x, ny = v.wy - AST_CENTER.y, nz = v.wz - AST_CENTER.z;
-        const nl = Math.hypot(nx, ny, nz) || 1;
-        oreWatch.push({ v, lx: v.wx + (nx / nl) * 1.0, ly: v.wy + (ny / nl) * 1.0, lz: v.wz + (nz / nl) * 1.0 });
-      }
-    }
-  }
 
   // ---------------------------------------------------------------------------
   // Board on the front-right wall: remaining rock, day count, shift
@@ -239,64 +197,8 @@ export function interiorPart2(S) {
       g.beginPath(); g.moveTo(cx + sx * cl, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + sy * cl); g.stroke();
     }
 
-    // ore markers projected onto the glass plane
-    vista.updateMatrixWorld(true);
-    const cx0 = camera.position.x, cy0 = camera.position.y, cz0 = camera.position.z;
-    const placed = [];
-    g.font = '700 16px "Nunito", Arial, sans-serif';
-    const labels = [];
-    const seenOre = new Set();
-    for (const o of oreWatch) {
-      const v = o.v;
-      if (v.remaining <= 0.02 || seenOre.has(v.name)) continue;
-      // world position of the vein marker (vista matrix incl. spin and scale)
-      _vp.set(o.lx, o.ly, o.lz).applyMatrix4(vistaInner.matrixWorld);
-      _vn.set(o.lx - AST_CENTER.x, o.ly - AST_CENTER.y, o.lz - AST_CENTER.z).normalize().transformDirection(vistaInner.matrixWorld);
-      const dx = cx0 - _vp.x, dy = cy0 - _vp.y, dz = cz0 - _vp.z;
-      const dLen = Math.hypot(dx, dy, dz) || 1;
-      if ((_vn.x * dx + _vn.y * dy + _vn.z * dz) / dLen < 0.06) continue;
-      // ray from camera to marker, intersect the glass plane
-      const rdx = _vp.x - cx0, rdy = _vp.y - cy0, rdz = _vp.z - cz0;
-      if (rdz > -0.2) continue;
-      const t = (GLASS_Z - cz0) / rdz;
-      if (t <= 0 || t >= 1) continue;
-      const gx = cx0 + rdx * t, gy = cy0 + rdy * t;
-      if (gx < WIN.x0 + 0.25 || gx > WIN.x1 - 0.25 || gy < WIN.y0 + 0.25 || gy > WIN.y1 - 0.3) continue;
-      const px = ((gx - WIN.x0) / (WIN.x1 - WIN.x0)) * W;
-      const py = ((WIN.y1 - gy) / (WIN.y1 - WIN.y0)) * H;
-      const pct = Math.round((v.remaining / v.total) * 100);
-      const text = `${v.name} ${pct} %`;
-      const tw = g.measureText(text).width;
-      seenOre.add(v.name);
-      labels.push({ px, py, tw, text, color: v.type.glow || '#7fd0ff' });
-      if (labels.length >= 5) break;
-    }
-    labels.sort((a, b) => a.py - b.py);
-    for (const l of labels) {
-      const lw = l.tw + 34, lh = 26;
-      let lx = clamp(l.px - lw / 2, 14, W - lw - 14), ly = l.py - 36;
-      let ok = false;
-      for (let tries = 0; tries < 4; tries++) {
-        const rect = { x0: lx - 4, x1: lx + lw + 4, y0: ly - 2, y1: ly + lh + 2 };
-        const hit = placed.some((r) => !(rect.x1 < r.x0 || rect.x0 > r.x1 || rect.y1 < r.y0 || rect.y0 > r.y1));
-        if (!hit && rect.y0 > 100 && rect.y1 < H - 12) { ok = true; break; }
-        ly -= lh + 5;
-      }
-      if (!ok) continue;
-      placed.push({ x0: lx - 4, x1: lx + lw + 4, y0: ly - 2, y1: ly + lh + 2 });
-      // anchor dot + connector
-      g.strokeStyle = l.color; g.globalAlpha = 0.7; g.lineWidth = 2;
-      g.beginPath(); g.moveTo(l.px, l.py); g.lineTo(clamp(l.px, lx + 16, lx + lw - 16), ly + lh); g.stroke();
-      g.beginPath(); g.arc(l.px, l.py, 3.8, 0, Math.PI * 2); g.fillStyle = l.color; g.fill();
-      g.globalAlpha = 1;
-      // pill
-      g.fillStyle = 'rgba(6,16,26,0.72)'; roundRect(g, lx, ly, lw, lh, 8); g.fill();
-      g.strokeStyle = l.color; g.lineWidth = 1.6; g.stroke();
-      g.fillStyle = l.color;
-      g.beginPath(); g.moveTo(lx + 14, ly + lh / 2 - 5); g.lineTo(lx + 19, ly + lh / 2); g.lineTo(lx + 14, ly + lh / 2 + 5); g.lineTo(lx + 9, ly + lh / 2); g.closePath(); g.fill();
-      g.fillStyle = '#eef8ff'; g.textAlign = 'left'; g.textBaseline = 'middle';
-      g.fillText(l.text, lx + 25, ly + lh / 2 + 1);
-    }
+    // No ore labels, no floating percentages: the glass overlay only carries
+    // the slim progress strip at the top and the small window tag.
     overlayTex.needsUpdate = true;
   };
 

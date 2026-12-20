@@ -54,7 +54,21 @@ npm run build
 
 `npm run build` fetches the Kenney source packs from kenney.nl into `public/kenney/` if they are missing (fresh clone, CI); a checkout that already contains the files skips the download. If kenney.nl is unreachable, the build still succeeds and the game keeps its procedural fallback models.
 
+## Update: Grosses Update (Dezember 2026)
+
+- **Freischaltketten & Anzahl statt Stufen:** Werkzeuge (Spitzhacke → Vorschlaghammer → Bohrer → Laser → Plasmaschneider → Raketenschwarm) und Geschütze (Turret → Autokanone → Seismisches Geschütz → Raketenwerfer → Railgun → Massenbeschleuniger → Laserstrahl → Orbitalschlag → Kollapsar) erscheinen erst, wenn der Vorgänger gekauft wurde; das nächste gesperrte Modul steht als `???` in der Liste. Alle Upgrades zeigen Anzahl `x/y`, nie „Stufe“.
+- **Tanks & Scanner:** Jedes Werkzeug hat ein eigenes Tank-Upgrade (mehr Aufnahme pro Einsammeln, +20 % je Tank-Stufe). Der Mineralienscanner vergrößert den Radarradius um 10 % je Stufe (0–6).
+- **Custom-Modus:** Im Hauptmenü einstellbar: Deadline (Tage oder „Ohne Deadline“), Zielgröße in m³ und Schwierigkeit (Leicht/Normal/Schwer/Extrem). Ohne Deadline verschwindet die Einschlag-Zeile im HUD; Custom-Spielstände werden gespeichert.
+- **Schiffsinventar:** Was die Schiffsgeschütze abbauen, landet getrennt im Schiffslager (`SCHIFFSLAGER x/y`), ohne das Anzug-Inventar zu berühren. Im Handelsterminal erscheint es als große Posten (`Großposten`); normaler Stein erzielt dort Höchstpreise. Die Frachtbucht vergrößert das Schiffslager.
+- **Erz-Texturen & Erde:** Jedes Erz hat eine eigene prozedurale PBR-Textur (Farbe, Normal, Emissive) in `src/textures-ores.js`. Die Erde ist ein 3D-Planetenmodell mit Tag/Nacht-Shader, Ozeangleitz, Wolken, Atmosphärenrand und Stadtlichtern; der Ringplanet im Hintergrund wurde entfernt.
+- **Station & Modelle:** Lander, Station NA-1, neun Geschütztypen, vier Terminals, Anzug-Booth mit Holo-Blueprint, Stationsinneres und 65 einheitliche SVG-Icons wurden neu gestaltet. Das Holo-Terminal ist freistehend und von allen Seiten nutzbar; der Lander im Hangar ist kleiner, Bodenmarkierungen sind entfernt.
+- **Panoramafenster:** Zeigt nur Asteroid, Erde und Sterne – keine Stations- oder Schiffsilhouette und keine Erz-Prozentanzeigen mehr.
+- **Asteroid & Orbit:** Lose Gesteinsblöcke auf der Oberfläche wurden entfernt; die Station umkreist den Asteroiden auf etwa doppelter Höhe (30 m statt 15 m).
+- **Lizenzen:** Alle neuen Assets sind prozedural; Details und Quellen stehen in [CREDITS.md](CREDITS.md).
+
 ## Credits
+
+Alle prozeduralen und lizenzierten Assets sind in [CREDITS.md](CREDITS.md) aufgeführt.
 
 3D assets by [Kenney](https://kenney.nl/) (CC0 1.0, public domain):
 

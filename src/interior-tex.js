@@ -18,8 +18,9 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // Compact panorama window on the front wall (-z).
 export const WIN = { x0: -4.8, x1: 4.8, y0: 1.1, y1: 3.55 };
-// Holo table: open floor left of the hangar centre, well clear of the lander.
-export const HOLO = { x: -4.8, z: -1.4 };
+// Freestanding holo terminal for the shipyard: open floor left of centre,
+// clear on all sides so it can be walked around and used from every direction.
+export const HOLO = { x: -4.4, z: 0.9 };
 export const LANDER_SPOT = { x: 0, z: 5.4 };
 // Small crew cabin along the left wall with an open doorway.
 export const CABIN_DOOR = { z0: -4.7, z1: -3.5 };
@@ -103,66 +104,20 @@ export function holoGridTex() {
   return t;
 }
 
+// Single subtle landing ring under the hangar lander. All other floor
+// markings (arrows, lanes, lettering, warning blocks) were removed.
 export function floorDecalTex() {
-  return canvasTex(1000, 950, (g, w, h) => {
+  return canvasTex(512, 512, (g, w, h) => {
     g.clearRect(0, 0, w, h);
-    const X = (x) => ((x - ROOM.x0) / (ROOM.x1 - ROOM.x0)) * w;
-    const Y = (z) => ((z - ROOM.z0) / (ROOM.z1 - ROOM.z0)) * h;
-    const S = w / (ROOM.x1 - ROOM.x0); // px per metre
-
-    // outer safety lane
-    g.strokeStyle = 'rgba(236,192,64,0.5)'; g.lineWidth = 5; g.setLineDash([24, 16]);
-    g.strokeRect(X(-9.2), Y(-7.2), X(9.2) - X(-9.2), Y(10.2) - Y(-7.2));
-    g.setLineDash([]);
-
-    // lander pad: hazard ring + orange ring + dashed inner circle
-    const lx = X(LANDER_SPOT.x), ly = Y(LANDER_SPOT.z);
-    for (let i = 0; i < 56; i++) {
-      g.beginPath(); g.moveTo(lx, ly);
-      g.arc(lx, ly, 4.18 * S, (i / 56) * Math.PI * 2, ((i + 0.5) / 56) * Math.PI * 2);
-      g.closePath();
-      g.fillStyle = i % 2 ? '#e8b320' : '#1b1d22'; g.globalAlpha = 0.82; g.fill();
-    }
-    g.globalAlpha = 1;
-    g.fillStyle = '#3c424b'; g.beginPath(); g.arc(lx, ly, 3.78 * S, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = 'rgba(226,102,42,0.85)'; g.lineWidth = 7;
-    g.beginPath(); g.arc(lx, ly, 3.68 * S, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = 'rgba(95,208,255,0.45)'; g.lineWidth = 3; g.setLineDash([14, 12]);
-    g.beginPath(); g.arc(lx, ly, 3.28 * S, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-
-    // holo table ring
-    const hx = X(HOLO.x), hy = Y(HOLO.z);
-    g.strokeStyle = 'rgba(95,208,255,0.7)'; g.lineWidth = 5;
-    g.beginPath(); g.arc(hx, hy, 2.42 * S, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = 'rgba(255,177,74,0.7)'; g.lineWidth = 4;
-    for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(hx, hy, 2.62 * S, i * Math.PI / 2 + 0.25, i * Math.PI / 2 + 1.15); g.stroke(); }
-    g.fillStyle = 'rgba(143,212,242,0.7)'; g.font = `700 ${Math.round(S * 0.3)}px sans-serif`;
-    g.textAlign = 'center'; g.fillText('HOLO-TISCH', hx, hy + 3.15 * S);
-
-    // walkway arrows from the lander toward the panorama window
-    const ax = X(1.9);
-    for (const z of [0.3, -2.3, -4.7, -6.1]) {
-      const ay = Y(z);
-      g.fillStyle = 'rgba(236,192,64,0.5)';
-      g.beginPath();
-      g.moveTo(ax, ay - 0.66 * S); g.lineTo(ax + 0.4 * S, ay - 0.08 * S); g.lineTo(ax + 0.15 * S, ay - 0.08 * S);
-      g.lineTo(ax + 0.15 * S, ay + 0.58 * S); g.lineTo(ax - 0.15 * S, ay + 0.58 * S); g.lineTo(ax - 0.15 * S, ay - 0.08 * S);
-      g.lineTo(ax - 0.4 * S, ay - 0.08 * S); g.closePath(); g.fill();
-    }
-    g.fillStyle = 'rgba(143,212,242,0.66)'; g.font = `800 ${Math.round(S * 0.3)}px sans-serif`;
-    g.textAlign = 'center'; g.fillText('PANORAMA · ASTEROID', ax, Y(-7.35));
-
-    // room labels
-    g.fillStyle = 'rgba(255,177,74,0.72)'; g.font = `800 ${Math.round(S * 0.26)}px sans-serif`;
-    g.fillText('SCHLAFKABINE', X(-5.05), Y(-4.1));
-    // floor lettering
-    g.fillStyle = 'rgba(190,200,210,0.2)'; g.font = `900 ${Math.round(S * 0.95)}px sans-serif`;
-    g.textAlign = 'left'; g.fillText('HANGAR A', X(4.2), Y(2.2));
-
-    // corner hazard blocks
-    g.fillStyle = 'rgba(232,179,32,0.5)';
-    for (const [cx, cz] of [[-9.35, -7.35], [9.35, -7.35], [-9.35, 10.35], [9.35, 10.35]]) {
-      g.fillRect(X(cx) - 0.4 * S, Y(cz) - 0.4 * S, 0.8 * S, 0.8 * S);
+    const cx = w / 2, cy = h / 2;
+    g.strokeStyle = 'rgba(226,102,42,0.8)'; g.lineWidth = 9;
+    g.beginPath(); g.arc(cx, cy, 228, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(95,208,255,0.42)'; g.lineWidth = 3; g.setLineDash([20, 16]);
+    g.beginPath(); g.arc(cx, cy, 202, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = 'rgba(255,177,74,0.75)'; g.lineWidth = 7;
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      g.beginPath(); g.arc(cx, cy, 240, a - 0.13, a + 0.13); g.stroke();
     }
   });
 }

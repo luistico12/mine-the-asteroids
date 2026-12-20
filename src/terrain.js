@@ -23,15 +23,15 @@ export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
 // `count` is the number of veins of that ore on the whole asteroid, `depth` is
 // the band (in metres below the surface) where the vein centre may sit.
 export const ORE_TYPES = {
-  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, count: 15, depth: [1.0, 3.2], rMin: 1.9, rMax: 3.0, shape: 'crystal' },
-  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, count: 14, depth: [1.0, 3.6], rMin: 1.8, rMax: 2.9, shape: 'nugget' },
-  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, count: 8, depth: [1.8, 5.2], rMin: 1.5, rMax: 2.4, shape: 'nugget' },
-  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, count: 5, depth: [5.8, 7.8], rMin: 1.3, rMax: 2.1, shape: 'crystal' },
-  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, count: 2, depth: [10.0, 11.6], rMin: 1.2, rMax: 1.9, shape: 'crystal' },
-  kobalt: { key: 'kobalt', name: 'Kobaltblau', tint: [0.72, 1.15, 2.2], spark: 0x8fc4ff, chunk: 0x4f8cf0, emissive: 0x1a3fa8, glow: 0x5fa8ff, count: 12, depth: [1.2, 4.4], rMin: 1.7, rMax: 2.8, shape: 'nugget' },
-  amethyst: { key: 'amethyst', name: 'Amethyst', tint: [1.55, 0.72, 2.3], spark: 0xe0b0ff, chunk: 0xb65cff, emissive: 0x5a1fb0, glow: 0xc070ff, count: 6, depth: [2.6, 6.2], rMin: 1.3, rMax: 2.1, shape: 'crystal' },
-  smaragd: { key: 'smaragd', name: 'Sternensmaragd', tint: [0.62, 2.05, 1.12], spark: 0x9dffc4, chunk: 0x3fd882, emissive: 0x0e7a3c, glow: 0x4fe08a, count: 4, depth: [7.2, 9.0], rMin: 1.3, rMax: 2.1, shape: 'crystal' },
-  rubin: { key: 'rubin', name: 'Rubin', tint: [2.25, 0.62, 0.82], spark: 0xff9db0, chunk: 0xff4d6a, emissive: 0x9a1030, glow: 0xff5878, count: 3, depth: [8.6, 10.2], rMin: 1.2, rMax: 1.9, shape: 'crystal' },
+  eis: { key: 'eis', name: 'Raumeis', tint: [1.05, 1.5, 1.95], spark: 0xbfe9ff, chunk: 0xa8d8f0, emissive: 0x2f8fd0, glow: 0x7fd0ff, count: 15, depth: [1.0, 3.2], rMin: 1.9, rMax: 3.0, shape: 'crystal', roughness: 0.16, metalness: 0.15, emissiveIntensity: 0.95 },
+  eisen: { key: 'eisen', name: 'Meteoreisen', tint: [1.62, 0.98, 0.72], spark: 0xffb070, chunk: 0xb07850, emissive: 0x6a3418, glow: 0xff9a5a, count: 14, depth: [1.0, 3.6], rMin: 1.8, rMax: 2.9, shape: 'nugget', roughness: 0.5, metalness: 0.62, emissiveIntensity: 0.35 },
+  gold: { key: 'gold', name: 'Sternengold', tint: [2.1, 1.55, 0.34], spark: 0xffd24a, chunk: 0xf7b52a, emissive: 0x8a5200, glow: 0xffc23a, count: 8, depth: [1.8, 5.2], rMin: 1.5, rMax: 2.4, shape: 'nugget', roughness: 0.24, metalness: 0.9, emissiveIntensity: 0.75 },
+  kryo: { key: 'kryo', name: 'Raumkristall', tint: [1.45, 0.86, 2.6], spark: 0xc9a8ff, chunk: 0xb98cff, emissive: 0x5a2fd0, glow: 0xb98cff, count: 5, depth: [5.8, 7.8], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.14, metalness: 0.12, emissiveIntensity: 1.1 },
+  plasmit: { key: 'plasmit', name: 'Plasmit', tint: [2.3, 0.95, 0.34], spark: 0xffa040, chunk: 0xff8a3c, emissive: 0xb03a00, glow: 0xff7a30, count: 2, depth: [10.0, 11.6], rMin: 1.2, rMax: 1.9, shape: 'crystal', roughness: 0.26, metalness: 0.28, emissiveIntensity: 1.35 },
+  kobalt: { key: 'kobalt', name: 'Kobaltblau', tint: [0.72, 1.15, 2.2], spark: 0x8fc4ff, chunk: 0x4f8cf0, emissive: 0x1a3fa8, glow: 0x5fa8ff, count: 12, depth: [1.2, 4.4], rMin: 1.7, rMax: 2.8, shape: 'nugget', roughness: 0.34, metalness: 0.5, emissiveIntensity: 0.6 },
+  amethyst: { key: 'amethyst', name: 'Amethyst', tint: [1.55, 0.72, 2.3], spark: 0xe0b0ff, chunk: 0xb65cff, emissive: 0x5a1fb0, glow: 0xc070ff, count: 6, depth: [2.6, 6.2], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.15, metalness: 0.12, emissiveIntensity: 1.05 },
+  smaragd: { key: 'smaragd', name: 'Sternensmaragd', tint: [0.62, 2.05, 1.12], spark: 0x9dffc4, chunk: 0x3fd882, emissive: 0x0e7a3c, glow: 0x4fe08a, count: 4, depth: [7.2, 9.0], rMin: 1.3, rMax: 2.1, shape: 'crystal', roughness: 0.15, metalness: 0.12, emissiveIntensity: 1.0 },
+  rubin: { key: 'rubin', name: 'Rubin', tint: [2.25, 0.62, 0.82], spark: 0xff9db0, chunk: 0xff4d6a, emissive: 0x9a1030, glow: 0xff5878, count: 3, depth: [8.6, 10.2], rMin: 1.2, rMax: 1.9, shape: 'crystal', roughness: 0.13, metalness: 0.12, emissiveIntensity: 1.1 },
 };
 
 const R = ASTEROID_R;
@@ -82,6 +82,35 @@ export function topCoords(p) {
   return { x, z };
 }
 
+const ORE_KEYS = Object.keys(ORE_TYPES);
+const ATLAS_TILE = 256, ATLAS_COLS = 3;
+
+// 3x3 atlas of all ore colour or emissive maps, sampled per ore inside the
+// terrain shader so ore cells in the rock show the real mineral texture.
+function makeOreAtlas(T, field) {
+  const size = ATLAS_TILE * ATLAS_COLS;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  g.fillStyle = field === 'emissiveMap' ? '#000000' : '#7a746a';
+  g.fillRect(0, 0, size, size);
+  ORE_KEYS.forEach((key, i) => {
+    const set = T && T.ores && T.ores[key];
+    const tex = set && (set[field] || (field === 'emissiveMap' ? null : set.map));
+    if (!tex || !tex.image) return;
+    g.drawImage(tex.image, (i % ATLAS_COLS) * ATLAS_TILE, Math.floor(i / ATLAS_COLS) * ATLAS_TILE, ATLAS_TILE, ATLAS_TILE);
+  });
+  const out = new THREE.CanvasTexture(canvas);
+  out.colorSpace = THREE.SRGBColorSpace;
+  out.wrapS = out.wrapT = THREE.ClampToEdgeWrapping;
+  out.minFilter = THREE.LinearFilter;
+  out.magFilter = THREE.LinearFilter;
+  out.generateMipmaps = false;
+  out.anisotropy = 4;
+  out.needsUpdate = true;
+  return out;
+}
+
 export function createTerrain(ctx) {
   const { T, cloneTex, scene, terrainHeight } = ctx;
   const fx = ctx.fxGroup || scene; // ore markers + glow sprites (cloned for the station vista)
@@ -89,7 +118,18 @@ export function createTerrain(ctx) {
 
   // Triplanar rock material: the base map is sampled in world space on all
   // three axes with normal-dependent weights, so dug walls keep square,
-  // unstretched texture detail instead of smeared cube-net UVs.
+  // unstretched texture detail instead of smeared cube-net UVs. Ore cells
+  // (recognised by their tinted vertex colour) blend in that ore's own
+  // texture tile in colour and emissive pass, so the rock itself shows real
+  // mineral textures (nuggets, ice plates, crystal columns, lava cracks).
+  const oreTints = ORE_KEYS.map((k) => {
+    const t = ORE_TYPES[k].tint;
+    const m = Math.max(t[0], t[1], t[2]) || 1;
+    return new THREE.Vector3(t[0] / m, t[1] / m, t[2] / m);
+  });
+  const oreAtlas = makeOreAtlas(T, 'map');
+  const oreEmisAtlas = makeOreAtlas(T, 'emissiveMap');
+  const N_ORE = ORE_KEYS.length;
   const mat = new THREE.MeshStandardMaterial({
     map: cloneTex(T.ground.map, 1, 1),
     vertexColors: true,
@@ -97,11 +137,39 @@ export function createTerrain(ctx) {
   });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uTriScale = { value: TRI_SCALE };
+    shader.uniforms.uOreAtlas = { value: oreAtlas };
+    shader.uniforms.uOreEmis = { value: oreEmisAtlas };
+    shader.uniforms.uOreGlow = { value: 0.95 };
+    shader.uniforms.uOreTints = { value: oreTints };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vTriPos;\nvarying vec3 vTriNor;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTriPos = (modelMatrix * vec4(position, 1.0)).xyz;\nvTriNor = normalize(mat3(modelMatrix) * normal);');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vTriPos;\nvarying vec3 vTriNor;\nuniform float uTriScale;')
+      .replace('#include <common>', [
+        '#include <common>',
+        'varying vec3 vTriPos;', 'varying vec3 vTriNor;', 'uniform float uTriScale;',
+        'uniform sampler2D uOreAtlas;', 'uniform sampler2D uOreEmis;', 'uniform float uOreGlow;',
+        `uniform vec3 uOreTints[${N_ORE}];`,
+        'float orePick(vec3 c) {',
+        '  float best = 1e9; float idx = 0.0;',
+        `  for (int i = 0; i < ${N_ORE}; i++) {`,
+        '    vec3 d = c - uOreTints[i];', '    float e = dot(d, d);',
+        '    if (e < best) { best = e; idx = float(i); }',
+        '  }',
+        '  return idx;',
+        '}',
+        'vec3 oreSample(sampler2D t, vec3 p, float idx, vec3 w) {',
+        '  float col = mod(idx, 3.0);', '  float row = floor(idx / 3.0);',
+        '  vec2 base = vec2(col, 2.0 - row) / 3.0;',
+        '  vec2 ax = fract(p.zy * 0.62) * 0.9 + 0.05;',
+        '  vec2 ay = fract(p.xz * 0.62) * 0.9 + 0.05;',
+        '  vec2 az = fract(p.xy * 0.62) * 0.9 + 0.05;',
+        '  vec3 cx = texture2D(t, base + ax / 3.0).rgb;',
+        '  vec3 cy = texture2D(t, base + ay / 3.0).rgb;',
+        '  vec3 cz = texture2D(t, base + az / 3.0).rgb;',
+        '  return cx * w.x + cy * w.y + cz * w.z;',
+        '}',
+      ].join('\n'))
       .replace('#include <map_fragment>', [
         'vec3 triW = pow(abs(normalize(vTriNor)), vec3(4.0));',
         'triW /= max(triW.x + triW.y + triW.z, 1e-4);',
@@ -109,9 +177,31 @@ export function createTerrain(ctx) {
         'vec4 triY = texture2D(map, vTriPos.xz * uTriScale);',
         'vec4 triZ = texture2D(map, vTriPos.xy * uTriScale);',
         'diffuseColor *= triX * triW.x + triY * triW.y + triZ * triW.z;',
+      ].join('\n'))
+      .replace('#include <color_fragment>', [
+        '#include <color_fragment>',
+        'float oreMx = max(vColor.r, max(vColor.g, vColor.b));',
+        'float oreMn = min(vColor.r, min(vColor.g, vColor.b));',
+        'float oreSat = (oreMx - oreMn) / max(oreMx, 1e-4);',
+        'float oreW = smoothstep(0.14, 0.34, oreSat);',
+        'vec3 oreGlowCol = vec3(0.0);',
+        'if (oreW > 0.001) {',
+        '  vec3 oreNorm = vColor / max(oreMx, 1e-4);',
+        '  float oreIdx = orePick(oreNorm);',
+        '  vec3 oreTriW = pow(abs(normalize(vTriNor)), vec3(4.0));',
+        '  oreTriW /= max(oreTriW.x + oreTriW.y + oreTriW.z, 1e-4);',
+        '  vec3 oreC = oreSample(uOreAtlas, vTriPos, oreIdx, oreTriW);',
+        '  float oreShade = clamp(oreMx / 1.7, 0.35, 1.05);',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, oreC * oreShade, oreW * 0.94);',
+        '  oreGlowCol = oreSample(uOreEmis, vTriPos, oreIdx, oreTriW) * oreW;',
+        '}',
+      ].join('\n'))
+      .replace('#include <emissivemap_fragment>', [
+        '#include <emissivemap_fragment>',
+        'totalEmissiveRadiance += oreGlowCol * uOreGlow;',
       ].join('\n'));
   };
-  mat.customProgramCacheKey = () => 'asteroid-triplanar-v1';
+  mat.customProgramCacheKey = () => 'asteroid-triplanar-v2';
 
   // Smooth procedural rock for the five faces outside the dig field.
   const proc = (x, y, z) => 1.9 * Math.sin(x * 6.3 + 0.8) * Math.cos(y * 5.1 + 0.4) * Math.sin(z * 5.9 + 1.3)

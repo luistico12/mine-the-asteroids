@@ -1,8 +1,9 @@
 import { icon } from './icons.js';
 import {
-  ITEMS, ITEM_ORDER, TOOLS, CATEGORIES, CATEGORY_TITLES, UPGRADES, TOTAL_UPGRADE_LEVELS,
-  ASTEROID_TOTAL, upgradeCost, asteroidClock,
-  cargoWeight, cargoValueOf, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
+  ITEMS, ITEM_ORDER, TOOLS, CATEGORIES, CATEGORY_TITLES, UPGRADES, UPGRADE_BY_ID, TOTAL_UPGRADE_LEVELS,
+  ASTEROID_TOTAL, upgradeCost, runClock, runTotal, runDeadline, isUnlocked, isVisible,
+  cargoWeight, cargoValueOf, shipCargoUnits, shipCargoValue, shipItemValue, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
+  SIZE_PRESETS, DAY_PRESETS, DIFFICULTIES, DEFAULT_CUSTOM,
 } from './data.js';
 import { audio } from './audio.js';
 import { DIG } from './terrain.js';
@@ -10,8 +11,6 @@ import { $, clamp, fmt1, SETTINGS_TABS } from './ui-prelude.js';
 import { installHUD } from './ui-hud.js';
 import { installSettings } from './ui-settings.js';
 import { createTradeView } from './ui-trade.js';
-
-
 
 export function createUI(handlers) {
   const ui = {
@@ -58,6 +57,7 @@ export function createUI(handlers) {
     const items = [];
     if (saveInfo) items.push({ action: 'continue', label: 'Weiterspielen' });
     items.push({ action: 'new', label: saveInfo ? 'Neues Spiel' : 'Spielen' });
+    items.push({ action: 'custom', label: 'Custom-Modus' });
     items.push({ action: 'settings', label: 'Einstellungen' });
     items.push({ action: 'quit', label: 'Beenden' });
     ui.menuButtons = items;
@@ -68,7 +68,8 @@ export function createUI(handlers) {
     const card = $('save-card');
     if (saveInfo) {
       card.hidden = false; card.classList.remove('hidden');
-      $('save-line1').textContent = `TAG ${saveInfo.day} – ${fmtDuration(saveInfo.playtime)} gespielt`;
+      const tag = saveInfo.custom ? ' · CUSTOM' : '';
+      $('save-line1').textContent = `TAG ${saveInfo.day}${tag} – ${fmtDuration(saveInfo.playtime)} gespielt`;
       $('save-line2').textContent = `${fmtInt(saveInfo.credits)} cr – gespeichert: ${fmtDate(saveInfo.savedAt)}`;
       $('menu-delete-btn').hidden = false; $('menu-delete-btn').classList.remove('hidden');
     } else {
@@ -87,6 +88,7 @@ export function createUI(handlers) {
   const activateMenu = (action) => {
     audio.init();
     if (action === 'settings') { audio.click(); ui.openSettings('menu', 0); return; }
+    if (action === 'custom') { audio.click(); ui.openCustom(); return; }
     if (action === 'quit') { audio.click(); ui.showQuit(); return; }
     audio.click();
     handlers.onMenuAction(action);
@@ -106,6 +108,77 @@ export function createUI(handlers) {
   $('menu-delete-btn').addEventListener('click', () => { audio.click(); ui.showConfirm(); });
   $('confirm-cancel').addEventListener('click', () => { audio.close(); ui.hideConfirm(); });
   $('confirm-ok').addEventListener('click', () => { audio.deny(); ui.hideConfirm(); handlers.onMenuAction('delete'); });
+
+  // -------------------------------------------------------------------------
+  // Custom mode: deadline (or none), asteroid size in m³, difficulty
+  // -------------------------------------------------------------------------
+  const custom = { ...DEFAULT_CUSTOM };
+  let cRow = 0;
+  const customRows = () => [0, 1, 2, 3];
+  if ($('custom-deadline')) $('custom-deadline').innerHTML = icon('check');
+
+  const renderCustom = () => {
+    const dl = custom.deadlineOn;
+    $('custom-deadline').classList.toggle('on', dl);
+    $('custom-deadline').setAttribute('aria-pressed', String(dl));
+    $('custom-deadline-val').textContent = dl ? `${custom.days} Tage` : 'Ohne Deadline';
+    const daysRow = document.querySelector('#custom-rows [data-crow="1"]');
+    daysRow.classList.toggle('off', !dl);
+    $('custom-days-val').textContent = String(custom.days);
+    $('custom-size-val').textContent = `${fmtSpace(custom.sizeM3)} m³`;
+    const diff = DIFFICULTIES.find((d) => d.id === custom.difficulty) || DIFFICULTIES[1];
+    $('custom-diff-val').textContent = diff.name;
+    const dlText = dl ? `Einschlag in ${custom.days} Tagen` : 'ohne Deadline – du hast alle Zeit';
+    $('custom-hint').textContent = `${diff.desc} · Ziel: ${fmtSpace(custom.sizeM3)} m³ · ${dlText}`;
+    document.querySelectorAll('#custom-rows .set-row').forEach((el, i) => el.classList.toggle('selected', i === cRow));
+  };
+  const cycle = (arr, cur, dir) => {
+    const i = Math.max(0, arr.indexOf(cur));
+    return arr[(i + dir + arr.length) % arr.length];
+  };
+  const adjustCustom = (row, dir) => {
+    if (row === 0) custom.deadlineOn = !custom.deadlineOn;
+    else if (row === 1) custom.days = cycle(DAY_PRESETS, custom.days, dir);
+    else if (row === 2) custom.sizeM3 = cycle(SIZE_PRESETS, custom.sizeM3, dir);
+    else if (row === 3) custom.difficulty = cycle(DIFFICULTIES.map((d) => d.id), custom.difficulty, dir);
+    audio.click();
+    renderCustom();
+  };
+  const startCustom = () => {
+    audio.click();
+    $('custom-modal').classList.add('hidden');
+    handlers.onStartCustom({ ...custom });
+  };
+  ui.openCustom = () => {
+    Object.assign(custom, DEFAULT_CUSTOM);
+    cRow = 0;
+    ui.mode = 'custom';
+    $('custom-modal').classList.remove('hidden');
+    renderCustom();
+  };
+  ui.closeCustom = () => {
+    $('custom-modal').classList.add('hidden');
+    ui.mode = 'menu';
+    audio.close();
+  };
+  $('custom-cancel').addEventListener('click', () => ui.closeCustom());
+  $('custom-start').addEventListener('click', () => startCustom());
+  $('custom-modal').addEventListener('click', (e) => {
+    const step = e.target.closest('.stepper-btn');
+    if (step) {
+      const row = Number(step.closest('.set-row').dataset.crow);
+      cRow = row;
+      adjustCustom(row, step.id.endsWith('minus') ? -1 : 1);
+      return;
+    }
+    if (e.target.closest('#custom-deadline')) { cRow = 0; adjustCustom(0, 1); return; }
+    const rowEl = e.target.closest('.set-row');
+    if (rowEl) { cRow = Number(rowEl.dataset.crow); audio.hover(); renderCustom(); }
+  });
+  $('custom-rows').addEventListener('mousemove', (e) => {
+    const rowEl = e.target.closest('.set-row');
+    if (rowEl) { const i = Number(rowEl.dataset.crow); if (i !== cRow) { cRow = i; renderCustom(); } }
+  });
 
   // -------------------------------------------------------------------------
   // Settings
@@ -135,23 +208,32 @@ export function createUI(handlers) {
   };
 
   // -------------------------------------------------------------------------
-  // Space station NA-1: trade rocket, ship guns, ship upgrades, tools, suit
+  // Space station NA-1: trade rocket, ship cargo lots, ship guns, tools, suit
   // -------------------------------------------------------------------------
   const state = () => handlers.getState();
   const ownedCargo = (st) => ITEM_ORDER.filter((id) => (st.cargo[id] || 0) > 0);
+  const ownedShipCargo = (st) => ITEM_ORDER.filter((id) => ((st.shipCargo || {})[id] || 0) > 0);
+  const tradeRows = (st) => [
+    ...ownedCargo(st).map((id) => ({ kind: 'cargo', id })),
+    ...ownedShipCargo(st).map((id) => ({ kind: 'ship', id })),
+  ];
   const groupTitle = (catId, u) => {
     if (catId === 'schiff') return u.cat === 'geschuetze' ? 'GESCHÜTZE' : 'SCHIFFSAUSBAU';
-    if (catId === 'werkzeuge') return u.tool ? 'WERKZEUGE' : 'WERKZEUG-VERBESSERUNGEN';
+    if (catId === 'werkzeuge') return u.tool ? 'WERKZEUGE' : u.reqTool ? 'WERKZEUG-TANKS' : 'WERKZEUG-VERBESSERUNGEN';
     if (catId === 'anzug') return 'ANZUG-MODULE';
     if (catId === 'lander') return 'LANDER-SERVICE';
     return '';
   };
   const stationList = () => {
+    const st = state();
     const id = CATEGORIES[ui.tCat].id;
-    if (id === 'schiff') return UPGRADES.filter((u) => u.cat === 'geschuetze' || u.cat === 'schiff');
-    return UPGRADES.filter((u) => u.cat === id);
+    const all = id === 'schiff'
+      ? UPGRADES.filter((u) => u.cat === 'geschuetze' || u.cat === 'schiff')
+      : UPGRADES.filter((u) => u.cat === id);
+    // Only owned items and the next item of a chain are visible.
+    return all.filter((u) => isVisible(u, st.upgrades)).map((u) => ({ u, locked: !isUnlocked(u, st.upgrades) }));
   };
-  const stationRows = () => (CATEGORIES[ui.tCat].id === 'handel' ? Math.max(1, ownedCargo(state()).length) : stationList().length);
+  const stationRows = () => (CATEGORIES[ui.tCat].id === 'handel' ? Math.max(1, tradeRows(state()).length) : stationList().length);
 
   const setStatsRows = (rows) => {
     $('detail-stats').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
@@ -184,35 +266,74 @@ export function createUI(handlers) {
 
     if (cat.id === 'handel') {
       const owned = ownedCargo(st);
+      const shipOwned = ownedShipCargo(st);
+      const rows = tradeRows(st);
       const total = owned.reduce((s, id) => s + st.cargo[id], 0);
       const sellMul = stats.sellMul || 1;
       const value = cargoValueOf(st.cargo, sellMul);
+      const shipUnits = shipCargoUnits(st.shipCargo);
+      const shipValue = shipCargoValue(st.shipCargo);
       $('term-installed-label').textContent = 'GEWICHT';
       $('term-installed').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(stats.cargoMax)} kg`;
-      if (owned.length === 0) {
+      if (rows.length === 0) {
         ui.tRow = 0;
-        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt deine ganze Ladung zur Erde.</p></div>`;
+        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt deine Anzug-Fracht zur Erde – die Schiffsgeschütze füllen parallel das Schiffslager.</p></div>`;
       } else {
-        ui.tRow = clamp(ui.tRow, 0, owned.length - 1);
-        rowsEl.innerHTML = owned.map((id, i) => {
+        ui.tRow = clamp(ui.tRow, 0, rows.length - 1);
+        let idx = 0;
+        let html = '';
+        for (const id of owned) {
           const it = ITEMS[id];
           const n = st.cargo[id];
           const unit = Math.round(it.value * sellMul);
-          return `<div class="sell-row ${i === ui.tRow ? 'selected' : ''}" data-row="${i}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-count">× ${n}</span><span class="sell-line">${fmtInt(unit)} cr · <b>${fmtInt(Math.round(it.value * n * sellMul))} cr</b></span></div>`;
-        }).join('');
+          html += `<div class="sell-row ${idx === ui.tRow ? 'selected' : ''}" data-row="${idx}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-count">× ${n}</span><span class="sell-line">${fmtInt(unit)} cr · <b>${fmtInt(Math.round(it.value * n * sellMul))} cr</b></span></div>`;
+          idx++;
+        }
+        if (shipOwned.length) {
+          html += '<div class="up-group">SCHIFFSLAGER · GROSSPOSTEN</div>';
+          for (const id of shipOwned) {
+            const it = ITEMS[id];
+            const n = st.shipCargo[id];
+            const unit = shipItemValue(id);
+            html += `<div class="sell-row ship-lot ${idx === ui.tRow ? 'selected' : ''}" data-row="${idx}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name} <span class="lot-tag">Großposten</span></span><span class="sell-count">× ${fmtInt(n)}</span><span class="sell-line">${fmtInt(unit)} cr · <b>${fmtInt(n * unit)} cr</b></span></div>`;
+            idx++;
+          }
+        }
+        rowsEl.innerHTML = html;
+      }
+      const sel = rows[ui.tRow];
+      if (sel && sel.kind === 'ship') {
+        const it = ITEMS[sel.id];
+        const n = (st.shipCargo || {})[sel.id] || 0;
+        const unit = shipItemValue(sel.id);
+        const gain = Math.round(n * unit);
+        $('detail-icon').innerHTML = icon(it.icon);
+        $('detail-cat').textContent = 'Schiffslager · Großposten';
+        $('detail-name').textContent = it.name;
+        $('detail-desc').textContent = `${it.name} aus dem Schiffslager der NA-1. Die Geschütze schneiden kompakte Blöcke – normaler Stein erzielt hier Höchstpreise und wird als ganzer Posten verkauft.`;
+        setStatsRows([
+          ['POSTEN', `${fmtInt(n)} Einheiten`],
+          ['STÜCKPREIS', `${fmtInt(unit)} cr`],
+          ['ERLÖS', `${fmtInt(gain)} cr`],
+          ['SCHIFFSLAGER', `${fmtInt(shipUnits)} / ${fmtInt(stats.shipHold)} Einheiten`],
+        ]);
+        buy.disabled = gain <= 0;
+        buy.innerHTML = `Posten verkaufen<span class="buy-sub">+${fmtInt(gain)} cr</span>`;
+        return;
       }
       $('detail-icon').innerHTML = icon('rocket');
       $('detail-cat').textContent = 'Fracht zur Erde';
       $('detail-name').textContent = 'Handelsrakete';
       $('detail-desc').textContent = owned.length
-        ? 'Die Handelsrakete bringt deine gesamte Fracht – Gestein und Erz – zur Erde und zahlt den vollen Wert sofort aus.'
-        : 'Sobald du Gestein oder Erz an Bord hast, bringt die Handelsrakete deine Ladung zur Erde.';
+        ? 'Die Handelsrakete bringt deine gesamte Anzug-Fracht – Gestein und Erz – zur Erde und zahlt den vollen Wert sofort aus. Das Schiffslager bleibt unberührt.'
+        : 'Sobald du Gestein oder Erz im Anzug hast, bringt die Handelsrakete deine Ladung zur Erde. Das Schiffslager wird separat als Großposten verkauft.';
       const statRows = [
         ['FRACHT', `${fmtSpace(total)} Stück`],
         ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} kg`],
         ['ERLÖS', `${fmtInt(value)} cr`],
       ];
       if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
+      if (shipUnits > 0) statRows.push(['SCHIFFSLAGER', `${fmtInt(shipUnits)} / ${fmtInt(stats.shipHold)} · ${fmtInt(shipValue)} cr`]);
       setStatsRows(statRows);
       buy.disabled = value <= 0;
       buy.innerHTML = value > 0 ? `Handelsrakete starten<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Handelsrakete starten';
@@ -220,30 +341,43 @@ export function createUI(handlers) {
     }
 
     const list = stationList();
-    ui.tRow = clamp(ui.tRow, 0, list.length - 1);
+    ui.tRow = clamp(ui.tRow, 0, Math.max(0, list.length - 1));
     $('term-installed-label').textContent = cat.id === 'schiff' ? 'GESCHÜTZE + AUSBAU' : 'MONTIERT';
     $('term-installed').textContent = `${installed} / ${TOTAL_UPGRADE_LEVELS}`;
     let lastGroup = null;
-    rowsEl.innerHTML = list.map((u, i) => {
+    rowsEl.innerHTML = list.map(({ u, locked }, i) => {
       const lv = st.upgrades[u.id] || 0;
       const maxed = lv >= u.max;
-      const pips = Array.from({ length: u.max }, (_, k) => `<span class="pip ${k < lv ? 'on' : ''}"></span>`).join('');
-      const status = u.tool ? (maxed ? 'Im Besitz' : 'Nicht gekauft') : (maxed ? 'Max. Stufe' : `Stufe ${lv}/${u.max}`);
+      const pips = locked ? '' : Array.from({ length: u.max }, (_, k) => `<span class="pip ${k < lv ? 'on' : ''}"></span>`).join('');
+      const status = locked ? 'Gesperrt' : u.tool ? (maxed ? 'Im Besitz' : `${lv}/${u.max}`) : (maxed ? 'Max. erreicht' : `${lv}/${u.max}`);
       const grp = groupTitle(cat.id, u);
       const head = grp && grp !== lastGroup ? `<div class="up-group">${grp}</div>` : '';
       lastGroup = grp;
-      return `${head}<div class="up-row ${i === ui.tRow ? 'selected' : ''} ${u.tool ? 'tool-row' : ''}" data-row="${i}"><span class="up-icon">${icon(u.icon)}</span><span class="up-name">${u.name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''}">${status}</span></span></div>`;
+      const name = locked ? '???' : u.name;
+      return `${head}<div class="up-row ${i === ui.tRow ? 'selected' : ''} ${u.tool ? 'tool-row' : ''} ${locked ? 'locked-row' : ''}" data-row="${i}"><span class="up-icon">${icon(locked ? 'lock' : u.icon)}</span><span class="up-name">${name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''} ${locked ? 'locked' : ''}">${status}</span></span></div>`;
     }).join('');
-    const u = list[ui.tRow];
+    const entry = list[ui.tRow];
+    if (!entry) return;
+    const { u, locked } = entry;
     const lv = st.upgrades[u.id] || 0;
     const maxed = lv >= u.max;
     const cost = maxed ? 0 : upgradeCost(u, lv);
     const afford = st.credits >= cost;
-    $('detail-icon').innerHTML = icon(u.icon);
-    $('detail-cat').textContent = u.cat === 'geschuetze' ? 'Geschütz · montiert' : cat.name;
-    $('detail-name').textContent = u.name;
-    $('detail-desc').textContent = u.desc;
-    if (u.tool) {
+    const prev = u.req ? UPGRADE_BY_ID[u.req] : u.reqTool ? UPGRADE_BY_ID[u.reqTool] : null;
+    $('detail-icon').innerHTML = icon(locked ? 'lock' : u.icon);
+    $('detail-cat').textContent = u.cat === 'geschuetze' ? 'Geschütz · Montage' : cat.name;
+    $('detail-name').textContent = locked ? '???' : u.name;
+    $('detail-desc').textContent = locked
+      ? `Gesperrt – kaufe zuerst ${prev ? prev.name : 'das vorherige Modul'}, dann wird dieses Modul freigeschaltet.`
+      : u.desc;
+    if (locked) {
+      setStatsRows([
+        ['STATUS', 'Gesperrt'],
+        ['VORAUSSETZUNG', prev ? prev.name : '–'],
+        ['ANZAHL', `0 / ${u.max}`],
+        ['KOSTEN', '–'],
+      ]);
+    } else if (u.tool) {
       const tool = TOOLS.find((t) => t.id === u.id);
       setStatsRows([
         ['TIEFE', `${DIG.maxDepth} m`],
@@ -253,20 +387,34 @@ export function createUI(handlers) {
       ]);
     } else {
       setStatsRows([
-        ['STUFE', `${lv} / ${u.max}`],
+        ['ANZAHL', `${lv} / ${u.max}`],
         ['JETZT', u.now(lv)],
         ['DANACH', maxed ? '–' : u.next(lv)],
         ['KOSTEN', maxed ? '–' : `${fmtInt(cost)} cr`],
       ]);
     }
-    if (maxed) { buy.textContent = u.tool ? 'Im Besitz' : 'Max. Stufe'; buy.disabled = true; }
-    else if (!afford) { buy.textContent = 'Zu wenig Credits'; buy.disabled = true; }
-    else { buy.textContent = u.tool ? 'Kaufen' : (u.cat === 'geschuetze' ? 'Kaufen & montieren' : 'Installieren'); buy.disabled = false; }
+    if (locked) { buy.textContent = 'Gesperrt'; buy.disabled = true; }
+    else if (maxed) { buy.textContent = u.tool ? 'Im Besitz' : 'Max. erreicht'; buy.disabled = true; }
+    else if (!afford) { buy.textContent = `Zu wenig Credits · ${fmtInt(cost)} cr`; buy.disabled = true; }
+    else {
+      const verb = u.tool ? 'Kaufen' : u.gun ? 'Geschütz kaufen & montieren' : 'Installieren';
+      buy.textContent = `${verb} · ${fmtInt(cost)} cr`;
+      buy.disabled = false;
+    }
   };
 
   const tradeSelected = () => {
     const st = state();
-    if (ownedCargo(st).length === 0) { audio.deny(); return; }
+    const rows = tradeRows(st);
+    const sel = rows[ui.tRow];
+    if (sel && sel.kind === 'ship') {
+      const gain = handlers.onSellShipLot(sel.id);
+      if (gain <= 0) audio.deny();
+      ui.tRow = clamp(ui.tRow, 0, Math.max(0, tradeRows(state()).length - 1));
+      renderStation();
+      return;
+    }
+    if (ownedCargo(st).length === 0) { audio.deny(); renderStation(); return; }
     const gain = handlers.onSendTrade();
     renderStation();
     if (gain > 0) ui.playTradeLaunch(gain);
@@ -276,9 +424,9 @@ export function createUI(handlers) {
     const cat = CATEGORIES[ui.tCat];
     if (cat.id === 'handel') { tradeSelected(); return; }
     const list = stationList();
-    const u = list[ui.tRow];
-    if (!u) return;
-    const ok = handlers.onBuyUpgrade(u.id);
+    const entry = list[ui.tRow];
+    if (!entry) return;
+    const ok = handlers.onBuyUpgrade(entry.u.id);
     if (!ok) audio.deny();
     renderStation();
   };
@@ -325,7 +473,6 @@ export function createUI(handlers) {
   const stopTradeView = tradeCtl.stopTradeView;
   ui.playTradeLaunch = tradeCtl.playTradeLaunch;
 
-
   // -------------------------------------------------------------------------
   // Pause
   // -------------------------------------------------------------------------
@@ -338,9 +485,12 @@ export function createUI(handlers) {
   const renderPause = () => {
     $('pause-list').innerHTML = PAUSE_ITEMS.map((it, i) => `<li><button data-action="${it.action}" data-idx="${i}" class="${i === ui.pauseIndex ? 'selected' : ''}"><span class="arrow">${icon('play')}</span><span>${it.label}</span></button></li>`).join('');
     const st = state();
-    const clock = asteroidClock(st.progress || 0, st.restDays || 0);
-    const remaining = ASTEROID_TOTAL - (st.progress || 0);
-    $('pause-stats').innerHTML = `TAG ${clock.day} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Asteroid: ${fmtSpace(remaining)} m³ übrig · Abgebaut: ${fmtSpace(st.stats.dug || 0)} m³ · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
+    const clock = runClock(st);
+    const total = runTotal(st);
+    const remaining = Math.max(0, total - (st.progress || 0));
+    const head = clock.impactIn == null ? `TAG ${clock.day} · OHNE DEADLINE` : `TAG ${clock.day} · EINSCHLAG IN ${clock.impactIn} TAGEN`;
+    const customTag = st.custom ? ' · CUSTOM-MODUS' : '';
+    $('pause-stats').innerHTML = `${head}${customTag} · ${fmtDuration(st.stats.playtime)} gespielt · ${fmtInt(st.credits)} cr<br>Asteroid: ${fmtSpace(remaining)} m³ übrig · Abgebaut: ${fmtSpace(st.stats.dug || 0)} m³ · Verloren: ${fmtKg(st.stats.lostCargo)} kg`;
   };
   const setPauseIndex = (i) => {
     ui.pauseIndex = (i + PAUSE_ITEMS.length) % PAUSE_ITEMS.length;
@@ -426,6 +576,8 @@ export function createUI(handlers) {
 
   ui.showWin = (stats) => {
     ui.mode = 'won';
+    const wt = $('win-text');
+    if (wt) wt.textContent = `${fmtSpace(stats.total || ASTEROID_TOTAL)} m³ Gestein sind gebrochen. Die Erde ist sicher – und du hast eine neue Legende geschrieben.`;
     $('win-stats').innerHTML = `Spielzeit: <b>${fmtDuration(stats.playtime)}</b> · Abgebaut: <b>${fmtSpace(stats.dug)} m³</b><br>Schiffsgeschütze: <b>${fmtSpace(stats.shipDug)} m³</b> · Verdient: <b>${fmtInt(stats.earned)} cr</b>`;
     $('win-overlay').classList.remove('hidden');
   };
@@ -434,8 +586,9 @@ export function createUI(handlers) {
   $('win-menu').addEventListener('click', () => { audio.click(); handlers.onWinAction('menu'); });
 
   ui.closeAllModals = () => {
-    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'sleep-overlay', 'quit-overlay', 'respawn-overlay', 'confirm-overlay', 'win-overlay']) {
-      $(id).classList.add('hidden');
+    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'sleep-overlay', 'quit-overlay', 'respawn-overlay', 'confirm-overlay', 'win-overlay', 'custom-modal']) {
+      const el = $(id);
+      if (el) el.classList.add('hidden');
     }
   };
 
@@ -452,6 +605,15 @@ export function createUI(handlers) {
         const it = ui.menuButtons[ui.menuIndex];
         if (it) activateMenu(it.action);
       }
+      return;
+    }
+    if (ui.mode === 'custom') {
+      if (code === 'Escape') { e.preventDefault(); ui.closeCustom(); return; }
+      if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); cRow = (cRow + 4 - 1) % 4; audio.hover(); renderCustom(); return; }
+      if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); cRow = (cRow + 1) % 4; audio.hover(); renderCustom(); return; }
+      if (code === 'KeyA' || code === 'ArrowLeft') { e.preventDefault(); adjustCustom(cRow, -1); return; }
+      if (code === 'KeyD' || code === 'ArrowRight') { e.preventDefault(); adjustCustom(cRow, 1); return; }
+      if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); startCustom(); return; }
       return;
     }
     if (ui.mode === 'paused') {

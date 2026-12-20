@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { ROOM, WIN, canvasTex, clamp, floorDecalTex, hazardTex, signTex } from './interior-tex.js';
+import { ROOM, WIN, canvasTex, clamp, hazardTex, signTex } from './interior-tex.js';
 
 // Part 1 of the station interior: built on the shared state object S.
 export function interiorPart1(S) {
@@ -11,15 +11,19 @@ export function interiorPart1(S) {
   scene.add(group);
 
   // --- procedural surface textures ---
+  // Clean deck plates: 2 x 2 lightly bevelled metal tiles per texture tile.
   const floorTex = canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#3c424b'; g.fillRect(0, 0, w, h);
-    g.strokeStyle = 'rgba(20,23,28,0.85)'; g.lineWidth = 5;
-    g.strokeRect(0, 0, w, h);
-    g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-    g.strokeStyle = 'rgba(255,255,255,0.06)'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(0, 6); g.lineTo(w, 6); g.moveTo(6, 0); g.lineTo(6, h); g.stroke();
-    g.fillStyle = 'rgba(15,18,22,0.7)';
-    for (const [x, y] of [[16, 16], [w - 16, 16], [16, h - 16], [w - 16, h - 16]]) { g.beginPath(); g.arc(x, y, 4, 0, Math.PI * 2); g.fill(); }
+    g.fillStyle = '#3a4049'; g.fillRect(0, 0, w, h);
+    for (const ox of [0, w / 2]) for (const oy of [0, h / 2]) {
+      const pw = w / 2, ph = h / 2;
+      const grad = g.createLinearGradient(ox, oy, ox + pw, oy + ph);
+      grad.addColorStop(0, '#454c56'); grad.addColorStop(0.5, '#3d434c'); grad.addColorStop(1, '#373d45');
+      g.fillStyle = grad; g.fillRect(ox + 3, oy + 3, pw - 6, ph - 6);
+      g.strokeStyle = 'rgba(16,19,24,0.9)'; g.lineWidth = 3; g.strokeRect(ox + 1.5, oy + 1.5, pw - 3, ph - 3);
+      g.strokeStyle = 'rgba(255,255,255,0.05)'; g.lineWidth = 1.5; g.strokeRect(ox + 5, oy + 5, pw - 10, ph - 10);
+      g.fillStyle = 'rgba(14,17,22,0.55)';
+      for (const [rx, ry] of [[13, 13], [pw - 13, 13], [13, ph - 13], [pw - 13, ph - 13]]) { g.beginPath(); g.arc(ox + rx, oy + ry, 2.6, 0, Math.PI * 2); g.fill(); }
+    }
   });
   floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
   floorTex.repeat.set(5, 4.75);
@@ -158,11 +162,8 @@ export function interiorPart1(S) {
   const RMW = ROOM.x1 - ROOM.x0, RMD = ROOM.z1 - ROOM.z0, RMZ = (ROOM.z0 + ROOM.z1) / 2;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(RMW + 0.4, RMD + 0.4), matFloor);
   floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, RMZ); group.add(floor);
-  const decal = new THREE.Mesh(
-    new THREE.PlaneGeometry(RMW, RMD),
-    new THREE.MeshBasicMaterial({ map: floorDecalTex(), transparent: true, depthWrite: false })
-  );
-  decal.rotation.x = -Math.PI / 2; decal.position.set(0, 0.014, RMZ); group.add(decal);
+  // Floor markings were removed on purpose: the deck stays calm and clean.
+  const decal = null;
   const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(RMW + 0.4, RMD + 0.4), matCeiling);
   ceiling.rotation.x = Math.PI / 2; ceiling.position.set(0, ROOM.h, RMZ); group.add(ceiling);
 
@@ -215,22 +216,8 @@ export function interiorPart1(S) {
     g.beginPath(); g.ellipse(ex + 8, ey - 11, 10, 2.6, -0.2, 0, Math.PI * 2); g.fill();
     g.restore();
     g.strokeStyle = 'rgba(140,200,255,0.5)'; g.lineWidth = 2.5; g.beginPath(); g.arc(ex, ey, er + 2.5, 0, Math.PI * 2); g.stroke();
-    // orbit ring around the asteroid
-    const ocx = 128, ocy = 124, orx = 74, ory = 21;
-    g.strokeStyle = 'rgba(120,200,255,0.24)'; g.lineWidth = 1.5; g.setLineDash([5, 6]);
-    g.beginPath(); g.ellipse(ocx, ocy, orx, ory, 0, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
-    const a = t * 0.42 + p.phase;
-    const sx = ocx + Math.cos(a) * orx, sy = ocy + Math.sin(a) * ory;
-    const drawStation = () => {
-      const k = 0.82 + 0.22 * ((Math.sin(a) + 1) / 2);
-      g.save(); g.translate(sx, sy); g.scale(k, k);
-      g.fillStyle = '#3f74c8'; g.fillRect(-14, -2, 9, 4); g.fillRect(5, -2, 9, 4);
-      g.fillStyle = '#f2eee2'; g.fillRect(-5, -2.6, 10, 5.2);
-      g.fillStyle = '#e2662a'; g.fillRect(-5, 1.1, 10, 1.4);
-      g.fillStyle = '#8fe6ff'; g.fillRect(-1.5, -1.2, 3, 1.2);
-      g.restore();
-    };
-    if (Math.sin(a) < 0) drawStation();
+    // Portholes show only space, Earth and the asteroid limb – never the
+    // station itself (you are looking out of it).
     // asteroid limb (lower part of the view)
     const ax = 128, ay = 424, ar = 304;
     const ag = g.createRadialGradient(ax - 80, 150, 30, ax, ay, ar);
@@ -249,7 +236,6 @@ export function interiorPart1(S) {
     g.restore();
     g.strokeStyle = 'rgba(255,235,205,0.28)'; g.lineWidth = 2.5;
     g.beginPath(); g.arc(ax, ay, ar - 1, Math.PI * 1.18, Math.PI * 1.82); g.stroke();
-    if (Math.sin(a) >= 0) drawStation();
     // sun glint + rim shading
     const gl = g.createRadialGradient(70, 52, 4, 70, 52, 120);
     gl.addColorStop(0, 'rgba(255,255,255,0.10)'); gl.addColorStop(1, 'rgba(255,255,255,0)');

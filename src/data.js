@@ -12,7 +12,7 @@ export const ROCK_ID = 'gestein';
 export const ITEMS = {
   gestein: {
     id: 'gestein', name: 'Gestein', short: 'Gestein', value: 2, weight: 2.0, color: '#b3ada3', icon: 'rock',
-    desc: 'Graues Gestein vom Asteroiden. Schwer und billig, aber die Raumstation zahlt 2 Credits pro Stück dafür.',
+    desc: 'Graues Gestein vom Asteroiden. Schwer und billig – im Anzug-Frachtraum zahlt die Erde 2 Credits pro Stück.',
   },
   eis: {
     id: 'eis', name: 'Raumeis', short: 'Eis', value: 5, weight: 0.9, color: '#bfe6ff', icon: 'ice',
@@ -22,25 +22,21 @@ export const ITEMS = {
     id: 'eisen', name: 'Meteoreisen', short: 'Eisen', value: 14, weight: 2.2, color: '#d09a72', icon: 'iron',
     desc: 'Rostbraunes Eisen aus gewöhnlichen Gesteinsadern. Bringt solide Credits, drückt aber auf die Waage.',
   },
+  kobalt: {
+    id: 'kobalt', name: 'Kobaltblau', short: 'Kobalt', value: 38, weight: 1.2, color: '#5fa8ff', icon: 'cobalt',
+    desc: 'Tiefblaue Erzknollen, die überall auf dem Asteroiden verstreut sind. Gutes Geld für mittleres Gewicht.',
+  },
   gold: {
     id: 'gold', name: 'Sternengold', short: 'Gold', value: 55, weight: 1.0, color: '#ffc94a', icon: 'gold',
     desc: 'Glühendes Gold aus leuchtenden Adern. Gibt gutes Geld für wenig Gewicht.',
   },
-  kryo: {
-    id: 'kryo', name: 'Raumkristall', short: 'Kristall', value: 130, weight: 0.5, color: '#c39bff', icon: 'crystal',
-    desc: 'Violetter Kristall, der nur in tieferen Gesteinsschichten ab etwa 5 m steckt. Sehr leicht und auf der Erde heiß begehrt.',
-  },
-  plasmit: {
-    id: 'plasmit', name: 'Plasmit', short: 'Plasmit', value: 280, weight: 0.6, color: '#ff9448', icon: 'plasma',
-    desc: 'Energiegeladenes Mineral mit orangem Leuchten. Der wertvollste Fund im Asteroiden – und der seltenste. Er steckt nur tief im Fels ab etwa 10 m.',
-  },
-  kobalt: {
-    id: 'kobalt', name: 'Kobaltblau', short: 'Kobalt', value: 38, weight: 1.2, color: '#5fa8ff', icon: 'cobalt',
-    desc: 'Tiefblaue Erzklumpen, die überall auf dem Asteroiden verstreut sind. Gutes Geld für mittleres Gewicht.',
-  },
   amethyst: {
     id: 'amethyst', name: 'Amethyst', short: 'Amethyst', value: 85, weight: 0.55, color: '#b65cff', icon: 'amethyst',
     desc: 'Satt violetter Kristall aus mittleren Tiefen. Leicht und deutlich mehr wert als Eisen.',
+  },
+  kryo: {
+    id: 'kryo', name: 'Raumkristall', short: 'Kristall', value: 130, weight: 0.5, color: '#c39bff', icon: 'crystal',
+    desc: 'Violetter Kristall, der nur in tieferen Gesteinsschichten ab etwa 5 m steckt. Sehr leicht und auf der Erde heiß begehrt.',
   },
   smaragd: {
     id: 'smaragd', name: 'Sternensmaragd', short: 'Smaragd', value: 170, weight: 0.5, color: '#4fe08a', icon: 'emerald',
@@ -50,12 +46,34 @@ export const ITEMS = {
     id: 'rubin', name: 'Rubin', short: 'Rubin', value: 240, weight: 0.4, color: '#ff4d6a', icon: 'ruby',
     desc: 'Blutroter Kristall, selten und sehr begehrt. Nur wenige Adern tragen ihn, und nur in Tiefen ab etwa 8 m.',
   },
+  plasmit: {
+    id: 'plasmit', name: 'Plasmit', short: 'Plasmit', value: 280, weight: 0.6, color: '#ff9448', icon: 'plasma',
+    desc: 'Energiegeladenes Mineral mit orangem Leuchten. Der wertvollste Fund im Asteroiden – und der seltenste. Er steckt nur tief im Fels ab etwa 10 m.',
+  },
 };
 
 export const ITEM_ORDER = ['gestein', 'eis', 'eisen', 'kobalt', 'gold', 'amethyst', 'kryo', 'smaragd', 'rubin', 'plasmit'];
 
-// Tabs of the space station terminal. Schiffsbau is opened at the holo table
-// and locks the tab bar: guns and ship machinery are bought and mounted there.
+// Ship cargo: everything the station's guns dig lands in its own hold. The
+// guns cut compact blocks, so plain stone is the expensive bulk good here.
+export const SHIP_ITEM_VALUE = {
+  gestein: 48, eis: 12, eisen: 30, kobalt: 72, gold: 110, amethyst: 160, kryo: 230, smaragd: 300, rubin: 400, plasmit: 480,
+};
+export const shipItemValue = (id) => SHIP_ITEM_VALUE[id] || ITEMS[id].value;
+
+export function shipCargoUnits(shipCargo) {
+  let n = 0;
+  for (const id of ITEM_ORDER) n += (shipCargo && shipCargo[id]) || 0;
+  return n;
+}
+export function shipCargoValue(shipCargo, sellMul = 1) {
+  let v = 0;
+  for (const id of ITEM_ORDER) v += Math.round(((shipCargo && shipCargo[id]) || 0) * shipItemValue(id) * sellMul);
+  return v;
+}
+
+// Tabs of the space station terminal. Schiffsbau is opened at the holo
+// terminal in the hangar and sells guns and ship machinery.
 export const CATEGORIES = [
   { id: 'handel', name: 'Handelsterminal', color: 'teal' },
   { id: 'schiff', name: 'Schiffsbau', color: 'pink' },
@@ -64,7 +82,6 @@ export const CATEGORIES = [
   { id: 'lander', name: 'Lander-Service', color: 'green' },
 ];
 
-// The space station is the only place to trade and to buy equipment.
 export const CATEGORY_TITLES = {
   handel: 'HANDELSTERMINAL',
   schiff: 'SCHIFFSBAU',
@@ -73,58 +90,101 @@ export const CATEGORY_TITLES = {
   lander: 'LANDER-SERVICE',
 };
 
+// Unlock chain: a tool is only visible once the previous one is owned.
 export const TOOLS = [
   {
-    id: 'pickaxe', name: 'Spitzhacke', icon: 'pickaxe', kind: 'melee', range: 3.0, radius: 1.2, swing: 0.34, hitAt: 0.5,
+    id: 'pickaxe', name: 'Spitzhacke', icon: 'pickaxe', kind: 'melee', range: 3.0, radius: 1.2, swing: 0.34, hitAt: 0.5, req: null,
     desc: 'Die Hacke, die du mitgebracht hast. Jeder Hieb gräbt den ganzen Zielkreis sofort aus – nach unten und seitlich in jede Wand.',
   },
   {
-    id: 'sledge', name: 'Vorschlaghammer', icon: 'sledge', kind: 'melee', range: 3.4, radius: 1.55, swing: 0.56, hitAt: 0.46,
+    id: 'sledge', name: 'Vorschlaghammer', icon: 'sledge', kind: 'melee', range: 3.4, radius: 1.55, swing: 0.56, hitAt: 0.46, req: 'pickaxe',
     desc: 'Schwerer Hammer mit großem Kreis. Jeder Schlag bricht den ganzen Zielkreis auf einmal heraus.',
   },
   {
-    id: 'drill', name: 'Bohrer', icon: 'drill', kind: 'drill', range: 3.8, radius: 1.35, round: 0.28,
+    id: 'drill', name: 'Bohrer', icon: 'drill', kind: 'drill', range: 3.8, radius: 1.35, round: 0.28, req: 'sledge',
     desc: 'Motorisierter Bohrhammer. Jede Runde frisst den ganzen Zielkreis heraus; halte die Maustaste gedrückt für die nächste.',
   },
   {
-    id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 12, radius: 1.3, round: 0.45,
+    id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 12, radius: 1.3, round: 0.45, req: 'drill',
     desc: 'Laserstrahl mit großer Reichweite. Jede Runde trägt den ganzen Zielkreis auf einmal ab und erreicht Adern aus der Entfernung.',
   },
   {
-    id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 14, radius: 1.9, round: 0.65,
+    id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 14, radius: 1.9, round: 0.65, req: 'laser',
     desc: 'Breiter Plasmastrom. Schneidet metertiefe Krater in den Asteroiden – mit dem größten Zielkreis.',
   },
   {
-    id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, radius: 1.95, interval: 0.5,
+    id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, radius: 1.95, interval: 0.5, req: 'plasma',
     desc: 'Zielsuchende Mini-Raketen. Jeder Einschlag sprengt den ganzen Zielkreis heraus.',
   },
 ];
 
-// Ship guns fire at the asteroid on their own while you dig.
+// One tank upgrade per tool: more ore taken in per collection.
+export const TOOL_TANKS = TOOLS.map((t) => ({ id: `tank_${t.id}`, tool: t.id, name: `${t.name}-Tank`, icon: 'tank' }));
+
+// Ship guns fire at the asteroid on their own while you dig. Levels are
+// counts of mounted guns (0..3), never "stages".
+const gunStats = (name, icon, req, baseCost, costMul, intervals, radius, power, desc) => ({
+  id: name.id, name: name.name, icon, gun: true, req, baseCost, costMul, max: 3, intervals, radius, power, desc,
+});
 export const SHIP_GUNS = {
-  kanone: { intervals: [0, 4.2, 3.4, 2.8], radius: [0, 1.7, 1.95, 2.2], power: [0, 0.4, 0.52, 0.62] },
-  raketen: { intervals: [0, 7.5, 6.0], radius: [0, 2.6, 3.0], power: [0, 0.62, 0.82] },
-  railgun: { intervals: [0, 10, 8.5], radius: [0, 2.6, 3.0], power: [0, 0.85, 1.05] },
+  kanone: gunStats({ id: 'kanone', name: 'Turret' }, 'cannon', null, 500, 2.1, [0, 4.2, 3.6, 3.0], [0, 1.7, 1.9, 2.1], [0, 0.4, 0.5, 0.6],
+    'Das erste Geschütz der Raumstation. Es feuert von allein auf den Asteroiden, während du gräbst. Jedes weitere Exemplar wird an einer freien Montage angebaut.'),
+  autocannon: gunStats({ id: 'autocannon', name: 'Autokanone' }, 'autocannon', 'kanone', 1600, 2.0, [0, 2.6, 2.2, 1.8], [0, 1.3, 1.45, 1.6], [0, 0.3, 0.38, 0.46],
+    'Schnellfeuer-Doppellauf. Kleine Einschläge, aber ein dichter Hagel, der die Turret-Flanken sauber nachzieht.'),
+  seismic: gunStats({ id: 'seismic', name: 'Seismisches Geschütz' }, 'seismic', 'autocannon', 4200, 2.0, [0, 8.5, 7.5, 6.5], [0, 2.8, 3.2, 3.6], [0, 0.6, 0.72, 0.85],
+    'Schwere Ramme, die den Fels in Schwingung versetzt. Großer Wirkungsradius für breite Krater.'),
+  raketen: gunStats({ id: 'raketen', name: 'Raketenwerfer' }, 'missile', 'seismic', 9000, 2.0, [0, 7.5, 6.2, 5.2], [0, 2.6, 2.9, 3.2], [0, 0.62, 0.76, 0.9],
+    'Vierfach-Raketenwerfer mit großem Sprengradius. Jeder Treffer bricht ein Stück Asteroid heraus.'),
+  railgun: gunStats({ id: 'railgun', name: 'Railgun' }, 'railgun', 'raketen', 22000, 2.0, [0, 10, 8.5, 7.0], [0, 2.2, 2.5, 2.8], [0, 0.85, 1.0, 1.15],
+    'Ein Wolframstab aus der Raumstation. Schlägt tiefe Schächte in den Fels und trifft fast immer.'),
+  massdriver: gunStats({ id: 'massdriver', name: 'Massenbeschleuniger' }, 'massdriver', 'railgun', 48000, 2.0, [0, 12, 10, 8.5], [0, 1.6, 1.8, 2.0], [0, 1.1, 1.3, 1.5],
+    'Ein langes Rohr, das schwere Brocken im Dauerfeuer in die Oberfläche rammt. Extrem tiefe, schmale Schächte.'),
+  laserbeam: gunStats({ id: 'laserbeam', name: 'Laserstrahl' }, 'laserbeam', 'massdriver', 95000, 2.0, [0, 3.4, 2.8, 2.3], [0, 1.8, 2.0, 2.2], [0, 0.5, 0.62, 0.74],
+    'Ein gebündelter Dauerstrahl, der den Fels verdampft. Schnelle, saubere Schnitte über die ganze Oberfläche.'),
+  orbital: gunStats({ id: 'orbital', name: 'Orbitalschlag' }, 'orbital', 'laserbeam', 180000, 2.0, [0, 16, 13.5, 11], [0, 3.4, 3.9, 4.4], [0, 1.4, 1.65, 1.9],
+    'Goldene Lichtlanzen aus der Umlaufbahn. Ein einzelner Schlag reißt einen gewaltigen Krater in den Asteroiden.'),
+  collapsar: gunStats({ id: 'collapsar', name: 'Kollapsar' }, 'blackhole', 'orbital', 380000, 2.0, [0, 24, 20, 16], [0, 4.2, 4.8, 5.4], [0, 2.0, 2.4, 2.8],
+    'Ein künstliches schwarzes Loch. Seine Spiralen saugen Fels und Trümmer in einem riesigen Radius ein.'),
 };
+export const SHIP_GUN_IDS = ['kanone', 'autocannon', 'seismic', 'raketen', 'railgun', 'massdriver', 'laserbeam', 'orbital', 'collapsar'];
 
 const gunNum = (v) => String(v).replace('.', ',');
 const gunLine = (kind, l) => `Schaden\u00a0${gunNum(SHIP_GUNS[kind].power[l])} · Radius\u00a0${gunNum(SHIP_GUNS[kind].radius[l])}\u00a0m · alle\u00a0${gunNum(SHIP_GUNS[kind].intervals[l])}\u00a0s`;
-const gunNow = (kind, l) => (l === 0 ? 'Gesperrt' : gunLine(kind, l));
+const gunNow = (kind, l) => (l === 0 ? 'Nicht montiert' : gunLine(kind, l));
 const gunNext = (kind, l) => gunLine(kind, l + 1);
+const tankNow = (l) => `+${20 * l} % Aufnahme pro Einsammeln`;
+const tankNext = (l) => `+${20 * (l + 1)} % Aufnahme pro Einsammeln`;
+
+const toolUpgrade = (t, cost) => ({
+  id: t.id, cat: 'werkzeuge', name: t.name, icon: t.icon, max: 1, baseCost: cost, costMul: 1, tool: true, req: t.req,
+  desc: t.desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz',
+});
+const tankUpgrade = (t, i) => {
+  const tk = TOOL_TANKS[i];
+  return {
+    id: tk.id, cat: 'werkzeuge', name: tk.name, icon: 'tank', max: 5, baseCost: 420, costMul: 1.7, reqTool: t.id,
+    desc: `Ein größerer Auffangtank für den ${t.name}: Du nimmst bei jedem Einsammeln mehr Erz auf einmal mit.`,
+    now: (l) => tankNow(l), next: (l) => tankNext(l),
+  };
+};
+const gunUpgrade = (kind) => {
+  const g = SHIP_GUNS[kind];
+  return {
+    id: kind, cat: 'geschuetze', name: g.name, icon: g.icon, gun: true, req: g.req, max: g.max, baseCost: g.baseCost, costMul: g.costMul,
+    desc: g.desc, now: (l) => gunNow(kind, l), next: (l) => gunNext(kind, l),
+  };
+};
 
 export const UPGRADES = [
-  // --- Werkzeuge: kaufbare Werkzeuge ---
-  { id: 'sledge', cat: 'werkzeuge', name: 'Vorschlaghammer', icon: 'sledge', max: 1, baseCost: 1600, costMul: 1, tool: true,
-    desc: TOOLS[1].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
-  { id: 'drill', cat: 'werkzeuge', name: 'Bohrer', icon: 'drill', max: 1, baseCost: 3400, costMul: 1, tool: true,
-    desc: TOOLS[2].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
-  { id: 'laser', cat: 'werkzeuge', name: 'Laser', icon: 'laser', max: 1, baseCost: 4800, costMul: 1, tool: true,
-    desc: TOOLS[3].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
-  { id: 'plasma', cat: 'werkzeuge', name: 'Plasmaschneider', icon: 'plasma', max: 1, baseCost: 15000, costMul: 1, tool: true,
-    desc: TOOLS[4].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
-  { id: 'swarm', cat: 'werkzeuge', name: 'Raketenschwarm', icon: 'missile', max: 1, baseCost: 38000, costMul: 1, tool: true,
-    desc: TOOLS[5].desc, now: () => 'Nicht im Besitz', next: () => 'Im Besitz' },
-  // --- Werkzeuge: Upgrades ---
+  // --- Werkzeuge: Freischaltkette ---
+  toolUpgrade(TOOLS[1], 1200),
+  toolUpgrade(TOOLS[2], 3200),
+  toolUpgrade(TOOLS[3], 7800),
+  toolUpgrade(TOOLS[4], 22000),
+  toolUpgrade(TOOLS[5], 58000),
+  // --- Werkzeuge: ein Tank-Upgrade je Werkzeug ---
+  ...TOOLS.map((t, i) => tankUpgrade(t, i)),
+  // --- Werkzeuge: allgemeine Verbesserungen ---
   { id: 'schlagkraft', cat: 'werkzeuge', name: 'Schlagkraft', icon: 'hammer', max: 5, baseCost: 320, costMul: 1.85,
     desc: 'Härtere Schläge und stärkere Strahlen. Jede Stufe bringt 15 % mehr Abbaulleistung – ein größerer Zielkreis.',
     now: (l) => `+${15 * l} % Abbaulleistung`, next: (l) => `+${15 * (l + 1)} % Abbaulleistung` },
@@ -138,45 +198,40 @@ export const UPGRADES = [
     desc: 'Du triffst die ergiebigen Stellen. Jede Stufe bringt 10 % mehr Erz pro Abbau.',
     now: (l) => `+${10 * l} % Ausbeute`, next: (l) => `+${10 * (l + 1)} % Ausbeute` },
   // --- Anzug ---
-  { id: 'sauerstofftank', cat: 'anzug', name: 'Sauerstofftank', icon: 'tank', max: 3, baseCost: 450, costMul: 2.1,
+  { id: 'scanner', cat: 'anzug', name: 'Mineralienscanner', icon: 'scanner', max: 6, baseCost: 300, costMul: 1.55,
+    desc: 'Ein stärkerer Scanner vergrößert den Radarradius. Jede Stufe reicht 10 % weiter über den Fels.',
+    now: (l) => `Radar +${10 * l} % Reichweite`, next: (l) => `Radar +${10 * (l + 1)} % Reichweite` },
+  { id: 'sauerstofftank', cat: 'anzug', name: 'Sauerstofftank', icon: 'tank', max: 4, baseCost: 450, costMul: 2.1,
     desc: 'Ein größerer Tank hält mehr Luft bereit. So bleibst du länger draußen, bevor du zum Lander zurückkehrst.',
     now: (l) => `${100 + 25 * l} O₂`, next: (l) => `${100 + 25 * (l + 1)} O₂` },
-  { id: 'sauerstofffilter', cat: 'anzug', name: 'Sauerstofffilter', icon: 'filter', max: 2, baseCost: 650, costMul: 2.2,
+  { id: 'sauerstofffilter', cat: 'anzug', name: 'Sauerstofffilter', icon: 'filter', max: 3, baseCost: 650, costMul: 2.2,
     desc: 'Die Rückgewinnung im Helm spart Luft. Jede Stufe senkt den Verbrauch um 20 %.',
     now: (l) => `−${Math.round((1 - Math.pow(0.8, l)) * 100)} % Verbrauch`,
     next: (l) => `−${Math.round((1 - Math.pow(0.8, l + 1)) * 100)} % Verbrauch` },
-  { id: 'anzugmotor', cat: 'anzug', name: 'Anzugmotor', icon: 'boot', max: 3, baseCost: 380, costMul: 2.0,
+  { id: 'anzugmotor', cat: 'anzug', name: 'Anzugmotor', icon: 'boot', max: 4, baseCost: 380, costMul: 2.0,
     desc: 'Beinservos in den Stiefeln. Du gehst und läufst schneller über das Gestein.',
     now: (l) => `+${15 * l} % Tempo`, next: (l) => `+${15 * (l + 1)} % Tempo` },
-  { id: 'jetpack', cat: 'anzug', name: 'Jetpack-Düsen', icon: 'jetpack', max: 3, baseCost: 520, costMul: 2.0,
+  { id: 'jetpack', cat: 'anzug', name: 'Jetpack-Düsen', icon: 'jetpack', max: 4, baseCost: 520, costMul: 2.0,
     desc: 'Stärkere Düsen und ein größerer Treibstofftank. So kommst du aus tiefen Kratern wieder heraus.',
     now: (l) => `${100 + 25 * l} Treibstoff · +${15 * l} % Schub`,
     next: (l) => `${100 + 25 * (l + 1)} Treibstoff · +${15 * (l + 1)} % Schub` },
-  { id: 'magnetstiefel', cat: 'anzug', name: 'Magnetstiefel', icon: 'shield', max: 2, baseCost: 480, costMul: 2.0,
+  { id: 'magnetstiefel', cat: 'anzug', name: 'Magnetstiefel', icon: 'shield', max: 3, baseCost: 480, costMul: 2.0,
     desc: 'Haftsohlen für loses Gestein. Du springst höher und landest weicher.',
     now: (l) => `+${15 * l} % Sprungkraft`, next: (l) => `+${15 * (l + 1)} % Sprungkraft` },
   // --- Lander-Service: Frachtraum, Verdichter, Sicherungsnetz ---
-  { id: 'frachtraum', cat: 'lander', name: 'Frachtraum', icon: 'cargo', max: 3, baseCost: 400, costMul: 2.0,
+  { id: 'frachtraum', cat: 'lander', name: 'Frachtraum', icon: 'cargo', max: 5, baseCost: 400, costMul: 2.0,
     desc: 'Zusätzliche Kisten im Frachtraum des Landers. Du kannst mehr Erz tragen, bevor du zum Lander musst.',
     now: (l) => `${(46.4 + 15 * l).toFixed(1).replace('.', ',')} kg`,
     next: (l) => `${(46.4 + 15 * (l + 1)).toFixed(1).replace('.', ',')} kg` },
-  { id: 'verdichter', cat: 'lander', name: 'Verdichter', icon: 'sort', max: 3, baseCost: 600, costMul: 2.0,
+  { id: 'verdichter', cat: 'lander', name: 'Verdichter', icon: 'sort', max: 4, baseCost: 600, costMul: 2.0,
     desc: 'Presst das Erz in kompakte Ballen. Die Handelsrakete zahlt für jede Ladung einen höheren Preis.',
     now: (l) => `+${8 * l} % Verkaufserlös`, next: (l) => `+${8 * (l + 1)} % Verkaufserlös` },
-  { id: 'sicherungsnetz', cat: 'lander', name: 'Sicherungsnetz', icon: 'shield', max: 3, baseCost: 420, costMul: 2.0,
+  { id: 'sicherungsnetz', cat: 'lander', name: 'Sicherungsnetz', icon: 'shield', max: 4, baseCost: 420, costMul: 2.0,
     desc: 'Netze im Frachtraum halten die Ladung fest. Bei Luftmangel verlierst du weniger Fracht.',
     now: (l) => `Frachtverlust ${Math.round((0.5 - 0.05 * l) * 100)} %`, next: (l) => `Frachtverlust ${Math.round((0.5 - 0.05 * (l + 1)) * 100)} %` },
-  // --- Geschütze: montierte Waffen der Raumstation ---
-  { id: 'kanone', cat: 'geschuetze', name: 'Turret', icon: 'cannon', max: 3, baseCost: 500, costMul: 2.2,
-    desc: 'Das erste Geschütz auf der Raumstation. Es feuert von allein auf den Asteroiden, während du gräbst.',
-    now: (l) => gunNow('kanone', l), next: (l) => gunNext('kanone', l) },
-  { id: 'raketen', cat: 'geschuetze', name: 'Raketenwerfer', icon: 'missile', max: 2, baseCost: 5200, costMul: 2.4,
-    desc: 'Schwere Raketen mit großem Sprengradius. Jeder Treffer bricht ein Stück Asteroid heraus.',
-    now: (l) => gunNow('raketen', l), next: (l) => gunNext('raketen', l) },
-  { id: 'railgun', cat: 'geschuetze', name: 'Railgun', icon: 'rail', max: 2, baseCost: 16000, costMul: 2.5,
-    desc: 'Ein Wolframstab aus der Raumstation. Schlägt tiefe Schächte in den Fels und trifft fast immer.',
-    now: (l) => gunNow('railgun', l), next: (l) => gunNext('railgun', l) },
-  // --- Schiffsausbau: verbessert alle Geschütze ---
+  // --- Geschütze: Freischaltkette, jeweils Anzahl 0..3 ---
+  ...SHIP_GUN_IDS.map(gunUpgrade),
+  // --- Schiffsausbau: verbessert alle Geschütze und das Schiffslager ---
   { id: 'feuerkraft', cat: 'schiff', name: 'Feuerkraft', icon: 'hammer', max: 5, baseCost: 600, costMul: 1.85,
     desc: 'Stärkere Munition für alle Geschütze der Raumstation. Jede Stufe bringt 12 % mehr Schaden.',
     now: (l) => `+${12 * l} % Geschützschaden`, next: (l) => `+${12 * (l + 1)} % Geschützschaden` },
@@ -186,6 +241,9 @@ export const UPGRADES = [
   { id: 'feuerrate', cat: 'schiff', name: 'Feuerrate', icon: 'bolt', max: 5, baseCost: 650, costMul: 1.85,
     desc: 'Schnellere Nachladung für alle Geschütze. Jede Stufe bringt 8 % mehr Schussrate.',
     now: (l) => `+${8 * l} % Schussrate`, next: (l) => `+${8 * (l + 1)} % Schussrate` },
+  { id: 'schiffslager', cat: 'schiff', name: 'Frachtbucht', icon: 'crate', max: 5, baseCost: 800, costMul: 1.8,
+    desc: 'Zusätzliche Frachtbuchten an der Raumstation. Die Geschütze können mehr Material lagern, bevor das Schiffslager voll ist.',
+    now: (l) => `${240 + 60 * l} Einheiten Schiffslager`, next: (l) => `${240 + 60 * (l + 1)} Einheiten Schiffslager` },
 ];
 
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -195,15 +253,63 @@ export function upgradeCost(u, level) {
   return Math.round((u.baseCost * Math.pow(u.costMul, level)) / 10) * 10;
 }
 
-export function getStats(upgrades) {
+// The pickaxe is the starting tool; every other chain item must be bought.
+const owned = (upgrades, id) => id === 'pickaxe' || (upgrades[id] || 0) > 0;
+
+// A purchase is allowed only when the predecessor in its chain is owned.
+export function isUnlocked(u, upgrades) {
+  if (!u) return false;
+  if ((upgrades[u.id] || 0) > 0) return true;
+  if (u.req && !owned(upgrades, u.req)) return false;
+  if (u.reqTool && !owned(upgrades, u.reqTool)) return false;
+  return true;
+}
+// Visible in the list: owned, free, or the direct successor of an owned item.
+export function isVisible(u, upgrades) {
+  if (!u) return false;
+  if ((upgrades[u.id] || 0) > 0) return true;
+  if (!u.req && !u.reqTool) return true;
+  if (u.reqTool) return owned(upgrades, u.reqTool);
+  return owned(upgrades, u.req);
+}
+
+// ---------------------------------------------------------------------------
+// Custom mode
+// ---------------------------------------------------------------------------
+export const SIZE_PRESETS = [100000, 250000, 500000, 1000000, 2500000, 5000000, 10000000, 25000000];
+export const DAY_PRESETS = [30, 60, 90, 120, 180, 365];
+export const DIFFICULTIES = [
+  { id: 'leicht', name: 'Leicht', yieldMul: 1.3, o2Mul: 0.75, desc: 'Mehr Erz pro Abbau, langsamerer Luftverbrauch.' },
+  { id: 'normal', name: 'Normal', yieldMul: 1.0, o2Mul: 1.0, desc: 'Die Standardwerte des Asteroiden.' },
+  { id: 'schwer', name: 'Schwer', yieldMul: 0.85, o2Mul: 1.25, desc: 'Weniger Ausbeute, schnellerer Luftverbrauch.' },
+  { id: 'extrem', name: 'Extrem', yieldMul: 0.7, o2Mul: 1.5, desc: 'Zäher Fels, knappe Luft. Nur für Profis.' },
+];
+export const DEFAULT_CUSTOM = { deadlineOn: true, days: 90, sizeM3: 5000000, difficulty: 'normal' };
+
+export function runTotal(state) {
+  const c = state && state.custom;
+  return c && Number.isFinite(c.sizeM3) && c.sizeM3 >= 10000 ? Math.round(c.sizeM3) : ASTEROID_TOTAL;
+}
+export function runDeadline(state) {
+  const c = state && state.custom;
+  if (!c) return IMPACT_DAYS;
+  return c.deadlineOn ? Math.max(1, Math.round(c.days || IMPACT_DAYS)) : null;
+}
+export function difficultyOf(state) {
+  const c = state && state.custom;
+  return DIFFICULTIES.find((d) => d.id === (c && c.difficulty)) || DIFFICULTIES[1];
+}
+
+export function getStats(upgrades, custom = null) {
   const lv = (id) => upgrades[id] || 0;
+  const diff = DIFFICULTIES.find((d) => d.id === (custom && custom.difficulty)) || DIFFICULTIES[1];
   const shipPow = 1 + 0.12 * lv('feuerkraft');
   const shipRad = 1 + 0.08 * lv('kaliber');
   const shipRate = 1 + 0.08 * lv('feuerrate');
   const gun = (kind) => {
     const g = SHIP_GUNS[kind];
     const l = lv(kind);
-    if (l <= 0) return { lv: 0, interval: 0, radius: 0, power: 0 };
+    if (!g || l <= 0) return { lv: 0, interval: 0, radius: 0, power: 0 };
     return {
       lv: l,
       interval: g.intervals[l] / shipRate,
@@ -211,25 +317,40 @@ export function getStats(upgrades) {
       power: g.power[l] * shipPow,
     };
   };
+  const ship = {};
+  let shipLevels = 0, shipMax = 0;
+  for (const kind of SHIP_GUN_IDS) {
+    ship[kind] = gun(kind);
+    shipLevels += lv(kind);
+    shipMax += SHIP_GUNS[kind].max;
+  }
+  const tools = { pickaxe: true };
+  for (const t of TOOLS) tools[t.id] = t.id === 'pickaxe' ? true : lv(t.id) > 0;
+  const toolTanks = {};
+  for (const t of TOOLS) toolTanks[t.id] = lv(`tank_${t.id}`);
   return {
     o2Max: 100 + 25 * lv('sauerstofftank'),
-    o2DrainMul: Math.pow(0.8, lv('sauerstofffilter')),
+    o2DrainMul: Math.pow(0.8, lv('sauerstofffilter')) * diff.o2Mul,
     speedMul: 1 + 0.15 * lv('anzugmotor'),
     powerMul: 1 + 0.15 * lv('schlagkraft'),
     rateMul: 1 + 0.12 * lv('tempo'),
     rangeBonus: 2.5 * lv('reichweite'),
-    yieldMul: 1 + 0.1 * lv('glueck'),
+    yieldMul: (1 + 0.1 * lv('glueck')) * diff.yieldMul,
+    scannerMul: 1 + 0.10 * lv('scanner'),
     cargoMax: 46.4 + 15 * lv('frachtraum'),
     sellMul: 1 + 0.08 * lv('verdichter'),
-    cargoLossFrac: Math.max(0.2, 0.5 - 0.05 * lv('sicherungsnetz')),
+    cargoLossFrac: Math.max(0.15, 0.5 - 0.05 * lv('sicherungsnetz')),
     jetFuelMax: 100 + 25 * lv('jetpack'),
     jetThrustMul: 1 + 0.15 * lv('jetpack'),
     jumpMul: 1 + 0.15 * lv('magnetstiefel'),
-    tools: { pickaxe: true, sledge: lv('sledge') > 0, drill: lv('drill') > 0, laser: lv('laser') > 0, plasma: lv('plasma') > 0, swarm: lv('swarm') > 0 },
-    ship: { kanone: gun('kanone'), raketen: gun('raketen'), railgun: gun('railgun') },
-    shipLevels: lv('kanone') + lv('raketen') + lv('railgun'),
-    shipMax: 7,
-    shipUpgrades: lv('feuerkraft') + lv('kaliber') + lv('feuerrate'),
+    tools,
+    toolTanks,
+    ship,
+    shipLevels,
+    shipMax,
+    shipHold: 240 + 60 * lv('schiffslager'),
+    shipUpgrades: lv('feuerkraft') + lv('kaliber') + lv('feuerrate') + lv('schiffslager'),
+    difficulty: diff,
   };
 }
 
@@ -251,12 +372,17 @@ export function toolStats(tool, stats) {
   };
 }
 
-export function asteroidClock(progress, restDays = 0) {
-  const frac = Math.max(0, Math.min(1, progress / ASTEROID_TOTAL));
-  // Every night slept in the crew cabin moves the calendar one day closer to impact.
+export function asteroidClock(progress, restDays = 0, total = ASTEROID_TOTAL, impactDays = IMPACT_DAYS) {
+  const tot = Math.max(1, total || ASTEROID_TOTAL);
+  const frac = Math.max(0, Math.min(1, progress / tot));
+  // Every night slept in the crew cabin moves the calendar one day ahead.
   const away = Math.max(0, Math.floor(restDays || 0));
-  const day = 1 + Math.min(IMPACT_DAYS - 1, Math.floor(frac * IMPACT_DAYS) + away);
-  return { day, impactIn: Math.max(0, IMPACT_DAYS - day), frac };
+  if (!impactDays) return { day: 1 + away, impactIn: null, frac };
+  const day = 1 + Math.min(impactDays - 1, Math.floor(frac * impactDays) + away);
+  return { day, impactIn: Math.max(0, impactDays - day), frac };
+}
+export function runClock(state) {
+  return asteroidClock(state.progress || 0, state.restDays || 0, runTotal(state), runDeadline(state));
 }
 
 export const DEFAULT_SETTINGS = {
@@ -281,11 +407,13 @@ export function newSaveState() {
     credits: 0,
     upgrades: {},
     cargo: {},
+    shipCargo: {},
     stats: { playtime: 0, sold: 0, mined: 0, dug: 0, shipDug: 0, lostCargo: 0, deaths: 0, earned: 0 },
     progress: 0,
     restDays: 0,
     tool: 0,
     terrain: null,
+    custom: null,
     savedAt: null,
   };
 }

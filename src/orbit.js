@@ -10,7 +10,7 @@ export const ORBIT_START_THETA = 0.9;  // phase at the start of the game
 
 export const ASTEROID_RADIUS = 58;
 export const ASTEROID_CENTER = new THREE.Vector3(0, -58, -13);
-export const STATION_ALTITUDE = 15;
+export const STATION_ALTITUDE = 30;
 export const STATION_ORBIT_RADIUS = ASTEROID_RADIUS + STATION_ALTITUDE;
 
 // Orbit frame: N = plane normal, T = horizontal tangent, W = "up" in the plane.

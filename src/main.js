@@ -17,7 +17,7 @@ import { loadSettings, saveSettings, loadSave, applySave, writeSave, saveInfo as
 import { buildStationInterior } from './stationInterior.js';
 import { audio } from './audio.js';
 import {
-  TOOLS, ASTEROID_TOTAL, IMPACT_DAYS, getStats, asteroidClock, DEFAULT_SETTINGS,
+  TOOLS, getStats, runClock, runTotal, runDeadline, DEFAULT_SETTINGS,
 } from './data.js';
 import { updateMenuCamera } from './hud-data.js';
 import { createGameActions } from './game-actions.js';
@@ -31,6 +31,8 @@ const state = {
   credits: 0,
   upgrades: {},
   cargo: {},
+  shipCargo: {},
+  custom: null,
   progress: 0,
   restDays: 0,
   sleepPending: false,
@@ -174,7 +176,7 @@ function enterStation() {
   player.setActive(false);
   if (player.state.flashlightOn) player.toggleFlashlight();
   // Docking at the station refills the tanks and starts a new shift.
-  const stats = getStats(state.upgrades);
+  const stats = getStats(state.upgrades, state.custom);
   player.oxygen = stats.o2Max;
   player.jetFuel = stats.jetFuelMax;
   state.shiftM3 = 0;
@@ -227,8 +229,8 @@ function sleepInBed() {
   interior.setActive(false);
   if (touch) touch.setEnabled(false);
   ui.setPrompt(null);
-  const before = asteroidClock(state.progress, state.restDays).day;
-  ui.openSleep(before, Math.min(IMPACT_DAYS, before + 1));
+  const before = runClock(state).day;
+  ui.openSleep(before, before + 1);
   clearTimeout(sleepTimer);
   sleepTimer = setTimeout(wakeUp, 3400);
 }
@@ -238,12 +240,13 @@ function wakeUp() {
   state.sleepPending = false;
   clearTimeout(sleepTimer);
   sleepTimer = 0;
-  const stats = getStats(state.upgrades);
+  const stats = getStats(state.upgrades, state.custom);
   player.oxygen = stats.o2Max;
   player.jetFuel = stats.jetFuelMax;
-  const before = asteroidClock(state.progress, state.restDays).day;
-  if (before < IMPACT_DAYS) state.restDays = Math.min(IMPACT_DAYS - 1, (state.restDays || 0) + 1);
-  const after = asteroidClock(state.progress, state.restDays).day;
+  const before = runClock(state).day;
+  const dl = runDeadline(state);
+  if (!dl || before < dl) state.restDays = Math.min(dl ? dl - 1 : 100000, (state.restDays || 0) + 1);
+  const after = runClock(state).day;
   ui.closeSleep();
   if (state.mode === 'menu' || state.mode === 'loading') return;
   ui.mode = 'inside';
@@ -298,7 +301,10 @@ function winGame() {
   audio.unlock();
   saveGame(true);
   ui.closeAllModals();
-  ui.showWin({ playtime: state.stats.playtime, shipDug: state.stats.shipDug || 0, dug: state.stats.dug || 0, earned: state.stats.earned || 0 });
+  ui.showWin({
+    playtime: state.stats.playtime, shipDug: state.stats.shipDug || 0, dug: state.stats.dug || 0, earned: state.stats.earned || 0,
+    total: runTotal(state), custom: !!state.custom,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -321,7 +327,7 @@ function startGame() {
   state.autosaveTimer = 0;
   state.shiftM3 = 0;
   A.resetRun();
-  const stats = getStats(state.upgrades);
+  const stats = getStats(state.upgrades, state.custom);
   player.resetForNewGame(stats);
   if (state.savedTerrain) world.restoreTerrain(state.savedTerrain); else world.resetTerrain();
   state.savedTerrain = null;
@@ -339,7 +345,7 @@ function startGame() {
   audio.startLoop('jet', 'jet');
   audio.open();
   if (!touchOn) requestLock();
-  if (state.progress >= ASTEROID_TOTAL) { winGame(); return; }
+  if (state.progress >= runTotal(state)) { winGame(); return; }
   ui.toast('Willkommen auf Asteroid 2037 XK', 'good', 'rocket');
   setTimeout(() => {
     if (state.mode === 'playing') ui.toast('Grabe Gestein und Erz ab. Mit E an einer Lander-Luke fliegst du zur Raumstation.', '', 'pickaxe');
@@ -414,7 +420,8 @@ async function boot() {
     'Tipp: An Bord der Station verkauft die Handelsrakete deine ganze Fracht – Gestein und Erz.',
     'Tipp: Die Geschütze der Raumstation kreisen mit der Station um den Asteroiden und feuern von allein, sobald du sie kaufst.',
     'Tipp: Der Ring auf dem Fels zeigt genau den Bereich, den dein Werkzeug abbaut – er legt sich schräg an jede Wand und arbeitet sich auch senkrecht in die Tiefe.',
-    'Tipp: Am Holo-Tisch im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein.',
+    'Tipp: Am freistehenden Holo-Terminal im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein – alles, was sie abbauen, landet im Schiffslager und wird als großer Posten verkauft.',
+    'Tipp: Jedes Werkzeug schaltet das nächste frei, und jeder Tank verbessert die Aufnahme deines Werkzeugs. Der Mineralienscanner vergrößert den Radarradius.',
     'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt, den Erzadern, der kreisenden Station und der Erde, die jeden Tag näher kommt. In der Schlafkabine kannst du in beiden Kojen schlafen und in den Sitzecken auf Sofa und Sesseln Platz nehmen.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Erzadern sind über die ganze Oberfläche verstreut, wertvolle Erze sind selten und stecken tief im Fels.',
   ];
@@ -433,13 +440,13 @@ async function boot() {
   player = createPlayer(camera, world, playerHooks);
   interior = buildStationInterior({
     camera, T, world, K,
-    hooks: { useInteract, setPrompt: (text) => ui.setPrompt(text), getStats: () => getStats(state.upgrades) },
+    hooks: { useInteract, setPrompt: (text) => ui.setPrompt(text), getStats: () => getStats(state.upgrades, state.custom) },
   });
   touch = createTouch({
     player,
     interior,
     isInside: () => state.inside,
-    getStats: () => getStats(state.upgrades),
+    getStats: () => getStats(state.upgrades, state.custom),
     getSettings: () => state.settings,
     onPause: () => openPause(),
   });
@@ -452,7 +459,10 @@ async function boot() {
   camera.updateProjectionMatrix();
   updateMenuCamera(camera, 0);
   state.mode = 'menu';
-  ui.showMenu(save ? { day: asteroidClock(save.progress, save.restDays || 0).day, playtime: save.stats.playtime, credits: save.credits, savedAt: save.savedAt } : null);
+  ui.showMenu(save ? {
+    day: runClock(save).day, impactIn: runClock(save).impactIn, total: runTotal(save), custom: !!save.custom,
+    playtime: save.stats.playtime, credits: save.credits, savedAt: save.savedAt,
+  } : null);
 
   // -------------------------------------------------------------------------
   // Global listeners
@@ -537,7 +547,7 @@ async function boot() {
 
   window.__mta = {
     state, player, world, ui, touch, interior, openStation, closeStation, enterStation, exitStation, openPause, startGame, goToMenu, applySettings, enableTouchUI,
-    addProgress: A.addProgress, sendTrade: A.sendTradeRocket, buyUpgrade: A.buyUpgrade, totalCargo: A.totalCargo, cargoValue: A.cargoValue, getStats: () => getStats(state.upgrades), sleepInBed, wakeUp,
+    addProgress: A.addProgress, sendTrade: A.sendTradeRocket, buyUpgrade: A.buyUpgrade, totalCargo: A.totalCargo, cargoValue: A.cargoValue, getStats: () => getStats(state.upgrades, state.custom), sleepInBed, wakeUp,
     actions: A, loop, lock,
   };
   loop.start();
