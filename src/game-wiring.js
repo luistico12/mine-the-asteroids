@@ -7,7 +7,7 @@ const slotOf = (slot) => (Number.isFinite(slot) && slot >= 0 && slot < SAVE_SLOT
 // UI handlers + player hooks: thin wiring between the UI/player and the game
 // flow functions in main.js.
 export function createHandlers(ctx) {
-  const { state, env, actions, startGame, goToMenu, wakeUp, applySettings, closeStation, resumeFromPause, requestLock, isTouchOn, guardPause } = ctx;
+  const { state, env, actions, startGame, goToMenu, wakeUp, applySettings, closeStation, resumeFromPause, requestLock, isTouchOn, guardPause, nextAsteroid } = ctx;
   return {
     getState: () => state,
     getSettings: () => state.settings,
@@ -87,6 +87,10 @@ export function createHandlers(ctx) {
     },
     onWinAction: (action) => {
       const { ui, player, touch } = env();
+      if (action === 'next') {
+        if (nextAsteroid) nextAsteroid();
+        return;
+      }
       if (action === 'continue') {
         ui.hideWin();
         state.mode = 'playing';

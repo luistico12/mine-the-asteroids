@@ -212,9 +212,9 @@ export function createWorldFx({ scene, T, regTex, terrain, audio }) {
     m.group.position.copy(from);
   };
 
-  // Shot body from z=0 (tail) to z=1 (nose): the tail sits right at the muzzle
-  // when fired, so a shot never pokes out of the barrel before it launches.
-  const shotGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5);
+  // Compact glowing bolt: a small sphere stretched slightly along the flight
+  // direction. No long beam lines – every shot reads as a round tracer.
+  const shotGeo = new THREE.SphereGeometry(0.5, 10, 8);
   const shots = [];
   for (let i = 0; i < 10; i++) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, toneMapped: false, transparent: true, opacity: 0.95 });
@@ -226,15 +226,15 @@ export function createWorldFx({ scene, T, regTex, terrain, audio }) {
   }
   let shotCursor = 0;
   const SHOT_STYLE = {
-    kanone: { color: 0xfff2b8, thick: 0.085, len: 1.6, speed: 90, arc: 0.25 },
-    autocannon: { color: 0xffd27a, thick: 0.06, len: 1.2, speed: 150, arc: 0.12 },
-    seismic: { color: 0xff8a5a, thick: 0.16, len: 2.0, speed: 70, arc: 0.55 },
-    raketen: { color: 0xffa040, thick: 0.16, len: 2.1, speed: 46, arc: 0.9 },
-    railgun: { color: 0x9fe8ff, thick: 0.07, len: 1, speed: 340, arc: 0, rail: true },
-    massdriver: { color: 0xd8e2ee, thick: 0.2, len: 2.6, speed: 120, arc: 0.3 },
-    laserbeam: { color: 0xff6ac8, thick: 0.09, len: 1, speed: 420, arc: 0, rail: true },
-    orbital: { color: 0xffe08a, thick: 0.34, len: 4.2, speed: 210, arc: 0, rail: true },
-    collapsar: { color: 0xb39bff, thick: 0.4, len: 2.8, speed: 60, arc: 0.7 },
+    kanone: { color: 0xfff2b8, thick: 0.16, len: 1.5, speed: 90, arc: 0.25 },
+    autocannon: { color: 0xffd27a, thick: 0.12, len: 1.2, speed: 150, arc: 0.12 },
+    seismic: { color: 0xff8a5a, thick: 0.28, len: 1.9, speed: 70, arc: 0.55 },
+    raketen: { color: 0xffa040, thick: 0.24, len: 2.0, speed: 46, arc: 0.9 },
+    railgun: { color: 0x9fe8ff, thick: 0.14, len: 2.4, speed: 340, arc: 0 },
+    massdriver: { color: 0xd8e2ee, thick: 0.34, len: 2.4, speed: 120, arc: 0.3 },
+    laserbeam: { color: 0xff6ac8, thick: 0.16, len: 2.2, speed: 420, arc: 0 },
+    orbital: { color: 0xffe08a, thick: 0.42, len: 3.2, speed: 210, arc: 0 },
+    collapsar: { color: 0xb39bff, thick: 0.55, len: 2.8, speed: 60, arc: 0.7 },
   };
   const fireShipShot = (kind, from, target, radius, onHit) => {
     const st = SHOT_STYLE[kind] || SHOT_STYLE.kanone;
@@ -254,7 +254,7 @@ export function createWorldFx({ scene, T, regTex, terrain, audio }) {
     s.mat.color.setHex(st.color);
     s.mat.opacity = 0.95;
     s.mesh.visible = true;
-    s.mesh.scale.set(st.thick, st.thick, s.rail ? dist : st.len);
+    s.mesh.scale.set(st.thick * 1.8, st.thick * 1.8, st.len);
     s.mesh.position.copy(s.from);
     s.mesh.lookAt(s.to);
   };
@@ -330,15 +330,11 @@ export function createWorldFx({ scene, T, regTex, terrain, audio }) {
       if (!s.active) continue;
       s.t += dt;
       const k = Math.min(1, s.t / s.dur);
-      if (s.rail) {
-        s.mat.opacity = 0.95 * (1 - k);
-        if (k >= 1) s.mesh.visible = false;
-      } else {
-        _mp.lerpVectors(s.from, s.to, k);
-        _mp.y += Math.sin(Math.PI * k) * s.arc * 0.5;
-        s.mesh.position.copy(_mp);
-        if (k >= 0.99) s.mesh.visible = false;
-      }
+      _mp.lerpVectors(s.from, s.to, k);
+      _mp.y += Math.sin(Math.PI * k) * s.arc * 0.5;
+      s.mesh.position.copy(_mp);
+      s.mat.opacity = 0.95 * (1 - k * k * 0.35);
+      if (k >= 0.99) s.mesh.visible = false;
       if (k >= 1) {
         s.active = false;
         explode(s.to, s.radius, s.kind === 'railgun' ? 0x9fe8ff : s.kind === 'raketen' ? 0xff9a40 : 0xffc46a);

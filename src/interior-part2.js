@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { AST_CENTER, ASTEROID_R } from './terrain.js';
+import { AST_CENTER } from './terrain.js';
 import { buildInteriorSky } from './interior-sky.js';
+import { stationOrbitPoint, stationOrbitQuaternion, ORBIT_START_THETA, STATION_ORBIT_RADIUS } from './orbit.js';
 import { WIN, clamp, fmtSpace, roundRect } from './interior-tex.js';
 
 // Part 2 of the station interior: built on the shared state object S.
@@ -63,7 +64,7 @@ export function interiorPart2(S) {
     o.material = Array.isArray(o.material) ? o.material.map((mat) => vistaMat(mat, selfLit)) : vistaMat(o.material, selfLit);
     o.castShadow = false; o.receiveShadow = false;
   });
-  const vistaStation = null;
+  let vistaStation = null;
   const vistaGuns = {};
   let vistaMarkers = null;
   if (world && world.terrain && world.terrain.faces) {
@@ -81,28 +82,23 @@ export function interiorPart2(S) {
     }
     if (world.lander && world.lander.group) vistaInner.add(world.lander.group.clone(true));
     vistaTune(vistaInner, 0.13);
-    // flat craggy ridges around the limb so the rock reads as an asteroid, not a ball
+    // The station itself circles the rock in the panorama window: a clone of
+    // the live NA-1 model travels along the visible orbit ring.
+    if (world.station && world.station.group) {
+      vistaStation = world.station.group.clone(true);
+      vistaStation.scale.multiplyScalar(2.4);
+      vistaTune(vistaStation, 0.16);
+      vistaInner.add(vistaStation);
+    }
     {
-      const vRock = vistaMat(world.rockMat || new THREE.MeshStandardMaterial({ color: 0x8a857c, roughness: 0.95 }), 0.1).clone();
-      vRock.flatShading = true; vRock.needsUpdate = true;
-      let s = 771;
-      const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
-      const geos = [new THREE.DodecahedronGeometry(1, 0), new THREE.DodecahedronGeometry(1, 0), new THREE.IcosahedronGeometry(1, 0)];
-      const up = new THREE.Vector3(0, 1, 0);
-      for (let i = 0; i < 17; i++) {
-        const dir = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1);
-        if (dir.lengthSq() < 0.08) dir.set(0.4, 0.6, 0.6);
-        dir.normalize();
-        if (dir.y > 0.72) { dir.y = 0.28 + rnd() * 0.22; dir.normalize(); }
-        const size = 13 + rnd() * 8;
-        const m = new THREE.Mesh(geos[i % geos.length], vRock);
-        m.position.copy(AST_CENTER).addScaledVector(dir, ASTEROID_R - 3.5 + rnd() * 2);
-        m.quaternion.setFromUnitVectors(up, dir);
-        m.rotateY(rnd() * 6.28);
-        m.rotateX((rnd() - 0.5) * 0.5);
-        m.scale.set(size * (0.85 + rnd() * 0.45), size * (0.58 + rnd() * 0.3), size * (0.7 + rnd() * 0.35));
-        vistaInner.add(m);
-      }
+      const pts = [];
+      for (let i = 0; i < 128; i++) pts.push(stationOrbitPoint((i / 128) * Math.PI * 2, new THREE.Vector3()));
+      const ring = new THREE.LineLoop(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: 0x8fdcff, transparent: true, opacity: 0.42, depthWrite: false }),
+      );
+      ring.frustumCulled = false;
+      vistaInner.add(ring);
     }
   }
   // Ore labels in the window were removed on purpose: the panorama view stays
@@ -239,16 +235,15 @@ export function interiorPart2(S) {
   };
   const VISTA_SHOT_POOL = 16;
   const vistaShots = [];
-  const vistaBeamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
-  const V_SHOT_UP = new THREE.Vector3(0, 1, 0);
-  const _vsA = new THREE.Vector3(), _vsB = new THREE.Vector3(), _vsC = new THREE.Vector3();
+  const vistaOrbGeo = new THREE.SphereGeometry(1, 10, 8);
+  const _vsA = new THREE.Vector3(), _vsB = new THREE.Vector3();
   for (let i = 0; i < VISTA_SHOT_POOL; i++) {
-    const beam = new THREE.Mesh(vistaBeamGeo, new THREE.MeshBasicMaterial({
+    const orb = new THREE.Mesh(vistaOrbGeo, new THREE.MeshBasicMaterial({
       color: 0xffc46b, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
-      depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false,
+      depthWrite: false, toneMapped: false, fog: false,
     }));
-    beam.visible = false; beam.frustumCulled = false; beam.renderOrder = 5;
-    vistaFx.add(beam);
+    orb.visible = false; orb.frustumCulled = false; orb.renderOrder = 5;
+    vistaFx.add(orb);
     const flash = new THREE.Sprite(new THREE.SpriteMaterial({
       map: fxGlowTex, color: 0xffc46b, transparent: true, opacity: 0,
       blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, toneMapped: false, fog: false,
@@ -261,30 +256,30 @@ export function interiorPart2(S) {
     }));
     muzzle.visible = false; muzzle.renderOrder = 5;
     vistaFx.add(muzzle);
-    vistaShots.push({ active: false, t: 0, dur: 0.4, len: 0, width: 1, impact: 12, beam, flash, muzzle,
+    vistaShots.push({ active: false, t: 0, dur: 0.4, len: 0, width: 1, impact: 12, orb, flash, muzzle,
       from: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) });
   }
   let vistaShotCursor = 0;
-  const vistaShot = (kind, target, radius) => {
+  const vistaShot = (kind, target, fromWorld) => {
     if (!target) return;
     const st = VISTA_SHOT_STYLES[kind] || VISTA_SHOT_STYLES.kanone;
     // reuse the next slot (round robin) – no runtime allocations
     const shot = vistaShots[vistaShotCursor];
     vistaShotCursor = (vistaShotCursor + 1) % VISTA_SHOT_POOL;
-    // Start along the camera ray through the lower edge of the window but
-    // far out in space (z ≈ -120). The tracer then visually emerges from
-    // beneath the window frame at the station's gun mounts and keeps a sane
-    // on-screen thickness on its way to the asteroid.
+    // Start at the station's gun mount: the live muzzle position (or the
+    // orbiting station model) mapped into the vista, so the bolt leaves the
+    // station that is visibly circling the rock.
     vista.updateWorldMatrix(true, false);
-    const wsx = (Math.random() * 2 - 1) * 3.5;
-    const wsy = 1.28 + Math.random() * 0.42;
-    const rayK = 15;
-    _vsA.set(wsx * rayK, 1.7 + (wsy - 1.7) * rayK, -8 * rayK);
+    vistaSpin.updateWorldMatrix(true, false);
+    if (fromWorld) _vsA.copy(fromWorld);
+    else if (vistaStation) _vsA.copy(vistaStation.position);
+    else _vsA.copy(AST_CENTER);
+    _vsA.sub(AST_CENTER);
+    vistaSpin.localToWorld(_vsA);
+    vista.worldToLocal(_vsA);
     shot.from.copy(_vsA);
-    vista.worldToLocal(shot.from);
     // target: the same point on the live asteroid, mapped into the vista rock
     _vsB.copy(target).sub(AST_CENTER);
-    vistaSpin.updateWorldMatrix(true, false);
     vistaSpin.localToWorld(_vsB);
     vista.worldToLocal(_vsB);
     shot.to.copy(_vsB);
@@ -293,19 +288,21 @@ export function interiorPart2(S) {
     if (shot.len < 1e-3) return;
     shot.dir.multiplyScalar(1 / shot.len);
     shot.active = true; shot.t = 0; shot.dur = st.dur;
-    shot.width = st.width; shot.impact = (radius ? radius * 1.5 : 0) + st.impact;
-    shot.beam.material.color.setHex(st.color);
-    shot.beam.material.opacity = 0.95;
+    shot.width = st.width; shot.impact = st.impact;
+    shot.orb.material.color.setHex(st.color);
+    shot.orb.material.opacity = 0.95;
+    shot.orb.position.copy(shot.from);
+    shot.orb.scale.setScalar(st.width * 0.9);
+    shot.orb.visible = true;
     shot.flash.material.color.setHex(st.color);
     shot.flash.material.opacity = 0;
+    shot.flash.visible = false;
     shot.muzzle.material.color.setHex(st.color);
     shot.muzzle.position.copy(shot.from);
-    shot.muzzle.scale.setScalar(st.width * 3.5 + 2.2);
+    shot.muzzle.scale.setScalar(st.width * 3.2 + 2.0);
     shot.muzzle.material.opacity = 0.9;
     shot.muzzle.visible = true;
     shot.flash.position.copy(shot.to);
-    const dwell = 0.12 + (shot.dur - 0.12) * 0.85;
-    shot.flashHit = Math.min(shot.dur * 0.55, dwell);
   };
   // The ore markers and glow sprites in the window are a clone of the live
   // marker group (terrain.update decides what is visible and where). Copy
@@ -323,33 +320,36 @@ export function interiorPart2(S) {
       b.scale.copy(a.scale);
     }
   };
-  const updateVistaFx = (dt) => {
+  const updateVistaFx = (dt, t, theta) => {
     syncVistaMarkers();
+    if (vistaStation) {
+      const th = typeof theta === 'number' ? theta : ORBIT_START_THETA;
+      stationOrbitPoint(th, vistaStation.position);
+      stationOrbitQuaternion(th, vistaStation.quaternion);
+    }
     for (const shot of vistaShots) {
       if (!shot.active) continue;
       shot.t += dt;
       const f = shot.t / shot.dur;
       if (f >= 1) {
         shot.active = false;
-        shot.beam.visible = false; shot.flash.visible = false; shot.muzzle.visible = false;
+        shot.orb.visible = false; shot.flash.visible = false; shot.muzzle.visible = false;
         continue;
       }
-      // beam shoots out fast from the window toward the rock, then fades
-      const grow = Math.min(1, f * 5.0);
-      const fade = f < 0.45 ? 1 : 1 - (f - 0.45) / 0.55;
-      shot.beam.visible = true;
-      shot.beam.position.copy(shot.from).addScaledVector(shot.dir, shot.len * grow * 0.5);
-      shot.beam.quaternion.setFromUnitVectors(V_SHOT_UP, shot.dir);
-      shot.beam.scale.set(shot.width, shot.len * grow, shot.width);
-      shot.beam.material.opacity = 0.95 * fade;
-      shot.muzzle.material.opacity = 0.9 * Math.max(0, 1 - f * 5);
+      // compact glowing bolt flies from the station to the rock, then flashes
+      const travel = Math.min(1, f / 0.55);
+      const fade = f < 0.55 ? 1 : Math.max(0, 1 - (f - 0.55) / 0.45);
+      shot.orb.visible = true;
+      shot.orb.position.copy(shot.from).addScaledVector(shot.dir, shot.len * travel);
+      shot.orb.scale.setScalar(shot.width * (0.9 + 0.2 * Math.sin(f * 46)));
+      shot.orb.material.opacity = 0.95 * (travel < 1 ? 1 : fade);
+      shot.muzzle.material.opacity = 0.9 * Math.max(0, 1 - f * 6);
       shot.muzzle.visible = shot.muzzle.material.opacity > 0.01;
-      // impact flash once the beam arrives
-      if (f >= 0.2) {
-        const k = Math.min(1, (f - 0.2) / 0.18);
+      if (travel >= 0.98) {
+        const k = Math.min(1, (f - 0.54) / 0.12);
         shot.flash.visible = true;
         shot.flash.scale.setScalar(shot.impact * (0.55 + k * 0.85));
-        shot.flash.material.opacity = Math.min(0.95, k * 1.2) * Math.max(0, 1 - (f - 0.32) / 0.68 * 1.05);
+        shot.flash.material.opacity = Math.min(0.95, k * 1.2) * Math.max(0, 1 - (f - 0.66) / 0.34);
       } else {
         shot.flash.visible = false;
       }

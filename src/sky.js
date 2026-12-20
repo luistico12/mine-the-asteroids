@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildEarth } from './atmosphere.js';
 import { createStarField, createNebulaDome, makeNebulaTexture } from './space-fx.js';
-import { earthDayParams } from './orbit.js';
+import { earthDayParams, ASTEROID_CENTER, ORBIT_START_THETA } from './orbit.js';
 
 export const EARTH_POS = new THREE.Vector3(-230, 210, 560);
 export const UP = new THREE.Vector3(0, 1, 0);
@@ -24,6 +24,25 @@ export function buildSky({ scene, T, regTex }) {
   earthRig.surface.rotation.y = -1.2;
   scene.add(earthRig.group);
   const earth = earthRig.group;
+  // Earth circles the asteroid on its own orbit: its base position turns
+  // around the asteroid's vertical axis as the station's orbit phase grows.
+  let orbitTheta = ORBIT_START_THETA, dayNow = 1;
+  const _rel = new THREE.Vector3();
+  const applyEarth = () => {
+    const p = earthDayParams(dayNow);
+    _rel.copy(EARTH_POS).sub(ASTEROID_CENTER);
+    const d = orbitTheta - ORBIT_START_THETA;
+    const c = Math.cos(d), s = Math.sin(d);
+    const rx = _rel.x * c + _rel.z * s;
+    const rz = -_rel.x * s + _rel.z * c;
+    earth.position.set(
+      ASTEROID_CENTER.x + rx * p.dist,
+      ASTEROID_CENTER.y + _rel.y * p.dist,
+      ASTEROID_CENTER.z + rz * p.dist,
+    );
+    earth.scale.setScalar(p.scale);
+  };
+  applyEarth();
 
   const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: regTex(T.sun.map), color: 0xfff0cc, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   sunSprite.position.set(170, 140, 200);
@@ -38,9 +57,12 @@ export function buildSky({ scene, T, regTex }) {
       nebula.mesh.rotation.y += dt * 0.0012; nebA.mesh.rotation.y -= dt * 0.0016; nebB.mesh.rotation.y += dt * 0.001;
     },
     setEarthDay(day) {
-      const p = earthDayParams(day);
-      earth.position.copy(EARTH_POS).multiplyScalar(p.dist);
-      earth.scale.setScalar(p.scale);
+      dayNow = day;
+      applyEarth();
+    },
+    setEarthOrbit(theta) {
+      orbitTheta = theta;
+      applyEarth();
     },
     setPixelRatio(pr) { stars.setPixelRatio(pr); bright.setPixelRatio(pr); },
     setQuality(q) {

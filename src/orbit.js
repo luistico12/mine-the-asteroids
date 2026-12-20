@@ -52,14 +52,13 @@ export function stationOrbitQuaternion(theta, out = new THREE.Quaternion()) {
   return out.setFromRotationMatrix(_m4);
 }
 
-// Apparent shift of Earth on the sky. NA-1 circles the asteroid in such a way
-// that Earth always stays on the same side of the station (otherwise Earth
-// would have to spin around the asteroid many times per orbit). Earth stays
-// put in every window; the asteroid turns past the panorama window instead
-// (see interior-part5.js). Kept as a function so all callers share one source.
+// Apparent shift of Earth on the sky: Earth moves on its own orbit around the
+// asteroid together with the station's orbit phase. x runs from -1 to 1, y
+// from 0 down to -2 (ellipse); every window, the trade backdrop and the orbit
+// window use the same values so Earth visibly travels through the sky.
 export function earthDrift(theta) {
-  void theta;
-  return { x: 0, y: 0 };
+  const phi = (theta || 0) - ORBIT_START_THETA;
+  return { x: Math.sin(phi), y: Math.cos(phi) - 1 };
 }
 
 // Earth approaches the asteroid a little every day: f = 0 on day 1, 1 on

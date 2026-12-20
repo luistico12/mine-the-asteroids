@@ -5,12 +5,11 @@ import { earthDayParams } from './orbit.js';
 
 // Space panorama seen through the station windows: layered colourful nebulae,
 // shader star fields, sun glow and Earth. There is no ringed planet in the
-// background any more – Earth is the central object. The station orbits the
-// asteroid with Earth always on the same side, so Earth keeps its place left
-// of the rock in the panorama window and only grows a little closer every day
-// (the asteroid turns past the window instead).
+// background any more – Earth is the central object. Earth travels on a wide
+// orbit around the asteroid (drift from orbit.js) and grows a little closer
+// every day; the station model circles the rock in the panorama window.
 export const EARTH_BASE = new THREE.Vector3(-152, 46, -470);
-export const EARTH_DRIFT_X = 40, EARTH_DRIFT_Y = 12;
+export const EARTH_DRIFT_X = 58, EARTH_DRIFT_Y = 14;
 export const EARTH_RADIUS = 60;
 
 export function buildInteriorSky(S) {

@@ -162,21 +162,11 @@ export function createTerrainDig({
           const minH = Math.max(-R, f.orig[k] - maxDepth);
           if (oldH <= minH + 1e-4) continue;
           const dX = dirs[k * 3], dY = dirs[k * 3 + 1], dZ = dirs[k * 3 + 2];
-          // Exposed rock of this column: its top (radial height oldH) down to
-          // a neighbour that is clearly lower – a real shaft wall. Gentle
-          // natural slopes do not count as walls, so only the top is tested
-          // there and nothing uphill is shaved off.
-          let lowH = oldH;
-          const cliff = (nh, step) => { if (nh < lowH && oldH - nh > step * 1.2) lowH = nh; };
-          if (i > 0) cliff(f.h[k - 1], f.du);
-          if (i < f.na) cliff(f.h[k + 1], f.du);
-          if (j > 0) cliff(f.h[k - vx], f.dv);
-          if (j < f.nb) cliff(f.h[k + vx], f.dv);
-          if (lowH < minH) lowH = minH;
-          // Closest point of that radial rock face to the aim point.
-          const hP = (Px - AST_CENTER.x) * dX + (Py - AST_CENTER.y) * dY + (Pz - AST_CENTER.z) * dZ - R;
-          const hc = hP < lowH ? lowH : hP > oldH ? oldH : hP;
-          const sR = R + hc;
+          // Only the TOP of the column is cut, and only when that top point
+          // itself lies inside the target circle in 3D. Rock above a tunnel
+          // or a wall face farther away is never shaved off from the side:
+          // horizontal and underground cuts are done by the carve grid.
+          const sR = R + oldH;
           const qx = AST_CENTER.x + dX * sR - Px;
           const qy = AST_CENTER.y + dY * sR - Py;
           const qz = AST_CENTER.z + dZ * sR - Pz;

@@ -289,8 +289,8 @@ export function drawTradeBackdrop(g, w, h, drift = { x: 0, y: 0 }) {
   sf.addColorStop(0, 'rgba(255,246,220,0.95)'); sf.addColorStop(0.18, 'rgba(255,214,150,0.45)'); sf.addColorStop(1, 'rgba(255,190,120,0)');
   g.fillStyle = sf; g.fillRect(760, 0, 264, 240);
 
-  // Earth (upper right) keeps its place in the window while NA-1 orbits the
-  // asteroid; same Kenney texture as the big planet outside (earth-tex.js).
+  // Earth (upper right) moves along its orbit around the asteroid; same
+  // Kenney texture as the big planet outside (earth-tex.js).
   const ex = w * TRADE_EARTH.fx + drift.x * w * TRADE_EARTH.ax;
   const ey = h * TRADE_EARTH.fy + drift.y * h * TRADE_EARTH.ay;
   const er = h * TRADE_EARTH.fr;
@@ -315,6 +315,20 @@ export function drawTradeBackdrop(g, w, h, drift = { x: 0, y: 0 }) {
   for (const [cx, cy, r] of [[40, 430, 22], [120, 455, 12], [-10, 405, 10], [190, 470, 16]]) {
     g.beginPath(); g.ellipse(cx, cy, r, r * 0.5, -0.15, 0, Math.PI * 2); g.fill();
   }
+  // orbit path of NA-1 around the rock + the station marker travelling on it
+  const phi = Math.atan2(drift.x, 1 - drift.y);
+  g.strokeStyle = 'rgba(143,212,242,0.22)'; g.lineWidth = 2.5; g.setLineDash([10, 12]);
+  g.beginPath(); g.ellipse(40, 500, 360, 150, -0.22, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
+  g.setLineDash([]);
+  const sa = -Math.PI * 0.5 + Math.sin(phi) * 0.62;
+  const sx = 40 + Math.cos(sa) * 360 * Math.cos(-0.22) - Math.sin(sa) * 150 * Math.sin(-0.22);
+  const sy = 500 + Math.cos(sa) * 360 * Math.sin(-0.22) + Math.sin(sa) * 150 * Math.cos(-0.22);
+  g.save(); g.translate(sx, sy); g.rotate(-0.22);
+  g.fillStyle = '#2f5fb0'; g.fillRect(-34, -5, 18, 10); g.fillRect(16, -5, 18, 10);
+  g.fillStyle = '#f1ede2'; g.fillRect(-14, -9, 28, 18);
+  g.fillStyle = '#e2662a'; g.fillRect(-14, 3, 28, 5);
+  g.fillStyle = '#8fe6ff'; g.fillRect(-6, -4, 12, 4);
+  g.restore();
   // glass reflection streaks
   g.save(); g.globalAlpha = 0.07; g.fillStyle = '#ffffff';
   g.beginPath(); g.moveTo(60, 0); g.lineTo(190, 0); g.lineTo(40, h); g.lineTo(-90, h); g.closePath(); g.fill();

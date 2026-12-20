@@ -255,10 +255,9 @@ export function interiorPart5(S) {
       overlayInfo = info;
       drawBoard(info);
     }
-    // NA-1 orbits the asteroid with Earth always on the same side, so Earth
-    // stays in place in every window and only grows closer every day. The
-    // asteroid itself turns past the panorama window as the station circles
-    // it, so the view out of the window changes all the way around.
+    // NA-1 orbits the asteroid and Earth moves on its own orbit around the
+    // rock, so both wander visibly past every window. The asteroid stays put
+    // in the panorama window while the station model circles it.
     const theta = (world && world.station && world.station.state && typeof world.station.state.theta === 'number') ? world.station.state.theta : ORBIT_START_THETA;
     const drift = earthDrift(theta);
     const day = overlayInfo && overlayInfo.day ? overlayInfo.day : 1;
@@ -269,11 +268,10 @@ export function interiorPart5(S) {
     }
     if (sky) sky.update(dt, t);
     for (const p of portholes) { p.dx = drift.x; p.dy = drift.y; }
-    // The station orbits the asteroid, so the rock turns once per orbit past
-    // the panorama window while Earth stays on the same side. The station's
-    // guns fire live toward the rock.
-    vistaSpin.rotation.y = 0.35 + (theta - ORBIT_START_THETA);
-    if (S.updateVistaFx) S.updateVistaFx(dt, t);
+    // The rock keeps its place in the panorama window; the station model
+    // circles it on the visible orbit ring and fires live at the rock.
+    vistaSpin.rotation.y = 0.35;
+    if (S.updateVistaFx) S.updateVistaFx(dt, t, theta);
     // portholes: live little scene, redrawn about 8 times per second
     portTimer -= dt;
     if (portTimer <= 0) {
@@ -355,8 +353,14 @@ export function interiorPart5(S) {
         const d = Math.hypot(dx, dz);
         if (d > sp2.r) continue;
         const freeSpot = sp2.free || sp2.id === 'lander' || sp2.id === 'holo' || sp2.id.startsWith('sitz');
-        if (!freeSpot && d > 0.9 && (dx * fx + dz * fz) / d < 0.1) continue;
-        const score = d / sp2.r + (freeSpot ? 0.22 : 0);
+        const facing = (dx * fx + dz * fz) / d;
+        if (freeSpot) {
+          // Free spots (holo terminal, lander, seats) only count when the
+          // player really looks at them, so the holo terminal wins over the
+          // lander behind it as soon as it is in view.
+          if (facing < 0.05 && d > 1.4) continue;
+        } else if (d > 0.9 && facing < 0.1) continue;
+        const score = d / sp2.r + (freeSpot ? 0.22 - 0.5 * facing : 0);
         if (score < bestScore) { bestScore = score; best = sp2; }
       }
       const key2 = best ? best.id : null;

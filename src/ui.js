@@ -503,7 +503,7 @@ export function createUI(handlers) {
       $('term-installed').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(cargoMax)} kg`;
       if (rows.length === 0) {
         ui.tRow = 0;
-        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt die ausgewählte Fracht zur Erde – die Schiffsgeschütze füllen parallel das Schiffslager. Die Kurse wechseln jeden Tag.</p></div>`;
+        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt deine gesamte Fracht auf einmal zur Erde – die Schiffsgeschütze füllen parallel das Schiffslager. Die Kurse wechseln jeden Tag.</p></div>`;
       } else {
         ui.tRow = clamp(ui.tRow, 0, rows.length - 1);
         let idx = 0;
@@ -554,27 +554,25 @@ export function createUI(handlers) {
         const it = ITEMS[sel.id];
         const n = st.cargo[sel.id] || 0;
         const unit = Math.round(dayPrice(sel.id, day) * sellMul);
-        const gain = n * unit;
         $('detail-icon').innerHTML = icon(it.icon);
-        $('detail-cat').textContent = 'Handelsrakete · Anzug-Fracht';
+        $('detail-cat').textContent = 'Handelsrakete · Gesamte Fracht';
         $('detail-name').textContent = it.name;
-        $('detail-desc').textContent = `Die Handelsrakete bringt nur deine ${it.name}-Ladung (${fmtInt(n)} Stk.) zur Erde und zahlt den vollen Tageskurs sofort aus. Der Rest der Fracht und das Schiffslager bleiben an Bord.`;
+        $('detail-desc').textContent = `Die Handelsrakete bringt deine gesamte Anzug-Fracht auf einmal zur Erde und zahlt den vollen Tageskurs sofort aus – auch ${fmtInt(n)} Stk. ${it.name} (${fmtInt(unit)} cr je Stück). Das Schiffslager wird separat als Großposten verkauft.`;
         const statRows = [
-          ['BESTAND', `${fmtInt(n)} Stk. · ${fmtKg(n * it.weight)} kg`],
-          ['TAGESPREIS', `${fmtInt(unit)} cr ${trendTag(dayPriceMul(day, sel.id))}`],
-          ['ERLÖS', `${fmtInt(gain)} cr`],
+          ['FRACHT', `${fmtSpace(total)} Stk. · ${fmtKg(cargoWeight(st.cargo))} kg`],
           ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(cargoMax)} kg`],
+          ['ERLÖS', `${fmtInt(value)} cr`],
         ];
         if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
         setStatsRows(statRows);
-        buy.disabled = gain <= 0;
-        buy.innerHTML = gain > 0 ? `Handelsrakete starten<span class="buy-sub">+${fmtInt(gain)} cr</span>` : 'Handelsrakete starten';
+        buy.disabled = value <= 0;
+        buy.innerHTML = value > 0 ? `Alles verkaufen<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Alles verkaufen';
         return;
       }
       $('detail-icon').innerHTML = icon('rocket');
       $('detail-cat').textContent = 'Fracht zur Erde';
       $('detail-name').textContent = 'Handelsrakete';
-      $('detail-desc').textContent = 'Wähle links eine Gesteins- oder Erzart aus – die Handelsrakete bringt genau diese Ladung zur Erde und zahlt den vollen Tageskurs sofort aus. Jede weitere Sorte startet ihre eigene Rakete. Das Schiffslager wird separat als Großposten verkauft; die Kurse wechseln jeden Tag.';
+      $('detail-desc').textContent = 'Die Handelsrakete bringt deine gesamte Anzug-Fracht auf einmal zur Erde und zahlt den vollen Tageskurs sofort aus. Das Schiffslager wird separat als Großposten verkauft; die Kurse wechseln jeden Tag.';
       const statRows = [
         ['FRACHT', `${fmtSpace(total)} Stück`],
         ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(cargoMax)} kg`],
@@ -584,7 +582,7 @@ export function createUI(handlers) {
       if (shipKg > 0) statRows.push(['SCHIFFSLAGER', `${fmtInt(shipKg)} / ${fmtInt(stats.shipHoldKg)} kg · ${fmtInt(shipValue)} cr`]);
       setStatsRows(statRows);
       buy.disabled = value <= 0;
-      buy.innerHTML = value > 0 ? `Handelsrakete starten<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Handelsrakete starten';
+      buy.innerHTML = value > 0 ? `Alles verkaufen<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Alles verkaufen';
       return;
     }
 
@@ -656,14 +654,11 @@ export function createUI(handlers) {
       renderStation();
       return;
     }
-    if (!sel || sel.kind !== 'cargo') { audio.deny(); renderStation(); return; }
-    // Launch the trade rocket for the selected material only. Keep the
-    // selection on a remaining cargo row while there is any, so repeated
-    // Enter presses sell one material after another instead of jumping to a
-    // ship lot.
-    const gain = handlers.onSendTrade(sel.id);
-    const cargoLeft = ownedCargo(state()).length;
-    ui.tRow = cargoLeft > 0 ? Math.min(ui.tRow, cargoLeft - 1) : 0;
+    // One button sells the whole suit hold at once: the trade rocket brings
+    // every material on board to Earth in a single launch.
+    if (!ownedCargo(st).length) { audio.deny(); renderStation(); return; }
+    const gain = handlers.onSendTrade();
+    ui.tRow = 0;
     renderStation();
     if (gain > 0) ui.playTradeLaunch(gain);
   };
@@ -854,13 +849,17 @@ export function createUI(handlers) {
 
   ui.showWin = (stats) => {
     ui.mode = 'won';
+    const total = stats.total || ASTEROID_TOTAL;
+    const nextTotal = Math.round(total * 1.5);
     const wt = $('win-text');
-    if (wt) wt.textContent = `${fmtSpace(stats.total || ASTEROID_TOTAL)} m³ Gestein sind gebrochen. Die Erde ist sicher – und du hast eine neue Legende geschrieben.`;
+    if (wt) wt.textContent = `${fmtSpace(total)} m³ Gestein sind gebrochen! Als Nächstes wartet ein noch größerer Asteroid mit ${fmtSpace(nextTotal)} m³.`;
     $('win-stats').innerHTML = `Spielzeit: <b>${fmtDuration(stats.playtime)}</b> · Abgebaut: <b>${fmtSpace(stats.dug)} m³</b><br>Schiffsgeschütze: <b>${fmtSpace(stats.shipDug)} m³</b> · Verdient: <b>${fmtInt(stats.earned)} cr</b>`;
+    const wb = $('win-continue');
+    if (wb) wb.textContent = 'Nächster Asteroid';
     $('win-overlay').classList.remove('hidden');
   };
   ui.hideWin = () => { $('win-overlay').classList.add('hidden'); ui.mode = 'playing'; };
-  $('win-continue').addEventListener('click', () => { audio.click(); handlers.onWinAction('continue'); });
+  $('win-continue').addEventListener('click', () => { audio.click(); handlers.onWinAction('next'); });
   $('win-menu').addEventListener('click', () => { audio.click(); handlers.onWinAction('menu'); });
 
   ui.closeAllModals = () => {

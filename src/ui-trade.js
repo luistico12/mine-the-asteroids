@@ -36,9 +36,8 @@ export function createTradeView(ui, handlers) {
     const sg = g.createRadialGradient(sx0, sy0, 1, sx0, sy0, H * 0.55);
     sg.addColorStop(0, 'rgba(255,246,224,0.9)'); sg.addColorStop(0.2, 'rgba(255,214,150,0.3)'); sg.addColorStop(1, 'rgba(255,190,120,0)');
     g.fillStyle = sg; g.fillRect(W * 0.6, 0, W * 0.4, H);
-    // Earth keeps its place on the right (the station orbits so that it
-    // always faces Earth); every rocket re-targets it live. Same Kenney
-    // texture as the big planet outside (earth-tex.js).
+    // Earth moves on its orbit around the asteroid; every rocket re-targets
+    // it live. Same Kenney texture as the big planet outside (earth-tex.js).
     const er = H * 0.31, ex = W * 0.79 + drift.x * W * 0.052, ey = H * 0.42 + drift.y * H * 0.082;
     drawEarth(g, ex, ey, er, { shade: 0.95, ring: 'rgba(150,215,255,0.55)', ringWidth: Math.max(1.5, H * 0.012) });
     // calibration reticle: rotates around Earth and follows every drift
@@ -53,7 +52,13 @@ export function createTradeView(ui, handlers) {
     const ag = g.createRadialGradient(W * 0.1, H * 0.45, H * 0.05, ax, ay, ar);
     ag.addColorStop(0, '#8a8378'); ag.addColorStop(0.45, '#5c5750'); ag.addColorStop(1, '#262422');
     g.fillStyle = ag; g.beginPath(); g.arc(ax, ay, ar, 0, Math.PI * 2); g.fill();
-    const stX = W * 0.155, stY = ay - Math.sqrt(ar * ar - (stX - ax) * (stX - ax)) - H * 0.06;
+    // NA-1 visibly travels along the orbit around the asteroid limb.
+    const phi = theta - ORBIT_START_THETA;
+    const stOrb = ar + H * 0.06;
+    const stX = W * (0.155 + 0.085 * Math.sin(phi));
+    const stY = ay - Math.sqrt(Math.max(0, stOrb * stOrb - (stX - ax) * (stX - ax)));
+    g.strokeStyle = 'rgba(143,212,242,0.25)'; g.lineWidth = 1.5; g.setLineDash([6, 8]);
+    g.beginPath(); g.arc(ax, ay, stOrb, -Math.PI * 0.5 - 0.55, -Math.PI * 0.5 + 0.55); g.stroke(); g.setLineDash([]);
     g.save();
     g.beginPath(); g.arc(ax, ay, ar, 0, Math.PI * 2); g.clip();
     g.fillStyle = 'rgba(20,18,17,0.35)';

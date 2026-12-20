@@ -17,7 +17,7 @@ import { loadSettings, saveSettings, applySave, writeSave, saveInfo as saveInfoO
 import { buildStationInterior } from './stationInterior.js';
 import { audio } from './audio.js';
 import {
-  TOOLS, getStats, runClock, runTotal, runDeadline, DEFAULT_SETTINGS,
+  TOOLS, getStats, runClock, runTotal, runDeadline, DEFAULT_SETTINGS, fmtSpace,
 } from './data.js';
 import { updateMenuCamera } from './hud-data.js';
 import { createGameActions } from './game-actions.js';
@@ -35,6 +35,7 @@ const state = {
   custom: null,
   progress: 0,
   restDays: 0,
+  asteroidLevel: 0,
   sleepPending: false,
   savedTool: 0,
   savedTerrain: null,
@@ -304,8 +305,34 @@ function winGame() {
   ui.closeAllModals();
   ui.showWin({
     playtime: state.stats.playtime, shipDug: state.stats.shipDug || 0, dug: state.stats.dug || 0, earned: state.stats.earned || 0,
-    total: runTotal(state), custom: !!state.custom,
+    total: runTotal(state), custom: !!state.custom, level: state.asteroidLevel || 0,
   });
+}
+
+// After a finished asteroid: the next one is 50 % bigger. Upgrades, credits
+// and cargo stay; the rock, progress and calendar start fresh.
+function nextAsteroid() {
+  state.asteroidLevel = (state.asteroidLevel || 0) + 1;
+  state.progress = 0;
+  state.restDays = 0;
+  state.shiftM3 = 0;
+  state.won = false;
+  state.mode = 'playing';
+  state.inside = false;
+  ui.hideWin();
+  world.resetTerrain();
+  world.setEarthDay(1);
+  A.resetRun();
+  const stats = getStats(state.upgrades, state.custom);
+  player.resetForNewGame(stats);
+  A.syncProgress();
+  A.syncShipGuns();
+  ui.showHUD();
+  player.setActive(true);
+  if (touch) touch.setEnabled(touchOn);
+  if (!touchOn) requestLock();
+  saveGame(true);
+  ui.toast(`Neuer Asteroid · ${fmtSpace(runTotal(state))} m³ – größer als der letzte!`, 'good', 'rocket');
 }
 
 // ---------------------------------------------------------------------------
@@ -388,7 +415,7 @@ const getToolId = () => {
   return (TOOLS[idx] || TOOLS[0]).id;
 };
 const handlers = createHandlers({
-  state, env, actions: A, saveInfo, startGame, goToMenu, wakeUp, applySettings, closeStation, resumeFromPause, requestLock, getToolId,
+  state, env, actions: A, saveInfo, startGame, goToMenu, wakeUp, applySettings, closeStation, resumeFromPause, requestLock, getToolId, nextAsteroid,
   isTouchOn: () => touchOn, guardPause: () => { pauseGuardUntil = performance.now() + 450; },
 });
 const playerHooks = createPlayerHooks({ state, actions: A, enterStation, ui: () => ui, getToolId });
@@ -429,12 +456,13 @@ async function boot() {
     'Tipp: Mit E an einer der vier Lander-Luken fliegst du zur Raumstation NA-1. Dort läufst du durch den Hangar zu den Terminals: Handel, Lager, Werkstatt, Anzug und Schiffsbau.',
     'Tipp: Die Luft geht überall auf dem Asteroiden aus – nur an Bord der Raumstation wird sie wieder aufgefüllt.',
     'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst am Lander auf.',
-    'Tipp: An Bord der Station verkauft die Handelsrakete immer die ausgewählte Fracht – Gestein oder eine Erz-Sorte. Jede Sorte startet ihre eigene Rakete zur Erde. Die Preise beim Handelsterminal ändern sich jeden Tag; ein Blick auf die Pfeile lohnt sich.',
-    'Tipp: Die Geschütze der Raumstation kreisen mit der Station um den Asteroiden und feuern von allein, sobald du sie kaufst. Erst wenn der ganze Asteroid abgebaut ist, ist die Erde gerettet.',
-    'Tipp: Der Ring auf dem Fels zeigt genau den Bereich, den dein Werkzeug abbaut – nur dieser Kreis wird gelöst, nicht der Fels darüber. Halte die Maustaste gedrückt: Nach kurzer Zeit wird der Cooldown des Werkzeugs immer kürzer.',
+    'Tipp: An Bord der Station verkauft die Handelsrakete mit einem Klick die gesamte Fracht – Gestein und alle Erz-Sorten auf einmal – zum Tageskurs an die Erde. Die Preise beim Handelsterminal ändern sich jeden Tag; ein Blick auf die Pfeile lohnt sich.',
+    'Tipp: Die Geschütze der Raumstation kreisen mit der Station um den Asteroiden und feuern von allein, sobald du sie kaufst. Ist ein Asteroid vollständig abgebaut, geht es mit einem noch größeren weiter.',
+    'Tipp: Der Ring auf dem Fels zeigt genau den Bereich, den dein Werkzeug abbaut. Triffst du eine Wand oder den Boden eines Stollens, gräbst du Tunnel in den Fels – der Fels darüber bleibt stehen. Halte die Maustaste gedrückt: Nach kurzer Zeit wird der Cooldown des Werkzeugs immer kürzer.',
+    'Tipp: Der Vorschlaghammer und die weiteren Werkzeuge stehen in der Werkstatt schon ab dem ersten Tag zum Kauf bereit – du musst nicht erst mit der Spitzhacke anfangen.',
     'Tipp: Am freistehenden Holo-Terminal im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein – alles, was sie abbauen, landet im Schiffslager und wird als großer Posten verkauft.',
     'Tipp: Am Lagerterminal lagerst und verkaufst du alles, was die Schiffsgeschütze abbauen – in Kilogramm. Die Lagertanks fassen Stufe für Stufe viele Tonnen mehr. Jeder Werkzeug-Tank vergrößert die Frachtkapazität deines Anzugs und nimmt bei jedem Hieb zusätzlich Erz aus der getroffenen Ader auf.',
-    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt und den Erzadern. Die Erde bleibt immer auf derselben Seite, während der Asteroid beim Umkreisen an dir vorbeizieht – und jeden Tag kommt die Erde näher.',
+    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt. Die Raumstation NA-1 umkreist den Fels auf einer sichtbaren Bahn, und die Erde wandert auf ihrer eigenen Bahn um ihn herum – jeden Tag kommt sie näher.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Erzadern sind über die ganze Oberfläche verstreut, wertvolle Erze sind selten und stecken tief im Fels.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];

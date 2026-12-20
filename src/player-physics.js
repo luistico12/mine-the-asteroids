@@ -9,6 +9,7 @@ export function stepPlayer(dt, o) {
   const steps = Math.max(1, Math.ceil(dt / 0.012));
   const h = dt / steps;
   for (let s = 0; s < steps; s++) {
+    const prevX = pos.x, prevY = pos.y, prevZ = pos.z;
     pos.addScaledVector(vel, h);
     // lander hull boxes (right at the pole, so world axes line up with up)
     for (const b of world.colliders) {
@@ -119,6 +120,30 @@ export function stepPlayer(dt, o) {
       if (vn < 0) vel.addScaledVector(nCur, -vn);
       state.onGround = true;
     }
+    // Tunnel ceiling: keep the head under the rock above. Tunnels lower
+    // than the miner are blocked (step back to the previous position).
+    if (world.ceilingAt) {
+      const ceilR = world.ceilingAt(pos);
+      if (ceilR < Infinity) {
+        const floorR = world.radiusAt(pos);
+        if (ceilR - floorR < HEIGHT - 0.04) {
+          pos.set(prevX, prevY, prevZ);
+          vel.set(0, 0, 0);
+          tmpA.copy(pos).sub(CENTER);
+          const rr2 = tmpA.length();
+          if (rr2 > 1e-4) nCur.copy(tmpA).divideScalar(rr2);
+          state.onGround = false;
+        } else {
+          tmpA.copy(pos).sub(CENTER);
+          const pr = tmpA.length() || 1;
+          if (pr + HEIGHT > ceilR) {
+            pos.copy(CENTER).addScaledVector(tmpA, (ceilR - HEIGHT) / pr);
+            const vn = vel.dot(nCur);
+            if (vn > 0) vel.addScaledVector(nCur, -vn);
+          }
+        }
+      }
+    }
   }
   // final settle onto the surface
   const rr = pos.distanceTo(CENTER);
@@ -129,6 +154,19 @@ export function stepPlayer(dt, o) {
     const vn = vel.dot(tmpA);
     if (vn < 0) vel.addScaledVector(tmpA, -vn);
     state.onGround = true;
+  }
+  // final ceiling clamp inside tunnels (only when there is enough headroom)
+  if (world.ceilingAt) {
+    const ceilR = world.ceilingAt(pos);
+    if (ceilR < Infinity && ceilR - sr >= HEIGHT - 0.04) {
+      const pr = pos.distanceTo(CENTER) || 1;
+      if (pr + HEIGHT > ceilR) {
+        tmpA.copy(pos).sub(CENTER).divideScalar(pr);
+        pos.copy(CENTER).addScaledVector(tmpA, ceilR - HEIGHT);
+        const vn = vel.dot(tmpA);
+        if (vn > 0) vel.addScaledVector(tmpA, -vn);
+      }
+    }
   }
   return { wasGround, landImpact };
 }

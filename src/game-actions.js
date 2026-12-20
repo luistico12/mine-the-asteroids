@@ -303,9 +303,8 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     return cargoValueOf(state.cargo, stats().sellMul || 1, runClock(state).day);
   }
 
-  // Sell the selected cargo lot to Earth with the station's trade rocket.
-  // Only that one material leaves the hold; the rest stays on board. Without
-  // an id the whole suit hold is sold (console / test hook).
+  // Sell the whole suit hold to Earth at once with the station's trade
+  // rocket. An optional item id sells only that one material (test hook).
   function sendTradeRocket(itemId = null) {
     if (state.mode !== 'station') return 0;
     const { ui, world, interior } = env();
@@ -383,7 +382,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
       const radius = g.radius, power = g.power;
       // Mirror the shot in the panorama window: the station fires at the
       // asteroid while you look out of its window.
-      if (interior && interior.vistaShot) interior.vistaShot(kind, target);
+      if (interior && interior.vistaShot) interior.vistaShot(kind, target, _shipFrom);
       world.fireShipShot(kind, _shipFrom, target, radius, (hit) => {
         const r = world.dig(hit, radius, power * GUN_DIG_DEPTH);
         if (r.dugM3 > 0) {

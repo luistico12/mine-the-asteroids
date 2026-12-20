@@ -1,39 +1,30 @@
 import * as THREE from 'three';
 
-// Ray march against the spherical terrain surface.
-export function makeRaycast({ AST_CENTER, surfaceRadius }) {
+// Ray march against the solid field (heightfield surface + carved tunnels).
+// Air cells inside tunnels are passed through, so rays reach cave walls and
+// floors; the hit point is refined by bisection on the air/solid boundary.
+export function makeRaycast({ AST_CENTER, surfaceRadius, isSolid }) {
+  const solid = isSolid || ((x, y, z) => {
+    const vx = x - AST_CENTER.x, vy = y - AST_CENTER.y, vz = z - AST_CENTER.z;
+    const r = Math.hypot(vx, vy, vz);
+    if (r < 1e-6) return true;
+    return r <= surfaceRadius(vx / r, vy / r, vz / r);
+  });
   return (origin, dir, maxDist) => {
-    const step = 0.09;
+    const step = 0.12;
     let prevT = 0;
-    let hx = 0, hy = 0, hz = 0;
-    const radAt = (vx, vy, vz) => {
-      const r = Math.hypot(vx, vy, vz);
-      if (r < 1e-6) return 0;
-      return surfaceRadius(vx / r, vy / r, vz / r);
-    };
     for (let t = step; t <= maxDist + 1e-6; t += step) {
-      hx = origin.x + dir.x * t; hy = origin.y + dir.y * t; hz = origin.z + dir.z * t;
-      let vx = hx - AST_CENTER.x, vy = hy - AST_CENTER.y, vz = hz - AST_CENTER.z;
-      const rr = Math.hypot(vx, vy, vz);
-      const sr = radAt(vx, vy, vz);
-      if (rr <= sr) {
+      const px = origin.x + dir.x * t, py = origin.y + dir.y * t, pz = origin.z + dir.z * t;
+      if (solid(px, py, pz)) {
         let a = prevT, b = t;
-        for (let k = 0; k < 8; k++) {
+        for (let k = 0; k < 9; k++) {
           const m = (a + b) * 0.5;
-          const mx = origin.x + dir.x * m, my = origin.y + dir.y * m, mz = origin.z + dir.z * m;
-          vx = mx - AST_CENTER.x; vy = my - AST_CENTER.y; vz = mz - AST_CENTER.z;
-          const mr = Math.hypot(vx, vy, vz);
-          if (mr <= radAt(vx, vy, vz)) b = m; else a = m;
+          if (solid(origin.x + dir.x * m, origin.y + dir.y * m, origin.z + dir.z * m)) b = m; else a = m;
         }
-        vx = origin.x + dir.x * b - AST_CENTER.x;
-        vy = origin.y + dir.y * b - AST_CENTER.y;
-        vz = origin.z + dir.z * b - AST_CENTER.z;
-        const mr = Math.hypot(vx, vy, vz) || 1;
-        const sr2 = radAt(vx, vy, vz);
         return {
-          x: AST_CENTER.x + (vx / mr) * sr2,
-          y: AST_CENTER.y + (vy / mr) * sr2,
-          z: AST_CENTER.z + (vz / mr) * sr2,
+          x: origin.x + dir.x * b,
+          y: origin.y + dir.y * b,
+          z: origin.z + dir.z * b,
           dist: b,
         };
       }

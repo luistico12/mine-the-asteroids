@@ -223,8 +223,9 @@ export function interiorPart1(S) {
       g.fillStyle = `rgba(225,236,255,${sa * (0.72 + 0.28 * Math.sin(t * 1.6 + sx))})`;
       g.beginPath(); g.arc(sx, sy, sr, 0, Math.PI * 2); g.fill();
     }
-    // Earth – the same Kenney texture as the big planet outside (earth-tex.js)
-    const ex = p.earthX + (p.dx || 0) * 16, ey = p.earthY + (p.dy || 0) * 8, er = 27;
+    // Earth moves on its orbit around the asteroid (drift from orbit.js),
+    // same Kenney texture as the big planet outside (earth-tex.js).
+    const ex = p.earthX + (p.dx || 0) * 26, ey = p.earthY + (p.dy || 0) * 9, er = 27;
     drawEarth(g, ex, ey, er, { halo: false, shade: 0.55, ring: 'rgba(140,200,255,0.5)', ringWidth: 2.5 });
     // Portholes show only space, Earth and the asteroid limb – never the
     // station itself (you are looking out of it).

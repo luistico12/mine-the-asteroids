@@ -55,6 +55,7 @@ function parseSave(slot) {
     if (!d || typeof d !== 'object') return null;
     const base = newSaveState();
     const custom = cleanCustom(d.custom);
+    const asteroidLevel = Number.isFinite(d.asteroidLevel) ? clamp(Math.floor(d.asteroidLevel), 0, 1000) : 0;
     const out = {
       slot,
       credits: Number.isFinite(d.credits) ? Math.max(0, d.credits) : 0,
@@ -62,8 +63,9 @@ function parseSave(slot) {
       cargo: {},
       shipCargo: {},
       custom,
+      asteroidLevel,
       stats: { ...base.stats },
-      progress: Number.isFinite(d.progress) ? clamp(d.progress, 0, custom ? custom.sizeM3 : 5000000) : 0,
+      progress: Number.isFinite(d.progress) ? clamp(d.progress, 0, runTotal({ custom, asteroidLevel })) : 0,
       restDays: Number.isFinite(d.restDays) ? clamp(Math.floor(d.restDays), 0, custom && !custom.deadlineOn ? 100000 : Math.max(1, (custom ? custom.days : IMPACT_DAYS) - 1)) : 0,
       tool: Number.isFinite(d.tool) ? clamp(Math.floor(d.tool), 0, TOOLS.length - 1) : 0,
       terrain: d.terrain && typeof d.terrain === 'object' && typeof d.terrain.d === 'string'
@@ -71,6 +73,7 @@ function parseSave(slot) {
           d: d.terrain.d, v: Array.isArray(d.terrain.v) ? d.terrain.v : [],
           vr: Number.isFinite(d.terrain.vr) ? d.terrain.vr : 0,
           o: typeof d.terrain.o === 'string' ? d.terrain.o : '',
+          c: typeof d.terrain.c === 'string' ? d.terrain.c : '',
         }
         : null,
       savedAt: d.savedAt || null,
@@ -158,6 +161,7 @@ export function applySave(state, save) {
   state.stats = { ...save.stats };
   state.progress = save.progress || 0;
   state.restDays = save.restDays || 0;
+  state.asteroidLevel = save.asteroidLevel || 0;
   state.savedTool = save.tool || 0;
   state.savedTerrain = save.terrain || null;
   state.savedAt = save.savedAt || null;
@@ -177,6 +181,7 @@ export function writeSave(state, player, world, inGame, force = false) {
     stats: state.stats,
     progress: state.progress,
     restDays: state.restDays,
+    asteroidLevel: state.asteroidLevel || 0,
     tool: player ? player.state.toolIndex : 0,
     terrain: world ? world.serializeTerrain() : null,
     savedAt: Date.now(),

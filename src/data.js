@@ -143,18 +143,18 @@ export const TOOLS = [
 ];
 
 // Suit hold + tool tanks: the suit itself carries CARGO_BASE_KG. Every tool
-// has a tank on top of that, raised by one shared upgrade path (10 kg at the
-// start, 60 kg at level 1, +25 kg per further level up to 160 kg). Each tool
+// has a tank on top of that, raised by one shared upgrade path (50 kg at the
+// start, 300 kg at level 1, +125 kg per further level up to 800 kg). Each tool
 // also has its own tank that adds a percentage on top – better tools get more
 // percent and cost more per level. The active tool's tank is the extra cargo
 // capacity shown in the HUD and used for collecting.
 export const CARGO_BASE_KG = 46.4;
 export const TOOL_TANK_ALL_ID = 'werkzeugtanks';
 export const TOOL_TANKS = TOOLS.map((t) => ({ id: `tank_${t.id}`, tool: t.id, name: `${t.name}-Tank`, icon: 'tank' }));
-export const TOOL_TANK_BASE_KG = 10;
-export const TOOL_TANK_FIRST_KG = 60;
-export const TOOL_TANK_STEP_KG = 25;
-export const TOOL_TANK_PCT = [10, 15, 20, 25, 30, 40];
+export const TOOL_TANK_BASE_KG = 50;
+export const TOOL_TANK_FIRST_KG = 300;
+export const TOOL_TANK_STEP_KG = 125;
+export const TOOL_TANK_PCT = [50, 75, 100, 125, 150, 200];
 export const TOOL_TANK_COST = [420, 650, 950, 1400, 2100, 3200];
 export const toolTankKg = (level = 0) => {
   const l = Math.max(0, Math.floor(level || 0));
@@ -329,12 +329,16 @@ export function upgradeCost(u, level) {
 
 // The pickaxe is the starting tool; every other chain item must be bought.
 const owned = (upgrades, id) => id === 'pickaxe' || (upgrades[id] || 0) > 0;
+// A requirement is met when the predecessor is owned (level 1) or has the
+// requested level. The starting pickaxe counts as owned, so the first
+// buyable tool (Vorschlaghammer) is available right from the start.
+const reqMet = (upgrades, id, lv = 1) => (lv > 1 ? (upgrades[id] || 0) >= lv : owned(upgrades, id));
 
 // A purchase is allowed only when the predecessor in its chain is owned.
 export function isUnlocked(u, upgrades) {
   if (!u) return false;
   if ((upgrades[u.id] || 0) > 0) return true;
-  if (u.req && (upgrades[u.req] || 0) < (u.reqLv || 1)) return false;
+  if (u.req && !reqMet(upgrades, u.req, u.reqLv || 1)) return false;
   if (u.reqTool && !owned(upgrades, u.reqTool)) return false;
   return true;
 }
@@ -344,7 +348,7 @@ export function isVisible(u, upgrades) {
   if ((upgrades[u.id] || 0) > 0) return true;
   if (!u.req && !u.reqTool) return true;
   if (u.reqTool) return owned(upgrades, u.reqTool);
-  return (upgrades[u.req] || 0) >= (u.reqLv || 1);
+  return reqMet(upgrades, u.req, u.reqLv || 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -360,9 +364,13 @@ export const DIFFICULTIES = [
 ];
 export const DEFAULT_CUSTOM = { deadlineOn: true, days: 90, sizeM3: 5000000, difficulty: 'normal' };
 
+// Every finished asteroid unlocks a bigger one: each level adds 50 % of the
+// base volume (5,000,000 → 7,500,000 → 10,000,000 → …).
 export function runTotal(state) {
   const c = state && state.custom;
-  return c && Number.isFinite(c.sizeM3) && c.sizeM3 >= 10000 ? Math.round(c.sizeM3) : ASTEROID_TOTAL;
+  const base = c && Number.isFinite(c.sizeM3) && c.sizeM3 >= 10000 ? Math.round(c.sizeM3) : ASTEROID_TOTAL;
+  const level = Math.max(0, Math.floor((state && state.asteroidLevel) || 0));
+  return Math.round(base * (1 + 0.5 * level));
 }
 export function runDeadline(state) {
   const c = state && state.custom;
@@ -504,6 +512,7 @@ export function newSaveState() {
     stats: { playtime: 0, sold: 0, mined: 0, dug: 0, shipDug: 0, lostCargo: 0, deaths: 0, earned: 0 },
     progress: 0,
     restDays: 0,
+    asteroidLevel: 0,
     tool: 0,
     terrain: null,
     custom: null,

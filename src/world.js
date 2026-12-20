@@ -145,6 +145,7 @@ export function createWorld(renderer, T, K = null) {
     elapsed = t;
     terrain.update(dt, t);
     station.update(dt, t, mode);
+    sky.setEarthOrbit(station.state.theta);
     if (playerPos) {
       sun.target.position.set(playerPos.x, playerPos.y, playerPos.z);
       sun.position.set(playerPos.x + 48, playerPos.y + 64, playerPos.z + 44);
@@ -195,7 +196,7 @@ export function createWorld(renderer, T, K = null) {
     markerGroup, boulderGroup, rockMat, earthPos: earth.position, miningNormal: fx.miningNormal,
     center: AST_CENTER, radius: ASTEROID_R,
     groundPointTop, heightAt: terrain.heightAt, topCoords: terrain.topCoords, topWorld: terrain.topWorld,
-    radiusAt: terrain.radiusAt, surfaceRadius: terrain.surfaceRadius,
+    radiusAt: terrain.radiusAt, ceilingAt: terrain.ceilingAt, surfaceRadius: terrain.surfaceRadius,
     raycastTerrain, dig, nearestVein: terrain.nearestVein,
     shipTarget: terrain.shipTarget,
     serializeTerrain: terrain.serialize, restoreTerrain: terrain.restore, resetTerrain: terrain.reset,

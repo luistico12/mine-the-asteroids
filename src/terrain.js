@@ -133,12 +133,37 @@ export function createTerrain(ctx) {
   const oreAtlas = makeOreAtlas(T, 'map');
   const oreEmisAtlas = makeOreAtlas(T, 'emissiveMap');
   const N_ORE = ORE_KEYS.length;
+
+  // Tunnel carve grid: voxel air cells for horizontal / underground digging.
+  // One byte per cell (255 = air) is packed 1:1 into a 2048 x 1024 single
+  // channel texture (cell index = ix + nx * (iz + nz * iy)); the terrain
+  // shader discards fragments inside air cells, so tunnel mouths open
+  // through the rock surface without lowering the heightfield above.
+  const CG = { x0: -42, y0: -58, z0: -54, cs: 0.6, nx: 140, ny: 105, nz: 135 };
+  const CG_CELL_VOL = CG.cs * CG.cs * CG.cs;
+  const CG_TEX_W = 2048, CG_TEX_H = 1024;
+  const carve = new Uint8Array(CG.nx * CG.ny * CG.nz);
+  const carveData = new Uint8Array(CG_TEX_W * CG_TEX_H);
+  const airCells = [];
+  let carveDirty = false;
+  const carveTex = new THREE.DataTexture(carveData, CG_TEX_W, CG_TEX_H, THREE.RedFormat, THREE.UnsignedByteType);
+  carveTex.magFilter = THREE.NearestFilter; carveTex.minFilter = THREE.NearestFilter;
+  carveTex.generateMipmaps = false; carveTex.unpackAlignment = 1; carveTex.needsUpdate = true;
+  const carveUniforms = {
+    uCarveTex: { value: carveTex },
+    uCarveOrigin: { value: new THREE.Vector3(CG.x0, CG.y0, CG.z0) },
+    uCarveCell: { value: CG.cs },
+    uCarveDims: { value: new THREE.Vector3(CG.nx, CG.ny, CG.nz) },
+    uCarveTexSize: { value: new THREE.Vector2(CG_TEX_W, CG_TEX_H) },
+  };
+
   const mat = new THREE.MeshStandardMaterial({
     map: cloneTex(T.ground.map, 1, 1),
     vertexColors: true,
     roughness: 0.95, metalness: 0.03, envMapIntensity: 0.35,
   });
-  mat.onBeforeCompile = (shader) => {
+  const rockOnBeforeCompile = (useDiscard) => (shader) => {
+    if (useDiscard) Object.assign(shader.uniforms, carveUniforms);
     shader.uniforms.uTriScale = { value: TRI_SCALE };
     shader.uniforms.uOreAtlas = { value: oreAtlas };
     shader.uniforms.uOreEmis = { value: oreEmisAtlas };
@@ -153,6 +178,10 @@ export function createTerrain(ctx) {
         'varying vec3 vTriPos;', 'varying vec3 vTriNor;', 'uniform float uTriScale;',
         'uniform sampler2D uOreAtlas;', 'uniform sampler2D uOreEmis;', 'uniform float uOreGlow;',
         `uniform vec3 uOreTints[${N_ORE}];`,
+        ...(useDiscard ? [
+          'uniform sampler2D uCarveTex;', 'uniform vec3 uCarveOrigin;', 'uniform float uCarveCell;',
+          'uniform vec3 uCarveDims;', 'uniform vec2 uCarveTexSize;',
+        ] : []),
         'float orePick(vec3 c) {',
         '  float best = 1e9; float idx = 0.0;',
         `  for (int i = 0; i < ${N_ORE}; i++) {`,
@@ -174,6 +203,15 @@ export function createTerrain(ctx) {
         '}',
       ].join('\n'))
       .replace('#include <map_fragment>', [
+        ...(useDiscard ? [
+          'vec3 cRel = vTriPos - uCarveOrigin;',
+          'vec3 cIdx = floor(cRel / uCarveCell);',
+          'if (cIdx.x >= 0.0 && cIdx.x < uCarveDims.x && cIdx.y >= 0.0 && cIdx.y < uCarveDims.y && cIdx.z >= 0.0 && cIdx.z < uCarveDims.z) {',
+          '  float cLin = cIdx.x + uCarveDims.x * (cIdx.z + uCarveDims.z * cIdx.y);',
+          '  vec2 cUv = (vec2(mod(cLin, uCarveTexSize.x), floor(cLin / uCarveTexSize.x)) + 0.5) / uCarveTexSize;',
+          '  if (texture2D(uCarveTex, cUv).r > 0.5) discard;',
+          '}',
+        ] : []),
         'vec3 triW = pow(abs(normalize(vTriNor)), vec3(4.0));',
         'triW /= max(triW.x + triW.y + triW.z, 1e-4);',
         'vec4 triX = texture2D(map, vTriPos.zy * uTriScale);',
@@ -204,7 +242,16 @@ export function createTerrain(ctx) {
         'totalEmissiveRadiance += oreGlowCol * uOreGlow;',
       ].join('\n'));
   };
-  mat.customProgramCacheKey = () => 'asteroid-triplanar-v2';
+  mat.onBeforeCompile = rockOnBeforeCompile(true);
+  mat.customProgramCacheKey = () => 'asteroid-triplanar-v3';
+  // Tunnel walls use the same triplanar rock look without the carve discard.
+  const caveMat = new THREE.MeshStandardMaterial({
+    map: cloneTex(T.ground.map, 1, 1),
+    vertexColors: true,
+    roughness: 0.95, metalness: 0.03, envMapIntensity: 0.2,
+  });
+  caveMat.onBeforeCompile = rockOnBeforeCompile(false);
+  caveMat.customProgramCacheKey = () => 'asteroid-triplanar-cave-v1';
 
   // Smooth procedural rock for the five faces outside the dig field.
   const proc = (x, y, z) => 1.9 * Math.sin(x * 6.3 + 0.8) * Math.cos(y * 5.1 + 0.4) * Math.sin(z * 5.9 + 1.3)
@@ -294,6 +341,20 @@ export function createTerrain(ctx) {
     const r = _snP.length();
     if (r < 1e-4) { out.set(0, 1, 0); return out; }
     const nx = _snP.x / r, ny = _snP.y / r, nz = _snP.z / r;
+    // Tunnel walls / floors below the rock surface: normal from the voxel
+    // solid field (points from solid rock into the open tunnel air).
+    if (r < surfaceRadius(nx, ny, nz) - 0.12 && carveCell(p.x, p.y, p.z) >= 0) {
+      const eps = 0.2;
+      let gx = 0, gy = 0, gz = 0;
+      _snA.set(p.x + eps, p.y, p.z); gx += solidAtPoint(_snA) ? 1 : 0;
+      _snA.set(p.x - eps, p.y, p.z); gx -= solidAtPoint(_snA) ? 1 : 0;
+      _snA.set(p.x, p.y + eps, p.z); gy += solidAtPoint(_snA) ? 1 : 0;
+      _snA.set(p.x, p.y - eps, p.z); gy -= solidAtPoint(_snA) ? 1 : 0;
+      _snA.set(p.x, p.y, p.z + eps); gz += solidAtPoint(_snA) ? 1 : 0;
+      _snA.set(p.x, p.y, p.z - eps); gz -= solidAtPoint(_snA) ? 1 : 0;
+      out.set(-gx, -gy, -gz);
+      if (out.lengthSq() > 1e-6) return out.normalize();
+    }
     _snA.set(0, 1, 0); if (Math.abs(ny) > 0.9) _snA.set(1, 0, 0);
     _snA.cross(_snP.set(nx, ny, nz)).normalize();
     _snB.crossVectors(_snP, _snA).normalize();
@@ -345,7 +406,9 @@ export function createTerrain(ctx) {
       const half = Math.sqrt(v.r * v.r - perp2);
       const lo = Math.max(loR, proj - half), hi = Math.min(hiR, proj + half);
       if (hi <= lo) continue;
-      const vol = (hi - lo) * area;
+      let vol = (hi - lo) * area;
+      if (vol > v.remaining) vol = v.remaining;
+      if (vol <= 1e-6) continue;
       out[v.key] = (out[v.key] || 0) + vol;
       oreVol += vol;
       v.remaining = Math.max(0, v.remaining - vol);
@@ -353,25 +416,368 @@ export function createTerrain(ctx) {
     return oreVol;
   };
 
+  // -------------------------------------------------------------------------
+  // Carve grid helpers: solid tests, tunnel carving, cave wall mesh, save data
+  // -------------------------------------------------------------------------
+  const _solidDir = new THREE.Vector3();
+  const _caveCell = new THREE.Vector3(), _caveN = new THREE.Vector3(), _caveTmp = new THREE.Vector3();
+  const _carveP = new THREE.Vector3(), _carveN = new THREE.Vector3(), _carveU = new THREE.Vector3();
+  const _carveUp = new THREE.Vector3(), _carveSide = new THREE.Vector3(), _carveD = new THREE.Vector3();
+  const _rayP = new THREE.Vector3();
+  const carveCell = (x, y, z) => {
+    const ix = Math.floor((x - CG.x0) / CG.cs), iy = Math.floor((y - CG.y0) / CG.cs), iz = Math.floor((z - CG.z0) / CG.cs);
+    if (ix < 0 || ix >= CG.nx || iy < 0 || iy >= CG.ny || iz < 0 || iz >= CG.nz) return -1;
+    return ix + CG.nx * (iz + CG.nz * iy);
+  };
+  const isCarveAir = (x, y, z) => { const idx = carveCell(x, y, z); return idx >= 0 && carve[idx] === 255; };
+  const cellCenter = (lin, out) => {
+    const ix = lin % CG.nx, iz = Math.floor(lin / CG.nx) % CG.nz, iy = Math.floor(lin / (CG.nx * CG.nz));
+    return out.set(CG.x0 + (ix + 0.5) * CG.cs, CG.y0 + (iy + 0.5) * CG.cs, CG.z0 + (iz + 0.5) * CG.cs);
+  };
+  const solidAtPoint = (p) => {
+    _solidDir.copy(p).sub(AST_CENTER);
+    const r = _solidDir.length();
+    if (r < 1e-4) return true;
+    _solidDir.multiplyScalar(1 / r);
+    const sr = surfaceRadius(_solidDir.x, _solidDir.y, _solidDir.z);
+    if (r > sr) return false;
+    const idx = carveCell(p.x, p.y, p.z);
+    if (idx < 0) return true;
+    return carve[idx] === 0;
+  };
+
+  // Ore inside a newly carved tunnel cell: sphere overlap sampled at 8 points.
+  const carveOre = (cx, cy, cz, ore) => {
+    let oreVol = 0;
+    const q = CG.cs * 0.25;
+    for (const v of veins) {
+      if (v.remaining <= 0.01) continue;
+      const dx = v.c.x - cx, dy = v.c.y - cy, dz = v.c.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      const lim = v.r + CG.cs * 0.9;
+      if (d2 > lim * lim) continue;
+      let inside = 0;
+      for (let sx = -1; sx <= 1; sx += 2) for (let sy = -1; sy <= 1; sy += 2) for (let sz = -1; sz <= 1; sz += 2) {
+        const px = cx + sx * q - v.c.x, py = cy + sy * q - v.c.y, pz = cz + sz * q - v.c.z;
+        if (px * px + py * py + pz * pz < v.r * v.r) inside++;
+      }
+      if (!inside) continue;
+      const take = Math.min(v.remaining, CG_CELL_VOL * (inside / 8));
+      if (take <= 1e-4) continue;
+      v.remaining -= take;
+      ore[v.key] = (ore[v.key] || 0) + take;
+      oreVol += take;
+    }
+    return oreVol;
+  };
+
+  // Remove rock cells around a hit on a wall / tunnel face: a compact pocket
+  // of half-width `radius` that reaches `depth` into the rock along -normal.
+  // On side walls the pocket is at least 2.5 m tall so the tunnel is walkable.
+  const carveAt = (P, radius, depth, normal) => {
+    const res = { dugM3: 0, ore: {} };
+    if (!(radius > 0.05) || !(depth > 0.01)) return res;
+    _carveN.copy(normal);
+    if (_carveN.lengthSq() < 1e-6) _carveN.copy(P).sub(AST_CENTER);
+    if (_carveN.lengthSq() < 1e-6) _carveN.set(0, 1, 0);
+    _carveN.normalize();
+    _carveU.copy(P).sub(AST_CENTER);
+    if (_carveU.lengthSq() < 1e-6) _carveU.set(0, 1, 0);
+    _carveU.normalize();
+    _carveUp.copy(_carveU).addScaledVector(_carveN, -_carveU.dot(_carveN));
+    const upLen = _carveUp.length();
+    const tall = upLen > 0.35;
+    if (tall) {
+      _carveUp.multiplyScalar(1 / upLen);
+      _carveSide.crossVectors(_carveN, _carveUp).normalize();
+    } else {
+      _carveUp.set(0, 1, 0);
+      if (Math.abs(_carveN.y) > 0.9) _carveUp.set(1, 0, 0);
+      _carveUp.addScaledVector(_carveN, -_carveUp.dot(_carveN)).normalize();
+      _carveSide.crossVectors(_carveN, _carveUp).normalize();
+    }
+    const rSide = radius, rUp = tall ? Math.max(radius, 1.25) : radius;
+    const reach = Math.max(rSide, rUp) + depth + CG.cs;
+    const ix0 = Math.max(0, Math.floor((P.x - reach - CG.x0) / CG.cs));
+    const ix1 = Math.min(CG.nx - 1, Math.floor((P.x + reach - CG.x0) / CG.cs));
+    const iy0 = Math.max(0, Math.floor((P.y - reach - CG.y0) / CG.cs));
+    const iy1 = Math.min(CG.ny - 1, Math.floor((P.y + reach - CG.y0) / CG.cs));
+    const iz0 = Math.max(0, Math.floor((P.z - reach - CG.z0) / CG.cs));
+    const iz1 = Math.min(CG.nz - 1, Math.floor((P.z + reach - CG.z0) / CG.cs));
+    const edge = 0.88;
+    for (let iy = iy0; iy <= iy1; iy++) {
+      const cy = CG.y0 + (iy + 0.5) * CG.cs;
+      for (let iz = iz0; iz <= iz1; iz++) {
+        const cz = CG.z0 + (iz + 0.5) * CG.cs;
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const cx = CG.x0 + (ix + 0.5) * CG.cs;
+          _carveD.set(cx - P.x, cy - P.y, cz - P.z);
+          const along = _carveD.dot(_carveN); // outward = open-air side
+          // Allow one cell in front of the hit too, so the mouth opens cleanly
+          // through the heightfield ramp and rays can enter the tunnel.
+          if (along > CG.cs * 0.8) continue;
+          const depthInto = Math.max(0, -along);
+          if (depthInto > depth + CG.cs) continue;
+          const lUp = _carveD.dot(_carveUp), lSide = _carveD.dot(_carveSide);
+          const e2 = (lUp / rUp) * (lUp / rUp) + (lSide / rSide) * (lSide / rSide);
+          if (e2 >= 1) continue;
+          const e = Math.sqrt(e2);
+          let w = 1;
+          if (e > edge) { const tt = (e - edge) / (1 - edge); w = 1 - tt * tt * (3 - 2 * tt); }
+          if (depthInto > depth * w + CG.cs * 0.5) continue;
+          // Only cells below the current heightfield become tunnel air; rock
+          // that the heightfield already removed is handled by the cut above.
+          _carveD.set(cx, cy, cz).sub(AST_CENTER);
+          const rr = _carveD.length();
+          if (rr < 1e-4) continue;
+          if (rr > surfaceRadius(_carveD.x / rr, _carveD.y / rr, _carveD.z / rr) + CG.cs * 0.8) continue;
+          const lin = ix + CG.nx * (iz + CG.nz * iy);
+          if (carve[lin] !== 0) continue;
+          carve[lin] = 255; carveData[lin] = 255; airCells.push(lin); carveDirty = true;
+          res.dugM3 += CG_CELL_VOL;
+          carveOre(cx, cy, cz, res.ore);
+        }
+      }
+    }
+    return res;
+  };
+
+  // Tunnel wall mesh: every face between a carved air cell and solid rock.
+  // Normals face into the tunnel; winding matches (u x v = n table below).
+  const CAVE_FACES = [
+    { n: [1, 0, 0], u: [0, 1, 0], v: [0, 0, 1] },
+    { n: [-1, 0, 0], u: [0, 0, 1], v: [0, 1, 0] },
+    { n: [0, 1, 0], u: [0, 0, 1], v: [1, 0, 0] },
+    { n: [0, -1, 0], u: [1, 0, 0], v: [0, 0, 1] },
+    { n: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0] },
+    { n: [0, 0, -1], u: [0, 1, 0], v: [1, 0, 0] },
+  ];
+  let caveMesh = null, caveGeo = null;
+  const rebuildCave = () => {
+    const pos = [], nor = [], col = [], uv = [];
+    const half = CG.cs * 0.5;
+    const pushVert = (x, y, z, nx, ny, nz, r, g, b) => {
+      pos.push(x, y, z); nor.push(nx, ny, nz); col.push(r, g, b); uv.push(0, 0);
+    };
+    for (let ai = 0; ai < airCells.length; ai++) {
+      cellCenter(airCells[ai], _caveCell);
+      _caveN.copy(_caveCell).sub(AST_CENTER);
+      const rr = _caveN.length();
+      if (rr < 1e-4) continue;
+      _caveN.multiplyScalar(1 / rr);
+      // cells that the heightfield has since dug away are covered by the crater
+      if (rr > surfaceRadius(_caveN.x, _caveN.y, _caveN.z) - 0.02) continue;
+      for (const f of CAVE_FACES) {
+        const nx = f.n[0], ny = f.n[1], nz = f.n[2];
+        _caveTmp.set(_caveCell.x + nx * CG.cs, _caveCell.y + ny * CG.cs, _caveCell.z + nz * CG.cs);
+        if (!solidAtPoint(_caveTmp)) continue;
+        const fx = _caveCell.x + nx * half, fy = _caveCell.y + ny * half, fz = _caveCell.z + nz * half;
+        _caveTmp.set(fx, fy, fz);
+        const v = oreAtPoint(_caveTmp);
+        let cr = 0.86, cg = 0.85, cb = 0.82;
+        if (v) { const t = v.type.tint; cr = t[0]; cg = t[1]; cb = t[2]; }
+        const ux = f.u[0] * half, uy = f.u[1] * half, uz = f.u[2] * half;
+        const vx = f.v[0] * half, vy = f.v[1] * half, vz = f.v[2] * half;
+        const c0x = fx - ux - vx, c0y = fy - uy - vy, c0z = fz - uz - vz;
+        const c1x = fx + ux - vx, c1y = fy + uy - vy, c1z = fz + uz - vz;
+        const c2x = fx + ux + vx, c2y = fy + uy + vy, c2z = fz + uz + vz;
+        const c3x = fx - ux + vx, c3y = fy - uy + vy, c3z = fz - uz + vz;
+        const ox = -nx, oy = -ny, oz = -nz;
+        // triangles (c0, c2, c1) and (c0, c3, c2): geometric normal = -n
+        pushVert(c0x, c0y, c0z, ox, oy, oz, cr, cg, cb);
+        pushVert(c2x, c2y, c2z, ox, oy, oz, cr, cg, cb);
+        pushVert(c1x, c1y, c1z, ox, oy, oz, cr, cg, cb);
+        pushVert(c0x, c0y, c0z, ox, oy, oz, cr, cg, cb);
+        pushVert(c3x, c3y, c3z, ox, oy, oz, cr, cg, cb);
+        pushVert(c2x, c2y, c2z, ox, oy, oz, cr, cg, cb);
+      }
+    }
+    if (caveGeo) caveGeo.dispose();
+    caveGeo = new THREE.BufferGeometry();
+    caveGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    caveGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    caveGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    caveGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    if (!caveMesh) {
+      caveMesh = new THREE.Mesh(caveGeo, caveMat);
+      caveMesh.frustumCulled = false;
+      caveMesh.receiveShadow = true;
+      scene.add(caveMesh);
+    } else {
+      caveMesh.geometry = caveGeo;
+    }
+    caveMesh.visible = pos.length > 0;
+    carveDirty = false;
+  };
+
+  const encodeCarve = () => {
+    if (!airCells.length) return '';
+    const arr = new Uint32Array(airCells);
+    const bytes = new Uint8Array(arr.buffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x2000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x2000));
+    return btoa(bin);
+  };
+  const decodeCarve = (str) => {
+    carve.fill(0); carveData.fill(0); airCells.length = 0;
+    if (typeof str === 'string' && str.length >= 8) {
+      try {
+        const bin = atob(str);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        if (bytes.length % 4 === 0) {
+          const arr = new Uint32Array(bytes.buffer);
+          for (let i = 0; i < arr.length; i++) {
+            const lin = arr[i];
+            if (lin < carve.length && carve[lin] === 0) {
+              carve[lin] = 255; carveData[lin] = 255; airCells.push(lin);
+            }
+          }
+        }
+      } catch { /* keep the grid empty on broken data */ }
+    }
+    carveTex.needsUpdate = true;
+  };
+
   // Vertex updates, digging and height queries (terrain-dig.js)
   const editor = createTerrainDig({
     faces, topFace, R, maxDepth, AST_CENTER, DIG, faceParam,
     oreAtPoint, oreRemovedAt,
   });
-  const { dig, redrawAll } = editor;
+  const { dig: digHeightField, redrawAll } = editor;
+
+  // How far the aim point sits below the heightfield top of its own radial
+  // column. Small = normal surface hit (the heightfield cut handles it);
+  // large = wall / overhang / tunnel hit (the carve grid takes over).
+  const topSurfaceGap = (p) => {
+    const dx = p.x - AST_CENTER.x, dy = p.y - AST_CENTER.y, dz = p.z - AST_CENTER.z;
+    if (dy <= 0.02) return Infinity;
+    const k = R / dy;
+    const lx = dx * k, lz = dz * k + LANDER.z;
+    if (lx < DIG.x0 || lx > DIG.x1 || lz < DIG.z0 || lz > DIG.z1) return Infinity;
+    const h = editor.heightAt(lx, lz);
+    const l = Math.hypot(dx, dy, dz);
+    return Math.abs(R + h - l);
+  };
+  // Local steepness of the top-face heightfield at a world point. Flat ground
+  // digs with the heightfield cut only; steep walls / ramps also open a
+  // carved tunnel pocket so the rock above and around stays in place.
+  const heightSlope = (p) => {
+    const dx = p.x - AST_CENTER.x, dy = p.y - AST_CENTER.y, dz = p.z - AST_CENTER.z;
+    if (dy <= 0.02) return 0;
+    const k = R / dy;
+    const lx = dx * k, lz = dz * k + LANDER.z;
+    if (lx < DIG.x0 + 0.4 || lx > DIG.x1 - 0.4 || lz < DIG.z0 + 0.4 || lz > DIG.z1 - 0.4) return 0;
+    const e = 0.55;
+    const gx = (editor.heightAt(lx + e, lz) - editor.heightAt(lx - e, lz)) / (2 * e);
+    const gz = (editor.heightAt(lx, lz + e) - editor.heightAt(lx, lz - e)) / (2 * e);
+    return Math.hypot(gx, gz);
+  };
+  const _digNormal = new THREE.Vector3();
+  const dig = (point, radius, maxLen = maxDepth) => {
+    const depth = Math.max(0.05, Math.min(maxLen, maxDepth));
+    const gap = topSurfaceGap(point);
+    // Below the heightfield top (tunnel / overhang) or on a steep wall ramp:
+    // carve a real tunnel. Flat surface hits stay pure heightfield cuts.
+    const wallHit = Number.isFinite(gap) && (gap >= 0.35 || heightSlope(point) > 0.85);
+    surfaceNormalAt(point, _digNormal);
+    if (wallHit) {
+      // Walls, overhangs and tunnels: only the carve grid removes rock. The
+      // heightfield (and everything above the hit) stays exactly as it is.
+      const cr = carveAt(point, radius, depth, _digNormal);
+      let ov = 0;
+      for (const k of Object.keys(cr.ore)) ov += cr.ore[k];
+      return { dugM3: cr.dugM3, ore: cr.ore, rockM3: Math.max(0, cr.dugM3 - ov) };
+    }
+    return digHeightField(point, radius, maxLen);
+  };
   const heightAt = (x, z) => {
     if (x < DIG.x0 || x > DIG.x1 || z < DIG.z0 || z > DIG.z1) return terrainHeight(x, z);
     return editor.heightAt(x, z);
   };
 
-  // Distance from the asteroid centre to the surface below a world point.
+  // Distance from the asteroid centre to the walkable ground below a world
+  // point: the heightfield surface outside, or the tunnel floor (first solid
+  // boundary below) when the miner stands inside a carved tunnel.
   const radiusAt = (p) => {
     _h.set(p.x - AST_CENTER.x, p.y - AST_CENTER.y, p.z - AST_CENTER.z);
     const l = _h.length();
     if (l < 1e-4) return 0.45;
     // Keep a tiny stand-off at the very core so gravity, walking frame and
     // camera always have a valid radial direction.
-    return Math.max(0.45, surfaceRadius(_h.x / l, _h.y / l, _h.z / l));
+    const dx = _h.x / l, dy = _h.y / l, dz = _h.z / l;
+    const sr = surfaceRadius(dx, dy, dz);
+    if (l >= sr - 0.05) return Math.max(0.45, sr);
+    const idx = carveCell(p.x, p.y, p.z);
+    if (idx >= 0 && carve[idx] === 255) {
+      let rr = l;
+      const step = 0.15;
+      while (rr > 0.45) {
+        const nr = Math.max(0.45, rr - step);
+        _rayP.set(AST_CENTER.x + dx * nr, AST_CENTER.y + dy * nr, AST_CENTER.z + dz * nr);
+        if (solidAtPoint(_rayP)) {
+          let a = nr, b = rr; // a solid, b air
+          for (let k = 0; k < 5; k++) {
+            const m = (a + b) * 0.5;
+            _rayP.set(AST_CENTER.x + dx * m, AST_CENTER.y + dy * m, AST_CENTER.z + dz * m);
+            if (solidAtPoint(_rayP)) a = m; else b = m;
+          }
+          return Math.max(0.45, b);
+        }
+        rr = nr;
+      }
+      return 0.45;
+    }
+    // Feet a hair below the tunnel floor (still inside the floor cell): if
+    // there is tunnel air just above, snap up to the floor boundary. Solid
+    // rock all around (tunnel wall) keeps the heightfield value so the climb
+    // check blocks the step.
+    if (idx >= 0) {
+      const lift = 0.4;
+      _rayP.set(AST_CENTER.x + dx * (l + lift), AST_CENTER.y + dy * (l + lift), AST_CENTER.z + dz * (l + lift));
+      const iu = carveCell(_rayP.x, _rayP.y, _rayP.z);
+      if (iu >= 0 && carve[iu] === 255) {
+        let a = l, b = l + lift; // a solid, b air
+        for (let k = 0; k < 6; k++) {
+          const m = (a + b) * 0.5;
+          _rayP.set(AST_CENTER.x + dx * m, AST_CENTER.y + dy * m, AST_CENTER.z + dz * m);
+          if (solidAtPoint(_rayP)) a = m; else b = m;
+        }
+        return Math.max(0.45, b);
+      }
+    }
+    return Math.max(0.45, sr);
+  };
+
+  // Radius of the rock ceiling above a point inside a tunnel (Infinity when
+  // the point is outside or the tunnel opens to the sky).
+  const ceilingAt = (p) => {
+    const dx = p.x - AST_CENTER.x, dy = p.y - AST_CENTER.y, dz = p.z - AST_CENTER.z;
+    const l = Math.hypot(dx, dy, dz);
+    if (l < 1e-4) return Infinity;
+    const nx = dx / l, ny = dy / l, nz = dz / l;
+    const sr = surfaceRadius(nx, ny, nz);
+    if (l >= sr - 0.05) return Infinity;
+    const idx = carveCell(p.x, p.y, p.z);
+    if (idx < 0 || carve[idx] !== 255) return Infinity;
+    let rr = l;
+    const step = 0.15;
+    while (rr < sr + 0.05) {
+      const nr = rr + step;
+      if (nr > sr + 0.05) return Infinity;
+      _rayP.set(AST_CENTER.x + nx * nr, AST_CENTER.y + ny * nr, AST_CENTER.z + nz * nr);
+      if (solidAtPoint(_rayP)) {
+        let a = rr, b = nr; // a air, b solid
+        for (let k = 0; k < 5; k++) {
+          const m = (a + b) * 0.5;
+          _rayP.set(AST_CENTER.x + nx * m, AST_CENTER.y + ny * m, AST_CENTER.z + nz * m);
+          if (solidAtPoint(_rayP)) b = m; else a = m;
+        }
+        return b;
+      }
+      rr = nr;
+    }
+    return Infinity;
   };
 
   // -------------------------------------------------------------------------
@@ -382,7 +788,7 @@ export function createTerrain(ctx) {
   // -------------------------------------------------------------------------
   // Ray march against the spherical surface
   // -------------------------------------------------------------------------
-  const raycast = makeRaycast({ AST_CENTER, surfaceRadius });
+  const raycast = makeRaycast({ AST_CENTER, surfaceRadius, isSolid: (x, y, z) => { _rayP.set(x, y, z); return solidAtPoint(_rayP); } });
 
   const nearestVein = (p) => {
     if (!p) return null;
@@ -447,6 +853,7 @@ export function createTerrain(ctx) {
       v: veins.map((v) => Math.round((v.total > 0 ? v.remaining / v.total : 0) * 1000)),
       vr: VEIN_FORMAT,
       o: btoa(bin),
+      c: encodeCarve(),
     };
   };
 
@@ -478,7 +885,9 @@ export function createTerrain(ctx) {
       } else {
         for (const v of veins) v.remaining = v.total;
       }
+      decodeCarve(data.c);
       redrawAll();
+      rebuildCave();
       return true;
     } catch { return false; }
   };
@@ -486,10 +895,13 @@ export function createTerrain(ctx) {
   const reset = () => {
     for (const f of faces) f.h.set(f.orig);
     for (const v of veins) v.remaining = v.total;
+    decodeCarve('');
     redrawAll();
+    rebuildCave();
   };
 
   const update = (dt, t) => {
+    if (carveDirty) { carveTex.needsUpdate = true; rebuildCave(); }
     for (const m of markers) {
       const v = m.vein;
       const sr = surfaceRadius(m.dir.x, m.dir.y, m.dir.z);
@@ -532,7 +944,7 @@ export function createTerrain(ctx) {
     }
   }
   const dugVolume = () => {
-    let vol = 0;
+    let vol = airCells.length * CG_CELL_VOL;
     for (const f of faces) {
       for (let j = 0; j <= f.nb; j++) {
         for (let i = 0; i <= f.na; i++) {
@@ -548,7 +960,7 @@ export function createTerrain(ctx) {
   return {
     faces, topFace, veins, markers, heightAt, dig, raycast, oreAtPoint, nearestVein, update,
     onPlatform, shipTarget, serialize, restore, reset,
-    surfaceRadius, origRadius, surfaceNormalAt, radiusAt, topWorld, topCoords,
-    diggableVolume, dugVolume,
+    surfaceRadius, origRadius, surfaceNormalAt, radiusAt, ceilingAt, solidAtPoint, isCarveAir, topWorld, topCoords,
+    diggableVolume, dugVolume, airCellCount: () => airCells.length,
   };
 }
