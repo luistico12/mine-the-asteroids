@@ -141,11 +141,17 @@ export function createTerrain(ctx) {
   // Smooth tunnel field: a signed-distance style byte field on a 0.5 m grid
   // (0 = solid, 255 = open air, 128 = wall surface). It is uploaded as a
   // trilinear 3D texture; the terrain shader discards fragments where the
-  // interpolated field is open, so tunnel mouths become smooth round holes
-  // in the outer rock (no voxel squares). Tunnel walls are meshed with
-  // surface nets from the same field, which keeps them round and seamless.
+  // interpolated field is above 0.78 (a little inside the tunnel wall), so
+  // tunnel mouths become smooth round holes in the outer rock (no voxel
+  // squares). Tunnel walls are meshed with surface nets from the same field
+  // and cut slightly larger than that hole, so the rock always overlaps the
+  // mouth edge.
   const CG = { x0: -42, y0: -58, z0: -54, cs: 0.5, nx: 168, ny: 126, nz: 188 };
   const CG_CELL_VOL = CG.cs * CG.cs * CG.cs;
+  // How far a carve cylinder reaches out in front of the aim point. It only
+  // has to open the entrance in the heightfield; a long pipe would cut
+  // unrelated rock surfaces around the mouth (visible holes).
+  const CARVE_OUT = 0.6;
   const field = new Uint8Array(CG.nx * CG.ny * CG.nz);
   const fieldNodes = [];
   let carveDirty = false;
@@ -211,7 +217,7 @@ export function createTerrain(ctx) {
         ...(useDiscard ? [
           'vec3 cUvw = (vTriPos - uCarveOrigin) / (uCarveCell * uCarveDims);',
           'if (cUvw.x >= 0.0 && cUvw.x <= 1.0 && cUvw.y >= 0.0 && cUvw.y <= 1.0 && cUvw.z >= 0.0 && cUvw.z <= 1.0) {',
-          '  if (texture(uCarveTex, cUvw).r > 0.5) discard;',
+          '  if (texture(uCarveTex, cUvw).r > 0.78) discard;',
           '}',
         ] : []),
         'vec3 triW = pow(abs(normalize(vTriNor)), vec3(4.0));',
@@ -323,6 +329,50 @@ export function createTerrain(ctx) {
     return R + sampleFaceOrigGrid(loc.face, loc.u, loc.v);
   };
 
+  // Distance from the centre to the *rendered* heightfield mesh along a unit
+  // direction: the two triangles of the face cell (same diagonal as
+  // buildFaceGrids), so clipped cave walls meet the visible rock exactly.
+  // Ray from the centre along (dx, dy, dz) against one cell triangle of a
+  // face grid; returns the hit distance or 0 when the ray misses it.
+  const caveTriHit = (d, h, ka, kb, kc, dx, dy, dz) => {
+    const ra = R + h[ka], rb = R + h[kb], rc = R + h[kc];
+    const ax = d[ka * 3] * ra, ay = d[ka * 3 + 1] * ra, az = d[ka * 3 + 2] * ra;
+    const bx = d[kb * 3] * rb, by = d[kb * 3 + 1] * rb, bz = d[kb * 3 + 2] * rb;
+    const cx = d[kc * 3] * rc, cy = d[kc * 3 + 1] * rc, cz = d[kc * 3 + 2] * rc;
+    const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+    const e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
+    const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    const den = nx * dx + ny * dy + nz * dz;
+    if (Math.abs(den) < 1e-9) return 0;
+    const t = (nx * ax + ny * ay + nz * az) / den;
+    if (!(t > R - 80 && t < R + 80)) return 0;
+    const px = dx * t - ax, py = dy * t - ay, pz = dz * t - az;
+    const d00 = e1x * e1x + e1y * e1y + e1z * e1z;
+    const d01 = e1x * e2x + e1y * e2y + e1z * e2z;
+    const d11 = e2x * e2x + e2y * e2y + e2z * e2z;
+    const det = d00 * d11 - d01 * d01;
+    if (Math.abs(det) < 1e-9) return 0;
+    const d20 = px * e1x + py * e1y + pz * e1z;
+    const d21 = px * e2x + py * e2y + pz * e2z;
+    const v = (d11 * d20 - d01 * d21) / det;
+    const w = (d00 * d21 - d01 * d20) / det;
+    if (v < -0.02 || w < -0.02 || v + w > 1.02) return 0;
+    return t;
+  };
+  const meshSurfaceRadius = (dx, dy, dz) => {
+    const loc = faceForDir(dx, dy, dz);
+    const f = loc.face;
+    const fu = Math.min(Math.max((loc.u - f.u0) / f.du, 0), f.na - 1e-6);
+    const fv = Math.min(Math.max((loc.v - f.v0) / f.dv, 0), f.nb - 1e-6);
+    const i = Math.floor(fu), j = Math.floor(fv);
+    const k = j * f.vx + i;
+    const ka = k, kb = k + 1, kc = k + f.vx, kd = kc + 1;
+    const r = caveTriHit(f.dirs, f.h, ka, kb, kc, dx, dy, dz) || caveTriHit(f.dirs, f.h, kb, kd, kc, dx, dy, dz);
+    if (r > 0) return r;
+    // Degenerate cell: bilinear grid height like sampleFaceGrid.
+    return R + sampleFace(f, loc.u, loc.v);
+  };
+
   // Direction projected into a face's parameter space. Also works across face
   // seams: the neighbouring face returns the cell just beyond its shared edge.
   const faceParam = (f, dx, dy, dz) => {
@@ -429,7 +479,7 @@ export function createTerrain(ctx) {
   // True when a whole carve cylinder fits inside the 3D field, so no part of
   // the hole gets clipped at the field border.
   const canCarveAt = (P, radius, depth, N) => {
-    const outLen = 1.6 + radius;
+    const outLen = CARVE_OUT;
     const ax = P.x + N.x * outLen, ay = P.y + N.y * outLen, az = P.z + N.z * outLen;
     const bx = P.x - N.x * depth, by = P.y - N.y * depth, bz = P.z - N.z * depth;
     const pad = radius + CG.cs;
@@ -518,9 +568,9 @@ export function createTerrain(ctx) {
     if (_carveD.lengthSq() < 1e-6) _carveD.set(0, 1, 0);
     _carveD.normalize();
     const Nx = _carveD.x, Ny = _carveD.y, Nz = _carveD.z; // outward normal
-    // The cylinder starts well outside the surface, so no cap is created at
-    // the tunnel mouth; the heightfield shader opens the round entrance.
-    const outLen = 1.6 + radius;
+    // The cylinder starts a little outside the surface, so no cap is created
+    // at the tunnel mouth; the heightfield shader opens the round entrance.
+    const outLen = CARVE_OUT;
     const reach = radius + Math.max(depth, outLen) + CG.cs * 2;
     const ix0 = Math.max(0, Math.floor((P.x - reach - CG.x0) / CG.cs));
     const ix1 = Math.min(CG.nx - 1, Math.floor((P.x + reach - CG.x0) / CG.cs));
@@ -622,9 +672,26 @@ export function createTerrain(ctx) {
         }
         if (!cnt) continue;
         sx /= cnt; sy /= cnt; sz /= cnt;
-        const px = CG.x0 + (cx + 0.5 + sx) * CG.cs;
-        const py = CG.y0 + (cy + 0.5 + sy) * CG.cs;
-        const pz = CG.z0 + (cz + 0.5 + sz) * CG.cs;
+        let px = CG.x0 + (cx + 0.5 + sx) * CG.cs;
+        let py = CG.y0 + (cy + 0.5 + sy) * CG.cs;
+        let pz = CG.z0 + (cz + 0.5 + sz) * CG.cs;
+        // Pull the vertex onto the smooth trilinear iso-surface (field = 127.5).
+        // The heightfield hole is cut from that same smooth field, so the cave
+        // wall follows the hole edge instead of the coarser cell average.
+        for (let it = 0; it < 3; it++) {
+          const f0 = fieldAt(px, py, pz) - SN_ISO;
+          if (Math.abs(f0) < 0.5) break;
+          const hh = 0.2;
+          const gx = (fieldAt(px + hh, py, pz) - fieldAt(px - hh, py, pz)) / (2 * hh);
+          const gy = (fieldAt(px, py + hh, pz) - fieldAt(px, py - hh, pz)) / (2 * hh);
+          const gz = (fieldAt(px, py, pz + hh) - fieldAt(px, py, pz - hh)) / (2 * hh);
+          const g2 = gx * gx + gy * gy + gz * gz;
+          if (g2 < 1e-6) break;
+          let s = -f0 / g2;
+          const gl = Math.sqrt(g2);
+          if (Math.abs(s * gl) > 0.2) s = Math.sign(s) * 0.2 / gl;
+          px += gx * s; py += gy * s; pz += gz * s;
+        }
         // Surface normal points toward the air side = positive field gradient.
         const gx = (fv[1] + fv[3] + fv[5] + fv[7]) - (fv[0] + fv[2] + fv[4] + fv[6]);
         const gy = (fv[2] + fv[3] + fv[6] + fv[7]) - (fv[0] + fv[1] + fv[4] + fv[5]);
@@ -639,9 +706,8 @@ export function createTerrain(ctx) {
         vmap.set(key, pos.length / 3);
         pos.push(px, py, pz); nor.push(nx, ny, nz); col.push(cr, cg, cb); uv.push(0, 0);
       }
-      // One quad per grid edge where air meets solid rock. The air node must
-      // lie inside the current outer rock surface; parts of a carve that poke
-      // out above the heightfield are left to the heightfield shader.
+      // One quad per grid edge where air meets solid rock. The whole field
+      // surface is meshed; the clip below cuts off what pokes out of the rock.
       const emitQuad = (ka, kb, kc, kd, ax, ay, az, bx, by, bz) => {
         const i0 = vmap.get(ka), i1 = vmap.get(kb), i2 = vmap.get(kc), i3 = vmap.get(kd);
         if (i0 === undefined || i1 === undefined || i2 === undefined || i3 === undefined) return;
@@ -664,11 +730,6 @@ export function createTerrain(ctx) {
         if (field[lin] <= SN_ISO) continue;
         const x = lin % CG.nx, y = Math.floor(lin / CG.nx) % CG.ny, z = Math.floor(lin / (CG.nx * CG.ny));
         const ax = CG.x0 + (x + 0.5) * CG.cs, ay = CG.y0 + (y + 0.5) * CG.cs, az = CG.z0 + (z + 0.5) * CG.cs;
-        _caveP.set(ax, ay, az).sub(AST_CENTER);
-        const rA = _caveP.length();
-        if (rA < 1e-4) continue;
-        const srA = surfaceRadius(_caveP.x / rA, _caveP.y / rA, _caveP.z / rA);
-        if (rA > srA - 0.03) continue;
         for (const [dx, dy, dz] of SN_DIRS) {
           const nx2 = x + dx, ny2 = y + dy, nz2 = z + dz;
           if (nx2 < 0 || ny2 < 0 || nz2 < 0 || nx2 >= CG.nx || ny2 >= CG.ny || nz2 >= CG.nz) continue;
@@ -705,13 +766,57 @@ export function createTerrain(ctx) {
         }
       }
     }
+    // Cut the cave surface at the rendered heightfield mesh. The heightfield
+    // shader discards its rock fragments inside the carve air, so the cave
+    // wall has to reach that exact surface (plus a small overlap) around
+    // tunnel mouths – otherwise a gap shows space through the asteroid.
+    const CAVE_OVERLAP = 0.1;
+    const outPos = [], outNor = [], outCol = [], outUv = [];
+    if (indices.length) {
+      const phi = new Float32Array(pos.length / 3).fill(NaN);
+      const phiOf = (i) => {
+        let v = phi[i];
+        if (Number.isNaN(v)) {
+          const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
+          const dx = px - AST_CENTER.x, dy = py - AST_CENTER.y, dz = pz - AST_CENTER.z;
+          const r = Math.hypot(dx, dy, dz) || 1;
+          v = meshSurfaceRadius(dx / r, dy / r, dz / r) - r + CAVE_OVERLAP;
+          phi[i] = v;
+        }
+        return v;
+      };
+      const rawV = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], col[i * 3], col[i * 3 + 1], col[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]];
+      const putV = (v) => { outPos.push(v[0], v[1], v[2]); outNor.push(v[3], v[4], v[5]); outCol.push(v[6], v[7], v[8]); outUv.push(v[9], v[10]); };
+      for (let t = 0; t < indices.length; t += 3) {
+        const i0 = indices[t], i1 = indices[t + 1], i2 = indices[t + 2];
+        const ph = [phiOf(i0), phiOf(i1), phiOf(i2)];
+        const ins = [ph[0] >= 0, ph[1] >= 0, ph[2] >= 0];
+        if (!ins[0] && !ins[1] && !ins[2]) continue;
+        if (ins[0] && ins[1] && ins[2]) { putV(rawV(i0)); putV(rawV(i1)); putV(rawV(i2)); continue; }
+        const ids = [i0, i1, i2];
+        const poly = [];
+        for (let e = 0; e < 3; e++) {
+          const a = e, b = (e + 1) % 3;
+          if (ins[a]) poly.push(rawV(ids[a]));
+          if (ins[a] !== ins[b]) {
+            const tt = ph[a] / (ph[a] - ph[b]);
+            const va = rawV(ids[a]), vb = rawV(ids[b]);
+            const mv = new Array(11);
+            for (let k = 0; k < 11; k++) mv[k] = va[k] + (vb[k] - va[k]) * tt;
+            const nl = Math.hypot(mv[3], mv[4], mv[5]) || 1;
+            mv[3] /= nl; mv[4] /= nl; mv[5] /= nl;
+            poly.push(mv);
+          }
+        }
+        for (let k = 1; k + 1 < poly.length; k++) { putV(poly[0]); putV(poly[k]); putV(poly[k + 1]); }
+      }
+    }
     if (caveGeo) caveGeo.dispose();
     caveGeo = new THREE.BufferGeometry();
-    caveGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    caveGeo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    caveGeo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    caveGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    caveGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(indices), 1));
+    caveGeo.setAttribute('position', new THREE.Float32BufferAttribute(outPos, 3));
+    caveGeo.setAttribute('normal', new THREE.Float32BufferAttribute(outNor, 3));
+    caveGeo.setAttribute('color', new THREE.Float32BufferAttribute(outCol, 3));
+    caveGeo.setAttribute('uv', new THREE.Float32BufferAttribute(outUv, 2));
     if (!caveMesh) {
       caveMesh = new THREE.Mesh(caveGeo, caveMat);
       caveMesh.frustumCulled = false;
@@ -721,7 +826,7 @@ export function createTerrain(ctx) {
     } else {
       caveMesh.geometry = caveGeo;
     }
-    caveMesh.visible = indices.length > 0;
+    caveMesh.visible = outPos.length > 0;
     carveDirty = false;
   };
 

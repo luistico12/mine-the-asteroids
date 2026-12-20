@@ -89,3 +89,64 @@
 @media (max-width: 720px) {
   .credits-cols { grid-template-columns: 1fr; gap: 16px; }
 }
+
+/* ---------- Compact mobile main menu (phones): everything fits without scrolling ---------- */
+@media (pointer: coarse), (max-width: 760px), (max-height: 560px) {
+  #screen-menu {
+    padding: max(12px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px));
+    gap: 0; justify-content: flex-start; overflow-y: auto;
+  }
+  #screen-menu .menu-left { padding-top: 4px; align-items: stretch; width: 100%; }
+  #screen-menu .title-plate { padding: 0 0 0 10px; border-left-width: 4px; }
+  #screen-menu .title-plate h1 { font-size: clamp(24px, 7vw, 34px); }
+  #screen-menu .menu-row { margin-top: 9px; }
+  #screen-menu .menu-card { width: min(440px, 100%); padding: 8px; border-radius: 10px; }
+  #screen-menu #menu-list { gap: 4px; }
+  #screen-menu #menu-list button { padding: 7px 12px; min-height: 44px; font-size: clamp(21px, 6vw, 26px); border-radius: 8px; gap: 10px; }
+  #screen-menu #menu-list button .arrow, #screen-menu #menu-list button .arrow svg { width: 18px; height: 18px; }
+  #screen-menu .save-card {
+    position: static; display: grid; grid-template-columns: 84px 1fr; column-gap: 10px; align-items: center;
+    width: 100%; margin-top: 9px; padding: 8px 10px; transform: none; border-radius: 10px;
+  }
+  #screen-menu .save-card[hidden] { display: none; }
+  #screen-menu .save-card .save-thumb { grid-column: 1; grid-row: 1 / span 3; border-width: 1px; border-radius: 6px; }
+  #screen-menu .save-card h3 { margin: 0 0 1px; font-size: 15px; }
+  #screen-menu .save-card p { margin: 0; font-size: 11px; line-height: 1.3; }
+  #screen-menu .menu-actions { position: static; display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+  #screen-menu .menu-actions .btn { min-height: 36px; font-size: 14px; padding: 8px 12px 7px; }
+
+  /* Mitwirkende + win warning live in menu.css, so their compact rules sit here too */
+  .credits-lead { margin-bottom: 7px; font-size: 15px; }
+  .credits-cols { gap: 9px; margin-top: 2px; }
+  .credits-head { margin-bottom: 4px; font-size: 13.5px; }
+  .credits-list { gap: 3px; }
+  .credits-list li { font-size: 12.5px; line-height: 1.3; gap: 2px 8px; }
+  .credits-tech { gap: 4px; }
+  .credits-thanks { margin-top: 9px; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+  .credits-thanks p + p { font-size: 11.5px; }
+  .win-warn { margin-top: 2px; padding: 6px 9px; font-size: 12px; border-radius: 8px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  #screen-menu { padding: max(8px, env(safe-area-inset-top, 0px)) max(14px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(14px, env(safe-area-inset-left, 0px)); }
+  #screen-menu .menu-left { padding-top: 0; }
+  #screen-menu .title-plate h1 { font-size: 23px; }
+  #screen-menu .menu-row { margin-top: 5px; }
+  #screen-menu .menu-card { width: min(360px, 78vw); padding: 6px; }
+  #screen-menu #menu-list button { min-height: 36px; padding: 5px 11px; font-size: 20px; }
+  #screen-menu .save-card { width: min(360px, 78vw); grid-template-columns: 62px 1fr; margin-top: 6px; padding: 6px 8px; }
+  #screen-menu .save-card .save-thumb { width: 62px; }
+  #screen-menu .save-card h3 { font-size: 13px; }
+  #screen-menu .save-card p { font-size: 10px; }
+  #screen-menu .menu-actions {
+    position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); bottom: max(10px, env(safe-area-inset-bottom, 0px));
+    margin-top: 6px; flex-direction: column; align-items: flex-end;
+  }
+  .credits-cols { grid-template-columns: 1fr 1.3fr; gap: 8px 16px; }
+}
+/* Very short landscape phones: drop the decorative save card so the menu fits */
+@media (orientation: landscape) and (max-height: 420px) {
+  #screen-menu .save-card { display: none; }
+  #screen-menu .title-plate h1 { font-size: 20px; }
+  #screen-menu #menu-list button { min-height: 32px; padding: 4px 10px; font-size: 18px; }
+  #screen-menu .menu-actions { flex-direction: row; }
+}

@@ -841,3 +841,184 @@ body.touch-ui .modal-close {
   .slot-row { flex-direction: column; }
   .slot-del { align-self: flex-end; margin: -4px 10px 8px 0; }
 }
+
+/* ---------- Compact mobile UI: phones get smaller cards and far less scrolling ---------- */
+@media (pointer: coarse), (max-width: 760px), (max-height: 560px) {
+  .modal-layer {
+    padding: max(8px, env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    align-items: flex-start; overflow-y: auto;
+  }
+  .overlay {
+    padding: max(10px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) max(10px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
+    overflow-y: auto;
+  }
+  .paper-card { border-radius: 10px; }
+  .panel-title { margin-bottom: 7px; font-size: 23px; }
+  .custom-lead { margin-bottom: 7px; font-size: 12.5px; line-height: 1.4; }
+  .dashed-rule { margin-bottom: 7px; }
+  .panel-footer { gap: 7px; margin-top: 9px; }
+  .btn { min-height: 36px; font-size: 14.5px; padding: 9px 14px 8px; }
+  .btn-buy { min-height: 38px; font-size: 15.5px; padding: 10px 12px 9px; }
+  .buy-row .btn { min-height: 36px; padding: 9px 8px 8px; font-size: 13.5px; }
+  .key { min-width: 20px; height: 19px; padding: 0 5px; font-size: 10px; }
+
+  /* Settings, saves, new game, custom share the settings panel */
+  .settings-panel { width: 100%; max-height: none; margin-top: 0; overflow: visible; padding: 11px 11px 12px; }
+  .tabs { flex-wrap: wrap; gap: 4px; align-items: flex-end; }
+  .tab { top: 2px; font-size: 13px; padding: 7px 11px 6px; border-radius: 8px 8px 0 0; }
+  .tabs .tab.active { padding-bottom: 8px; top: 0; }
+  .settings-rows { min-height: 0; gap: 0; }
+  .set-row { gap: 6px 8px; padding: 5px 6px; border-radius: 8px; }
+  .set-row.selected { padding: 6px 7px; margin: 1px -1px; }
+  .set-label { font-size: 15px; }
+  .set-control { gap: 6px; }
+  .stepper-btn { width: 34px; height: 34px; border-radius: 8px; }
+  .stepper-btn svg { width: 15px; height: 15px; }
+  .set-value { min-width: 74px; font-size: 14px; }
+  input[type='range'].slider { width: 100px; height: 7px; margin: 0 4px; }
+  input[type='range'].slider::-webkit-slider-thumb { width: 20px; height: 20px; }
+  .toggle { width: 32px; height: 32px; border-radius: 8px; }
+  .toggle svg { width: 16px; height: 16px; }
+  .control-item { padding: 5px 6px; font-size: 13.5px; gap: 8px; }
+  .controls-grid { gap: 2px 14px; padding: 2px 0; }
+
+  /* Save slots + new game */
+  .saves-panel, .newgame-panel, .custom-panel, .credits-panel { width: 100%; }
+  .saves-list { gap: 6px; margin: 7px 0 2px; }
+  .slot-row { flex-direction: row; align-items: center; border-radius: 8px; }
+  .slot-pick { padding: 6px 10px 6px; gap: 1px; }
+  .slot-num { font-size: 12.5px; gap: 6px; }
+  .slot-tag { font-size: 9px; padding: 1px 5px 1px; }
+  .slot-main { font-size: 14px; }
+  .slot-meta { font-size: 11.5px; }
+  .slot-empty { font-size: 14px; }
+  .slot-del { align-self: center; margin: 0 8px 0 0; padding: 8px 10px; min-height: 36px; font-size: 11.5px; border-radius: 6px; }
+  .ng-label { margin: 7px 2px 4px; font-size: 11px; }
+  .ng-slots { gap: 6px; }
+  .ng-slot { flex: 1 1 48px; min-width: 48px; min-height: 46px; padding: 7px 4px 5px; border-radius: 8px; }
+  .ng-slot b { font-size: 18px; }
+  .ng-slot span { font-size: 9px; }
+  .ng-note { margin: 4px 2px 7px; font-size: 12px; }
+  .ng-choices { gap: 6px; }
+  .ng-choice { padding: 8px 11px 7px; gap: 1px; border-radius: 8px; }
+  .ng-choice b { font-size: 17px; }
+  .ng-choice span { font-size: 12px; }
+  .custom-hint { margin-top: 7px; padding: 6px 9px; font-size: 12px; line-height: 1.35; min-height: 0; border-radius: 7px; }
+
+  /* Pause */
+  .pause-card { width: min(340px, 94vw); padding: 13px 13px 11px; }
+  #pause-list { margin-top: 5px; gap: 2px; }
+  #pause-list button { min-height: 40px; padding: 6px 9px; font-size: 19px; gap: 8px; }
+  #pause-list button .arrow { width: 13px; height: 13px; }
+  .pause-stats { margin-top: 7px; padding-top: 6px; font-size: 11.5px; line-height: 1.4; }
+
+  /* Overlays: respawn, delete confirm, quit, fail, win, sleep */
+  .respawn-card { width: min(430px, 95vw); padding: 13px 15px 12px; }
+  .respawn-icon { width: 40px; height: 40px; padding: 8px; }
+  .respawn-card h2 { margin: 5px 0 4px; font-size: 21px; }
+  .respawn-card p { margin-bottom: 8px; font-size: 12.5px; line-height: 1.35; }
+  .loss-chip { padding: 5px 11px 4px; font-size: 14px; border-radius: 8px; }
+  .win-stats { margin-bottom: 8px; padding: 6px 9px; font-size: 11.5px; line-height: 1.45; }
+  .sleep-card { width: min(360px, 93vw); padding: 15px 16px 13px; border-radius: 14px; }
+  .sleep-moon { width: 38px; height: 38px; margin: 0 auto 5px; }
+  .sleep-card h2 { margin-bottom: 4px; font-size: 24px; }
+  .sleep-card p { margin-bottom: 9px; font-size: 12.5px; line-height: 1.4; }
+  .sleep-progress { height: 8px; margin-bottom: 8px; }
+  .sleep-days { padding: 4px 12px 3px; font-size: 14px; gap: 8px; }
+  .sleep-hint { margin-top: 8px; font-size: 11px; }
+
+  /* Station terminal: fixed full-height layout, only the item list scrolls */
+  #terminal-modal {
+    padding: max(6px, env(safe-area-inset-top, 0px)) max(6px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-left, 0px));
+    align-items: stretch; overflow: hidden;
+  }
+  #terminal-modal .terminal-wrap { width: 100%; height: 100%; max-height: 100%; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  #terminal-modal .terminal-wrap:has(.terminal-tabs.locked) { padding-top: 0; }
+  #terminal-modal .terminal-tabs { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; gap: 4px; padding-left: 2px; }
+  #terminal-modal .terminal-tabs .tab { flex: 0 0 auto; font-size: 12.5px; padding: 7px 10px 6px; top: 2px; }
+  #terminal-modal .terminal-main { flex: 1 1 auto; min-height: 0; flex-direction: column; align-items: stretch; gap: 5px; }
+  #terminal-modal .terminal-list { flex: 1 1 auto; height: auto; min-height: 0; max-height: none; width: 100%; padding: 7px 9px 6px; overflow: hidden; }
+  #terminal-modal .list-head { gap: 8px; flex-wrap: nowrap; align-items: center; }
+  #terminal-modal .list-head h2 { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #terminal-modal .installed { font-size: 10px; }
+  #terminal-modal .installed b { font-size: 11.5px; }
+  #terminal-modal .modal-close { display: inline-flex; align-items: center; justify-content: center; min-height: 36px; padding: 7px 11px; font-size: 13px; flex: 0 0 auto; }
+  #terminal-modal .terminal-list > .dashed-rule { margin-bottom: 4px; }
+  #terminal-modal .trade-window { height: 82px; margin: 1px 0 4px; border-width: 1px; border-radius: 8px; }
+  #terminal-modal .trade-tag { left: 6px; bottom: 5px; gap: 5px; padding: 3px 8px 3px 6px; font-size: 8.5px; }
+  #terminal-modal .trade-tag i { width: 6px; height: 6px; }
+  #terminal-modal .upgrade-rows, #terminal-modal .sell-rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0 2px 3px 0; margin-right: -2px; gap: 0; }
+  #terminal-modal .up-group { margin: 5px 3px 1px; padding: 1px 2px 3px; font-size: 10px; }
+  #terminal-modal .up-row, #terminal-modal .sell-row { flex-wrap: nowrap; gap: 7px; padding: 5px 6px; border-radius: 7px; }
+  #terminal-modal .up-row.selected, #terminal-modal .sell-row.selected { padding: 5px 6px; margin: 2px 0; }
+  #terminal-modal .up-icon, #terminal-modal .sell-icon { width: 28px; height: 28px; padding: 2px; border-radius: 6px; }
+  #terminal-modal .up-name, #terminal-modal .sell-name { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #terminal-modal .up-right { width: auto; padding-left: 0; gap: 7px; justify-content: flex-end; }
+  #terminal-modal .pips { display: none; }
+  #terminal-modal .up-status { min-width: 0; font-size: 12px; }
+  #terminal-modal .sell-row .sell-count { min-width: 24px; font-size: 13px; }
+  #terminal-modal .sell-row .sell-line { min-width: 0; font-size: 11.5px; }
+  #terminal-modal .sell-row .sell-line b { font-size: 12.5px; }
+  #terminal-modal .lot-tag { margin-left: 4px; padding: 1px 4px 1px; font-size: 8.5px; }
+  #terminal-modal .price-tag { font-size: 9.5px; padding: 1px 4px; }
+  #terminal-modal .empty-state { gap: 5px; padding: 10px 8px; }
+  #terminal-modal .empty-state .empty-icon { width: 40px; height: 40px; padding: 6px; border-radius: 10px; }
+  #terminal-modal .empty-state h3 { margin: 0; font-size: 16px; }
+  #terminal-modal .empty-state p { font-size: 11.5px; line-height: 1.35; }
+  #terminal-modal .empty-state.slim { padding: 6px 8px; gap: 7px; margin: 1px 0 4px; }
+  #terminal-modal .empty-state.slim .empty-icon { width: 26px; height: 26px; padding: 4px; border-radius: 7px; }
+  #terminal-modal .empty-state.slim h3 { font-size: 12.5px; }
+  #terminal-modal .empty-state.slim p { font-size: 10.5px; }
+  #terminal-modal .terminal-side { flex: 0 0 auto; width: 100%; flex-direction: column; align-items: stretch; gap: 4px; padding-top: 0; }
+  #terminal-modal .detail-card { display: grid; grid-template-columns: 38px 1fr; column-gap: 8px; align-items: center; padding: 7px 9px 8px; }
+  #terminal-modal .detail-icon { grid-column: 1; grid-row: 1 / span 2; width: 38px; height: 38px; margin: 0; padding: 5px; border-radius: 8px; }
+  #terminal-modal .detail-cat { grid-column: 2; align-self: end; font-size: 9px; line-height: 1.2; }
+  #terminal-modal .detail-card h3 { grid-column: 2; align-self: start; margin: 0; font-size: 15.5px; line-height: 1.1; }
+  #terminal-modal .detail-card p { grid-column: 1 / -1; margin: 5px 0 3px; font-size: 11px; line-height: 1.35; min-height: 0; }
+  #terminal-modal .stat-rows { grid-column: 1 / -1; margin: 0 0 5px; }
+  #terminal-modal .stat-rows > div { padding: 2.5px 0; }
+  #terminal-modal .stat-rows dt { font-size: 9.5px; }
+  #terminal-modal .stat-rows dd { font-size: 11.5px; }
+  #terminal-modal .btn-buy { grid-column: 1 / -1; margin: 0; }
+  #terminal-modal .terminal-side .credits-pill { align-self: flex-end; font-size: 14px; padding: 3px 10px 2px 6px; gap: 5px; }
+  #terminal-modal .terminal-side .credits-pill .pill-icon { width: 18px; height: 18px; }
+  #terminal-modal .terminal-side .credits-pill .pill-unit { font-size: 10px; }
+
+  /* Thin scrollbars for the few inner scrollers */
+  #terminal-modal .upgrade-rows, #terminal-modal .sell-rows, #terminal-modal .terminal-side, #terminal-modal .terminal-tabs,
+  .modal-layer, #screen-menu { scrollbar-width: thin; scrollbar-color: rgba(255, 177, 74, 0.55) transparent; }
+  #terminal-modal .upgrade-rows::-webkit-scrollbar, #terminal-modal .sell-rows::-webkit-scrollbar, #terminal-modal .terminal-side::-webkit-scrollbar,
+  #terminal-modal .terminal-tabs::-webkit-scrollbar, .modal-layer::-webkit-scrollbar, #screen-menu::-webkit-scrollbar { width: 5px; height: 5px; }
+  #terminal-modal .upgrade-rows::-webkit-scrollbar-track, #terminal-modal .sell-rows::-webkit-scrollbar-track, #terminal-modal .terminal-side::-webkit-scrollbar-track,
+  #terminal-modal .terminal-tabs::-webkit-scrollbar-track, .modal-layer::-webkit-scrollbar-track, #screen-menu::-webkit-scrollbar-track { background: transparent; }
+  #terminal-modal .upgrade-rows::-webkit-scrollbar-thumb, #terminal-modal .sell-rows::-webkit-scrollbar-thumb, #terminal-modal .terminal-side::-webkit-scrollbar-thumb,
+  #terminal-modal .terminal-tabs::-webkit-scrollbar-thumb, .modal-layer::-webkit-scrollbar-thumb, #screen-menu::-webkit-scrollbar-thumb { background: rgba(255, 177, 74, 0.5); border-radius: 3px; }
+}
+
+/* Keyboard hints only disappear on touch devices or real phone widths */
+@media (pointer: coarse), (max-width: 640px) {
+  .panel-hints { display: none !important; }
+}
+
+/* Landscape phones: terminal list and detail side by side, tighter overlays */
+@media (orientation: landscape) and (max-height: 560px) {
+  #terminal-modal .terminal-main { flex-direction: row; gap: 6px; }
+  #terminal-modal .terminal-side { flex: 0 0 39%; width: auto; overflow-y: auto; overscroll-behavior: contain; }
+  #terminal-modal .trade-window { height: 64px; }
+  #terminal-modal .detail-card p { display: none; }
+  .settings-panel { max-width: 620px; margin-left: auto; margin-right: auto; }
+  .saves-panel .custom-lead { display: none; }
+  .saves-list { margin: 5px 0 2px; gap: 4px; }
+  .slot-pick { padding: 4px 10px; }
+  .respawn-card { width: min(520px, 92vw); padding: 10px 14px 10px; }
+  .respawn-icon { width: 32px; height: 32px; padding: 6px; }
+  .respawn-card h2 { font-size: 19px; }
+  .respawn-card p { margin-bottom: 6px; }
+  .sleep-card { width: min(460px, 86vw); max-width: 460px; padding: 10px 14px 10px; }
+  .sleep-moon { display: none; }
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .panel-title { font-size: 20px; }
+  .saves-list { gap: 3px; }
+  .slot-pick { padding: 3px 10px; }
+}
