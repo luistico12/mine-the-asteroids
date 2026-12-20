@@ -24,8 +24,6 @@ export const DIG = { x0: -40, x1: 40, z0: -40, z1: 40, cs: 0.5, maxDepth: ASTERO
 // The rock under the slab is NOT locked: it goes down to the core like the
 // rest of the asteroid and can be dug away from the side.
 export const LANDER = { x: 0, z: -13, flatR: 5.6, platformHalf: 3.6, platformTop: 0.08, platformThick: 1.0, platformHover: 1.4 };
-export const ORE_UNITS_PER_M3 = 1.1;
-export const ROCK_UNITS_PER_M3 = 0.75;
 export const AST_CENTER = new THREE.Vector3(0, -ASTEROID_R, LANDER.z);
 
 // `count` is the number of veins of that ore on the whole asteroid, `depth` is

@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import { audio } from './audio.js';
-import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
-  ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, SHIP_GUN_IDS, SHIP_GUNS,
+  ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, SHIP_GUN_IDS, SHIP_GUNS, unitsPerM3,
   runTotal, runClock, upgradeCost, isUnlocked, getStats, cargoWeight, cargoValueOf, cargoMaxFor, fmtInt,
   shipCargoKg, shipCargoValue, shipDayPrice, progressPerM3,
 } from './data.js';
@@ -115,9 +114,9 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     };
     for (const [id, m3] of Object.entries(res.ore || {})) {
       if (!ITEMS[id]) continue;
-      push(id, m3 * ORE_UNITS_PER_M3 * s.yieldMul);
+      push(id, m3 * unitsPerM3(id) * s.yieldMul);
     }
-    if (res.rockM3 > 0) push(ROCK_ID, res.rockM3 * ROCK_UNITS_PER_M3);
+    if (res.rockM3 > 0) push(ROCK_ID, res.rockM3 * unitsPerM3(ROCK_ID));
   }
 
   function collectOre(res, toShip = false, gainMul = 1) {
@@ -130,7 +129,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     for (const [id, m3] of Object.entries(res.ore)) {
       const it = ITEMS[id];
       if (!it) continue;
-      oreAcc[id] = (oreAcc[id] || 0) + m3 * ORE_UNITS_PER_M3 * s.yieldMul * gainMul;
+      oreAcc[id] = (oreAcc[id] || 0) + m3 * unitsPerM3(id) * s.yieldMul * gainMul;
       const n = Math.floor(oreAcc[id]);
       if (n <= 0) continue;
       oreAcc[id] -= n;
@@ -149,10 +148,10 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     // left behind (no warning: rock is cheap and everywhere).
     if (res.rockM3 > 0) {
       const it = ITEMS[ROCK_ID];
-      rockAcc += res.rockM3 * ROCK_UNITS_PER_M3;
+      rockAcc += res.rockM3 * unitsPerM3(ROCK_ID);
       const n = Math.floor(rockAcc);
       if (n > 0) {
-        rockAcc = 0;
+        rockAcc -= n;
         let added = 0;
         let full = false;
         for (let k = 0; k < n; k++) {
@@ -174,50 +173,9 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     }
   }
 
-  // Tool tank bonus: every hit lets the tank in the tool take in extra ore
-  // (up to its kg rating) out of the vein that was hit. The share comes off
-  // the vein's remaining ore, so tanks never create ore out of nothing; on
-  // plain rock the tank adds the same weight in stone.
-  function applyTankBonus(res, tankKg, s) {
-    if (!(tankKg > 0)) return;
-    const { world } = env();
-    const veins = world && world.terrain && world.terrain.veins;
-    const ore = res.ore || {};
-    let totalM3 = 0;
-    for (const id of Object.keys(ore)) if (ITEMS[id] && ore[id] > 0) totalM3 += ore[id];
-    if (totalM3 > 0) {
-      const unitPerM3 = ORE_UNITS_PER_M3 * (s.yieldMul || 1);
-      for (const id of Object.keys(ore)) {
-        const it = ITEMS[id];
-        if (!it || !(ore[id] > 0)) continue;
-        // share of the tank that matches this hit's ore mix, in pieces → m³ of vein
-        let m3 = (tankKg * (ore[id] / totalM3) / it.weight) / unitPerM3;
-        if (veins) {
-          let avail = 0;
-          for (const v of veins) if (v.key === id && v.remaining > 0.01) avail += v.remaining;
-          if (m3 > avail) m3 = avail;
-          let take = m3;
-          for (const v of veins) {
-            if (take <= 0) break;
-            if (v.key !== id || v.remaining <= 0.01) continue;
-            const d = Math.min(v.remaining, take);
-            v.remaining -= d; take -= d;
-          }
-        }
-        if (m3 > 1e-4) ore[id] += m3;
-      }
-    } else if (res.rockM3 > 0) {
-      const rock = ITEMS[ROCK_ID];
-      res.rockM3 += (tankKg / rock.weight) / ROCK_UNITS_PER_M3;
-    }
-  }
-
   function onDig(res) {
     state.stats.dug = (state.stats.dug || 0) + res.dugM3;
     addProgress(res.dugM3);
-    // The tank built into the active tool takes in extra ore from the hit vein.
-    const s = stats();
-    applyTankBonus(res, (s.toolTanks && s.toolTanks[activeToolId()]) || 0, s);
     collectOre(res, false, 1);
   }
 

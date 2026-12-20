@@ -1,6 +1,6 @@
 import {
-  ITEMS, ITEM_ORDER, TOOLS, SHIP_GUNS, getStats, toolStats, runClock, runTotal, cargoWeight, cargoMaxFor,
-  shipCargoKg, shipCargoValue,
+  ITEMS, ITEM_ORDER, TOOLS, SHIP_GUNS, getStats, toolStats, runClock, runTotal, runDeadline, runIsImpact, CONTRACT_DAYS,
+  cargoWeight, cargoMaxFor, shipCargoKg, shipCargoValue,
 } from './data.js';
 import { updateMenuCamera, waypointData, radarData } from './hud-data.js';
 import { SHIP_KINDS, SHIP_COLORS } from './game-actions.js';
@@ -36,6 +36,8 @@ export function createLoop(ctx) {
     const t = state.elapsed;
     const stats = getStats(state.upgrades, state.custom, state.asteroidLevel);
     const approaching = (state.asteroidLevel || 0) === 0;
+    const impactEarth = runIsImpact(state);
+    const deadlineDays = runDeadline(state) || CONTRACT_DAYS;
     const { world, player, interior, ui, touch, camera, renderer } = env();
     if (!world || !renderer) return;
     if (player) player.state.freeMouse = state.mode === 'playing' && !isTouchOn() && document.pointerLockElement !== getCanvas();
@@ -45,8 +47,8 @@ export function createLoop(ctx) {
     const total = runTotal(state);
     const radarRange = RADAR_RANGE * (stats.scannerMul || 1);
 
-    // Contract expired (120 days by default) while the asteroid is still not
-    // fully mined: the run fails instead of silently continuing at day 120.
+    // Countdown or contract expired (90 days on the first asteroid, 120 days on
+    // later contracts) while the rock is still not fully mined: the run fails.
     if ((state.mode === 'playing' || state.mode === 'inside' || state.mode === 'station')
       && clock.impactIn != null && clock.impactIn <= 0 && state.progress < total - 0.5) {
       if (contractFailed) contractFailed();
@@ -57,7 +59,7 @@ export function createLoop(ctx) {
     if (state.mode === 'playing') {
       state.stats.playtime += dt;
       player.update(dt, stats, state.settings);
-      world.setEarthDay(clock.day, approaching);
+      world.setEarthDay(clock.day, approaching, deadlineDays);
       world.update(dt, t, player.pos, 'play');
       actions.tickToasts(dt);
       actions.updateShipGuns(dt, stats);
@@ -69,7 +71,7 @@ export function createLoop(ctx) {
       // Compass heading: 0° = north (spawn view), rising clockwise as the view turns right.
       const heading = ((((Math.PI - player.state.yaw) * 180) / Math.PI) % 360 + 360) % 360;
       ui.updateHUD({
-        remaining: total - state.progress, day: clock.day, impactIn: clock.impactIn,
+        remaining: total - state.progress, day: clock.day, impactIn: clock.impactIn, impactEarth,
         shiftM3: state.shiftM3, credits: state.credits, heading,
         cool: { frac: player.state.coolFrac || 0, active: !!player.state.coolActive, heat: player.state.heatFrac || 0 },
         airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul), airFrac: player.oxygen / stats.o2Max,
@@ -93,9 +95,9 @@ export function createLoop(ctx) {
     } else if (state.mode === 'inside' || state.mode === 'station') {
       state.stats.playtime += dt;
       actions.updateShipGuns(dt, stats);
-      world.setEarthDay(clock.day, approaching);
+      world.setEarthDay(clock.day, approaching, deadlineDays);
       world.update(dt, t, player.pos, 'station');
-      const board = { remaining: total - state.progress, day: clock.day, impactIn: clock.impactIn, shiftM3: state.shiftM3, frac: state.progress / Math.max(1, total), approach: approaching, mult: stats.contractMul || 1, contractMul: stats.contractMul || 1 };
+      const board = { remaining: total - state.progress, day: clock.day, impactIn: clock.impactIn, impactEarth, days: deadlineDays, shiftM3: state.shiftM3, frac: state.progress / Math.max(1, total), approach: approaching, mult: stats.contractMul || 1, contractMul: stats.contractMul || 1 };
       interior.update(dt, t, board);
       if (state.mode === 'inside') {
         const weight = cargoWeight(state.cargo);

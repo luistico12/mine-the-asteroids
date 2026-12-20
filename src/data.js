@@ -7,10 +7,11 @@ export const SETTINGS_KEY = 'mine-the-asteroids-settings-v1';
 // times on the big counter so a session shows real progress.
 export const ASTEROID_TOTAL = 5000000;
 export const PROGRESS_PER_M3 = 500;
-// Mining contract: 4 months (120 days) per asteroid. Only the first asteroid
-// approaches Earth; later asteroids stay put, but the contract clock remains.
+// The first asteroid (normal mode) flies towards Earth: 90 days until impact.
+// Later asteroids stay far out in space and are mining contracts of 4 months
+// (120 days) each.
+export const IMPACT_DAYS = 90;
 export const CONTRACT_DAYS = 120;
-export const IMPACT_DAYS = CONTRACT_DAYS;
 // Every new asteroid multiplies all sale income by this step (×1.00, ×1.25 …).
 export const MONEY_MULT_STEP = 0.25;
 export const moneyMultiplier = (asteroidLevel = 0) => 1 + MONEY_MULT_STEP * Math.max(0, Math.floor(asteroidLevel || 0));
@@ -61,6 +62,12 @@ export const ITEMS = {
 };
 
 export const ITEM_ORDER = ['gestein', 'eis', 'eisen', 'kobalt', 'gold', 'amethyst', 'kryo', 'smaragd', 'rubin', 'plasmit'];
+
+// Mining yield: one dug cubic metre of rock or ore fills exactly 1 kg of
+// cargo (before yield bonuses). The holds count whole pieces, so every
+// material yields (1 kg / its piece weight) pieces per cubic metre.
+export const KG_PER_M3 = 1;
+export const unitsPerM3 = (id) => KG_PER_M3 / ITEMS[id].weight;
 
 // Ship cargo: everything the station's guns dig lands in its own hold. The
 // guns cut compact blocks, so plain stone is the expensive bulk good here.
@@ -150,18 +157,18 @@ export const TOOLS = [
 ];
 
 // Suit hold + tool tanks: the suit itself carries CARGO_BASE_KG. Every tool
-// has a tank on top of that, raised by one shared upgrade path (50 kg at the
-// start, 300 kg at level 1, +125 kg per further level up to 800 kg). Each tool
+// has a tank on top of that, raised by one shared upgrade path (10 kg at the
+// start, 60 kg at level 1, +25 kg per further level up to 160 kg). Each tool
 // also has its own tank that adds a percentage on top – better tools get more
 // percent and cost more per level. The active tool's tank is the extra cargo
 // capacity shown in the HUD and used for collecting.
 export const CARGO_BASE_KG = 46.4;
 export const TOOL_TANK_ALL_ID = 'werkzeugtanks';
 export const TOOL_TANKS = TOOLS.map((t) => ({ id: `tank_${t.id}`, tool: t.id, name: `${t.name}-Tank`, icon: 'tank' }));
-export const TOOL_TANK_BASE_KG = 50;
-export const TOOL_TANK_FIRST_KG = 300;
-export const TOOL_TANK_STEP_KG = 125;
-export const TOOL_TANK_PCT = [50, 75, 100, 125, 150, 200];
+export const TOOL_TANK_BASE_KG = 10;
+export const TOOL_TANK_FIRST_KG = 60;
+export const TOOL_TANK_STEP_KG = 25;
+export const TOOL_TANK_PCT = [10, 15, 20, 25, 30, 40];
 export const TOOL_TANK_COST = [420, 650, 950, 1400, 2100, 3200];
 export const toolTankKg = (level = 0) => {
   const l = Math.max(0, Math.floor(level || 0));
@@ -214,7 +221,7 @@ const tankUpgrade = (t, i) => {
   const pct = TOOL_TANK_PCT[i] || 20;
   return {
     id: tk.id, cat: 'werkzeuge', name: tk.name, icon: 'tank', max: 5, baseCost: TOOL_TANK_COST[i] || 420, costMul: 1.75, reqTool: t.id, tank: true, tankPct: pct,
-    desc: `Ein größerer Zusatztank für ${t.name}: Jede Stufe erhöht das Tankvolumen um ${pct} % – zusätzlich zu den gemeinsamen Werkzeugtanks. Mehr Tankvolumen heißt mehr Frachtkapazität und mehr Aufnahme pro Hieb.`,
+    desc: `Ein größerer Zusatztank für ${t.name}: Jede Stufe erhöht das Tankvolumen um ${pct} % – zusätzlich zu den gemeinsamen Werkzeugtanks. Mehr Tankvolumen heißt mehr Frachtkapazität.`,
     now: (l) => `+${pct * l} % Tank`, next: (l) => `+${pct * (l + 1)} % Tank`,
   };
 };
@@ -235,7 +242,7 @@ export const UPGRADES = [
   toolUpgrade(TOOLS[5], 58000),
   // --- Werkzeuge: gemeinsamer Tank-Pfad für alle Werkzeuge ---
   { id: TOOL_TANK_ALL_ID, cat: 'werkzeuge', name: 'Werkzeugtanks', icon: 'tank', max: 5, baseCost: 900, costMul: 2.0, tank: true,
-    desc: `Ein Satz großer Werkzeugtanks für alle Werkzeuge. Der Tank des aktiven Werkzeugs kommt zur Frachtkapazität des Anzugs (${CARGO_BASE_KG.toString().replace('.', ',')} kg) hinzu und saugt bei jedem Hieb bis zu ${toolTankKg(1)} kg Erz aus der getroffenen Ader. Stufe 1 bringt ${toolTankKg(1)} kg Tank, jede weitere +${TOOL_TANK_STEP_KG} kg bis ${toolTankKg(5)} kg.`,
+    desc: `Ein Satz größerer Werkzeugtanks für alle Werkzeuge. Der Tank des aktiven Werkzeugs kommt zur Frachtkapazität des Anzugs (${CARGO_BASE_KG.toString().replace('.', ',')} kg) hinzu. Stufe 1 bringt ${toolTankKg(1)} kg Tank, jede weitere +${TOOL_TANK_STEP_KG} kg bis ${toolTankKg(5)} kg.`,
     now: (l) => tankNow(l), next: (l) => tankNext(l) },
   // --- Werkzeuge: Zusatztanks je Werkzeug (Prozent) ---
   ...TOOLS.map((t, i) => tankUpgrade(t, i)),
@@ -379,10 +386,16 @@ export function runTotal(state) {
   const level = Math.max(0, Math.floor((state && state.asteroidLevel) || 0));
   return Math.round(base * (1 + 0.5 * level));
 }
+// Normal mode: the first asteroid reaches Earth after 90 days, every later
+// asteroid is a 120-day mining contract. Custom mode uses its own deadline.
 export function runDeadline(state) {
   const c = state && state.custom;
-  if (!c) return IMPACT_DAYS;
-  return c.deadlineOn ? Math.max(1, Math.round(c.days || IMPACT_DAYS)) : null;
+  if (!c) return Math.max(0, Math.floor((state && state.asteroidLevel) || 0)) > 0 ? CONTRACT_DAYS : IMPACT_DAYS;
+  return c.deadlineOn ? Math.max(1, Math.round(c.days || CONTRACT_DAYS)) : null;
+}
+// True while the asteroid is heading for Earth (normal mode, first asteroid).
+export function runIsImpact(state) {
+  return !(state && state.custom) && Math.max(0, Math.floor((state && state.asteroidLevel) || 0)) === 0;
 }
 export function difficultyOf(state) {
   const c = state && state.custom;
@@ -488,7 +501,11 @@ export function asteroidClock(progress, restDays = 0, total = ASTEROID_TOTAL, im
   // Every night slept in the crew cabin moves the calendar one day ahead.
   const away = Math.max(0, Math.floor(restDays || 0));
   if (!impactDays) return { day: 1 + away, impactIn: null, frac };
-  const day = 1 + Math.min(impactDays - 1, Math.floor(frac * impactDays) + away);
+  // Digging never uses up the last day on its own: the deadline day is only
+  // reached by sleeping (or by finishing the asteroid, which wins the run),
+  // so a nearly finished asteroid can still be completed.
+  const digDay = Math.floor(frac * Math.max(1, impactDays - 1));
+  const day = 1 + Math.min(impactDays - 1, digDay + away);
   return { day, impactIn: Math.max(0, impactDays - day), frac };
 }
 export function runClock(state) {

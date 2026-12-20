@@ -84,7 +84,7 @@
 
         <div class="na-counter">
           <div class="na-remaining"><b id="hud-remaining">5 000 000</b><span>m³</span></div>
-          <div class="na-day">TAG <span id="hud-day">1</span><span id="hud-impact-wrap"> · VERTRAG IN <span id="hud-impact">119</span> TAGEN</span><span id="hud-mult-wrap" class="hidden"> · GELD ×<span id="hud-mult">1,00</span></span></div>
+          <div class="na-day">TAG <span id="hud-day">1</span><span id="hud-impact-wrap"> · <span id="hud-impact-label">EINSCHLAG</span> IN <span id="hud-impact">89</span> TAGEN</span><span id="hud-mult-wrap" class="hidden"> · GELD ×<span id="hud-mult">1,00</span></span></div>
           <div class="na-shift" id="hud-shift">−0 m³ in dieser Schicht</div>
         </div>
 
@@ -131,7 +131,7 @@
         <div class="na-panel na-cargo">
           <div class="na-cargo-row"><span class="na-cargo-title">CARGO</span><b id="hud-cargo-w">0,0 kg</b></div>
           <div class="na-bar na-bar-cargo"><i id="hud-cargo-bar"></i></div>
-          <div class="na-cargo-sub"><span id="hud-weight-max">max. 96,4 kg</span><span class="na-ores" id="hud-ore-row"></span></div>
+          <div class="na-cargo-sub"><span id="hud-weight-max">max. 56,4 kg</span><span class="na-ores" id="hud-ore-row"></span></div>
           <div class="na-cargo-row na-ship-row"><span class="na-cargo-title">LAGER</span><b id="hud-ship-val">0 / 800 kg</b></div>
           <div class="na-ship-bars" id="hud-ship-row"></div>
         </div>
@@ -208,7 +208,7 @@
           <div class="ng-choices" id="newgame-choices">
             <button class="ng-choice selected" data-choice="standard" type="button">
               <b>Standard-Spiel</b>
-              <span>5 000 000 m³ · 4 Monate Bergbauvertrag (120 Tage) · Schwierigkeit Normal</span>
+              <span>5 000 000 m³ · 90 Tage bis zum Einschlag · Schwierigkeit Normal</span>
             </button>
             <button class="ng-choice" data-choice="custom" type="button">
               <b>Custom-Modus</b>
@@ -329,7 +329,7 @@
           <span class="zzz zzz-c" aria-hidden="true">Z</span>
           <div class="sleep-moon" aria-hidden="true"></div>
           <h2>SCHLAFPAUSE</h2>
-          <p>Du schläfst in der Koje der NA-1. Sauerstoff und Jetpack werden aufgefüllt – der Bergbauvertrag rückt einen Tag näher.</p>
+          <p>Du schläfst in der Koje der NA-1. Sauerstoff und Jetpack werden aufgefüllt – die Zeit rückt einen Tag näher.</p>
           <div class="sleep-progress"><i id="sleep-fill"></i></div>
           <div class="sleep-days"><span>TAG <b id="sleep-day">1</b></span><span class="sleep-arrow">→</span><span>TAG <b id="sleep-next">2</b></span></div>
           <div class="sleep-hint"><span class="key">Enter</span> Aufwachen</div>
@@ -402,8 +402,8 @@
       <div id="fail-overlay" class="overlay hidden">
         <div class="respawn-card win-card paper-card" role="dialog" aria-modal="true" aria-label="Vertrag gescheitert">
           <div class="respawn-icon" id="fail-icon"></div>
-          <h2>VERTRAG GESCHEITERT</h2>
-          <p id="fail-text">Die Vertragszeit ist abgelaufen – der Asteroid ist noch nicht vollständig abgebaut.</p>
+          <h2 id="fail-title">VERTRAG GESCHEITERT</h2>
+          <p id="fail-text">Die Zeit ist abgelaufen – der Asteroid ist noch nicht vollständig abgebaut.</p>
           <div class="win-stats" id="fail-stats"></div>
           <div class="buy-row confirm-row">
             <button class="btn btn-yellow" id="fail-retry">Letzten Spielstand laden</button>

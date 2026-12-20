@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { IMPACT_DAYS } from './data.js';
 
 // Shared orbital geometry of station NA-1 around asteroid 2037 XK.
 // The station circles the rock like a satellite on an inclined polar orbit
@@ -61,10 +62,12 @@ export function earthDrift(theta) {
   return { x: Math.sin(phi), y: Math.cos(phi) - 1 };
 }
 
-// Earth approaches the asteroid a little every day: f = 0 on day 1, 1 on
-// contract day. dist shrinks the distance, scale grows the apparent size.
+// Earth approaches the asteroid a little every day: f = 0 on day 1, 1 on the
+// last day of the countdown (90 days on the first asteroid, 120 on contract
+// asteroids). dist shrinks the distance, scale grows the apparent size.
 // Later asteroids are far away from Earth: the approach holds at its start.
-export function earthDayParams(day, approaching = true) {
-  const f = approaching ? Math.max(0, Math.min(1, ((day || 1) - 1) / 119)) : 0;
+export function earthDayParams(day, approaching = true, days = IMPACT_DAYS) {
+  const span = Math.max(1, (days || IMPACT_DAYS) - 1);
+  const f = approaching ? Math.max(0, Math.min(1, ((day || 1) - 1) / span)) : 0;
   return { f, dist: 1 - 0.27 * f, scale: 0.84 + 0.4 * f };
 }

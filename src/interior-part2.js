@@ -116,10 +116,12 @@ export function interiorPart2(S) {
   let boardKey = '';
   const drawBoard = (info) => {
     const remaining = info ? info.remaining : 5000000, day = info ? info.day : 1;
-    const impactIn = info ? info.impactIn : 119, shift = info ? info.shiftM3 : 0;
+    const impactIn = info ? info.impactIn : 89, shift = info ? info.shiftM3 : 0;
+    const word = info && info.impactEarth === false ? 'VERTRAG' : 'EINSCHLAG';
+    const deadTxt = impactIn == null ? 'OHNE DEADLINE' : `${word} IN ${impactIn} TAGEN`;
     const frac = info && info.frac != null ? info.frac : 0;
     const contractMul = info && info.mult ? info.mult : 1;
-    const key = `${Math.round(remaining)}|${day}|${impactIn}|${Math.round(shift)}|${contractMul.toFixed(2)}`;
+    const key = `${Math.round(remaining)}|${day}|${deadTxt}|${Math.round(shift)}|${contractMul.toFixed(2)}`;
     if (key === boardKey) return;
     boardKey = key;
     const g = boardCanvas.getContext('2d'), w = boardCanvas.width, h = boardCanvas.height;
@@ -131,7 +133,7 @@ export function interiorPart2(S) {
     g.fillStyle = '#f6fbff'; g.font = '800 112px sans-serif';
     g.fillText(`${fmtSpace(remaining)} m³`, w / 2, 152);
     g.fillStyle = '#ffb14a'; g.font = '700 36px sans-serif';
-    g.fillText(`TAG ${day} · VERTRAG IN ${impactIn} TAGEN`, w / 2, 240);
+    g.fillText(`TAG ${day} · ${deadTxt}`, w / 2, 240);
     g.fillStyle = '#25405a'; roundRect(g, 110, 280, w - 220, 26, 12); g.fill();
     const fw = Math.max(18, (w - 220) * clamp(frac, 0, 1));
     g.fillStyle = '#ffb14a'; roundRect(g, 110, 280, fw, 26, 12); g.fill();
@@ -189,7 +191,8 @@ export function interiorPart2(S) {
     g.fillStyle = 'rgba(120,170,200,0.25)'; roundRect(g, bx, by, bw, bh, 6); g.fill();
     g.fillStyle = '#ffb14a'; roundRect(g, bx, by, Math.max(10, bw * Math.max(0.012, frac)), bh, 6); g.fill();
     g.textAlign = 'left'; g.font = '600 15px "Nunito", Arial, sans-serif'; g.fillStyle = '#a9c2d4';
-    g.fillText(`TAG ${info.day} · VERTRAG IN ${info.impactIn} TAGEN · SCHICHT −${fmtSpace(info.shiftM3)} m³${info.mult > 1.001 ? ` · GELD ×${info.mult.toFixed(2).replace('.', ',')}` : ''}`, bx, 80);
+    const deadTxt = info.impactIn == null ? 'OHNE DEADLINE' : `${info.impactEarth === false ? 'VERTRAG' : 'EINSCHLAG'} IN ${info.impactIn} TAGEN`;
+    g.fillText(`TAG ${info.day} · ${deadTxt} · SCHICHT −${fmtSpace(info.shiftM3)} m³${info.mult > 1.001 ? ` · GELD ×${info.mult.toFixed(2).replace('.', ',')}` : ''}`, bx, 80);
     g.textAlign = 'right'; g.font = '700 15px "Nunito", Arial, sans-serif'; g.fillStyle = 'rgba(143,212,242,0.8)';
     g.fillText('NA-1 · PANORAMAFENSTER', W - 30, H - 26);
 

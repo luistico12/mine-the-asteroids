@@ -3,7 +3,7 @@ import {
   ITEMS, ITEM_ORDER, TOOLS, CATEGORIES, CATEGORY_TITLES, UPGRADES, UPGRADE_BY_ID, TOTAL_UPGRADE_LEVELS,
   ASTEROID_TOTAL, upgradeCost, runClock, runTotal, isUnlocked, toolStats,
   cargoWeight, cargoValueOf, shipCargoKg, shipCargoValue, shipDayPrice, dayPrice, dayPriceMul, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
-  SIZE_PRESETS, DAY_PRESETS, DIFFICULTIES, DEFAULT_CUSTOM, SAVE_SLOTS, moneyMultiplier, CONTRACT_DAYS,
+  SIZE_PRESETS, DAY_PRESETS, DIFFICULTIES, DEFAULT_CUSTOM, SAVE_SLOTS, moneyMultiplier, CONTRACT_DAYS, runIsImpact,
 } from './data.js';
 import { listSaves, getLastSlot, lastSaveInfo } from './persistence.js';
 import { audio } from './audio.js';
@@ -161,7 +161,7 @@ export function createUI(handlers) {
         return `<div class="slot-row empty ${i === ui.savesIndex ? 'selected' : ''}" data-slot="${i}"><button class="slot-pick" data-slot="${i}"><span class="slot-num">SPIELSTAND ${i + 1}</span><span class="slot-empty">Leer · Neues Spiel starten</span></button></div>`;
       }
       const tag = s.custom ? 'CUSTOM' : 'STANDARD';
-      const deadline = s.impactIn == null ? 'OHNE DEADLINE' : `VERTRAG IN ${s.impactIn} TAGEN`;
+      const deadline = s.impactIn == null ? 'OHNE DEADLINE' : `${s.impactEarth ? 'EINSCHLAG' : 'VERTRAG'} IN ${s.impactIn} TAGEN`;
       return `<div class="slot-row ${i === ui.savesIndex ? 'selected' : ''}" data-slot="${i}"><button class="slot-pick" data-slot="${i}"><span class="slot-num">SPIELSTAND ${i + 1} <span class="slot-tag">${tag}</span></span><span class="slot-main">TAG ${s.day} · ${deadline} · ${fmtDuration(s.playtime)} gespielt</span><span class="slot-meta">${fmtInt(s.credits)} cr · ${fmtSpace(s.total)} m³ · gespeichert: ${fmtDate(s.savedAt)}</span></button><button class="slot-del" data-del="${i}" aria-label="Spielstand ${i + 1} löschen">Löschen</button></div>`;
     }).join('');
   };
@@ -764,7 +764,8 @@ export function createUI(handlers) {
     const clock = runClock(st);
     const total = runTotal(st);
     const remaining = Math.max(0, total - (st.progress || 0));
-    const head = clock.impactIn == null ? `TAG ${clock.day} · OHNE DEADLINE` : `TAG ${clock.day} · VERTRAG IN ${clock.impactIn} TAGEN`;
+    const word = runIsImpact(st) ? 'EINSCHLAG' : 'VERTRAG';
+    const head = clock.impactIn == null ? `TAG ${clock.day} · OHNE DEADLINE` : `TAG ${clock.day} · ${word} IN ${clock.impactIn} TAGEN`;
     const customTag = st.custom ? ' · CUSTOM-MODUS' : '';
     const mult = moneyMultiplier(st.asteroidLevel || 0);
     const multTag = mult > 1.001 ? ` · Geld-Multiplikator ×${mult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '';
@@ -875,7 +876,8 @@ export function createUI(handlers) {
     if (wt) wt.textContent = `${fmtSpace(total)} m³ Gestein sind gebrochen! Als Nächstes wartet ein noch größerer Asteroid mit ${fmtSpace(nextTotal)} m³.`;
     const ww = $('win-warn');
     if (ww) ww.textContent = `Ein Wurmloch zieht dich zum nächsten Asteroiden: Upgrades, Waren und Credits gehen verloren – nur der Geld-Multiplikator bleibt (danach ×${nextMult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}).`;
-    const days = stats.days === undefined ? CONTRACT_DAYS : stats.days;
+    // Later asteroids are always 120-day contracts; custom runs keep their own deadline.
+    const days = stats.custom ? stats.days : CONTRACT_DAYS;
     const contractTxt = days == null ? 'Ohne Deadline' : (days === CONTRACT_DAYS ? `${CONTRACT_DAYS} Tage (4 Monate)` : `${days} Tage`);
     $('win-stats').innerHTML = `Spielzeit: <b>${fmtDuration(stats.playtime)}</b> · Abgebaut: <b>${fmtSpace(stats.dug)} m³</b><br>Schiffsgeschütze: <b>${fmtSpace(stats.shipDug)} m³</b> · Verdient: <b>${fmtInt(stats.earned)} cr</b><br>Nächster Vertrag: <b>${contractTxt}</b> · Neuer Geld-Multiplikator: <b>×${nextMult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>`;
     const wb = $('win-continue');
@@ -890,9 +892,18 @@ export function createUI(handlers) {
   ui.showFail = (stats) => {
     ui.mode = 'failed';
     const days = stats.days;
-    const timeTxt = days == null ? 'Die Vertragszeit ist abgelaufen' : `Die Vertragszeit von ${days} Tagen ist abgelaufen`;
+    const impact = !!stats.impactEarth;
+    const title = $('fail-title');
+    if (title) {
+      title.textContent = impact ? 'ASTEROID EINGESCHLAGEN' : 'VERTRAG GESCHEITERT';
+      if (title.parentElement) title.parentElement.setAttribute('aria-label', impact ? 'Asteroid eingeschlagen' : 'Vertrag gescheitert');
+    }
+    const timeTxt = days == null ? 'Die Vertragszeit ist abgelaufen'
+      : impact ? `Die ${days} Tage sind abgelaufen` : `Die Vertragszeit von ${days} Tagen ist abgelaufen`;
     const ft = $('fail-text');
-    if (ft) ft.textContent = `${timeTxt} – auf Asteroid ${(stats.level || 0) + 1} sind noch ${fmtSpace(stats.remaining)} m³ Gestein übrig. Der Bergbauvertrag ist gescheitert.`;
+    if (ft) ft.textContent = impact
+      ? `${timeTxt} – Asteroid 2037 XK ist auf der Erde eingeschlagen. Es sind noch ${fmtSpace(stats.remaining)} m³ Gestein übrig.`
+      : `${timeTxt} – auf Asteroid ${(stats.level || 0) + 1} sind noch ${fmtSpace(stats.remaining)} m³ Gestein übrig. Der Bergbauvertrag ist gescheitert.`;
     const mult = moneyMultiplier(stats.level || 0);
     $('fail-stats').innerHTML = `Spielzeit: <b>${fmtDuration(stats.playtime)}</b> · Abgebaut: <b>${fmtSpace(stats.dug)} m³</b> · Verdient: <b>${fmtInt(stats.earned)} cr</b><br>${stats.day != null ? `Tag <b>${stats.day}</b> · ` : ''}Geld-Multiplikator: <b>×${mult.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>`;
     const retry = $('fail-retry');

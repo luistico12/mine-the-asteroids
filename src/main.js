@@ -17,7 +17,7 @@ import { loadSettings, saveSettings, applySave, writeSave, saveInfo as saveInfoO
 import { buildStationInterior } from './stationInterior.js';
 import { audio } from './audio.js';
 import {
-  TOOLS, getStats, runClock, runTotal, runDeadline, DEFAULT_SETTINGS, fmtSpace, moneyMultiplier,
+  TOOLS, getStats, runClock, runTotal, runDeadline, runIsImpact, DEFAULT_SETTINGS, fmtSpace, moneyMultiplier,
 } from './data.js';
 import { updateMenuCamera } from './hud-data.js';
 import { createGameActions } from './game-actions.js';
@@ -332,9 +332,9 @@ function winGame() {
   });
 }
 
-// Contract expired (120 days on the default rules) before the asteroid was
-// fully mined. The run is lost; nothing is saved, so the last save stays
-// playable from the pause menu / main menu.
+// Countdown or contract expired (90 days on the first asteroid, 120 days on
+// later contracts) before the asteroid was fully mined. The run is lost;
+// nothing is saved, so the last save stays playable from the menus.
 function contractFailed() {
   if (state.failed) return;
   state.failed = true;
@@ -357,7 +357,7 @@ function contractFailed() {
   ui.setPrompt(null);
   const clock = runClock(state);
   ui.showFail({
-    day: clock.day, days: runDeadline(state), playtime: state.stats.playtime, dug: state.stats.dug || 0,
+    day: clock.day, days: runDeadline(state), impactEarth: runIsImpact(state), playtime: state.stats.playtime, dug: state.stats.dug || 0,
     earned: state.stats.earned || 0, remaining: Math.max(0, runTotal(state) - state.progress),
     level: state.asteroidLevel || 0, hasSave: !!lastSaveInfo(),
   });
@@ -558,7 +558,7 @@ async function boot() {
   ui = createUI(handlers);
   const tips = [
     'Tipp: Mit E an einer der vier Lander-Luken fliegst du zur Raumstation NA-1. Dort läufst du durch den Hangar zu den Terminals: Handel, Lager, Werkstatt, Anzug und Schiffsbau.',
-    'Tipp: Jeder Bergbauvertrag läuft 4 Monate (120 Tage). Nur der erste Asteroid rast auf die Erde zu – die weiteren bleiben weit draußen, aber die Vertragszeit läuft trotzdem.',
+    'Tipp: Der erste Asteroid rast in 90 Tagen auf die Erde zu. Jeder weitere Asteroid ist ein Bergbauvertrag über 120 Tage (4 Monate) – er bleibt weit draußen, die Erde kommt ihm nicht näher.',
     'Tipp: Die Luft geht überall auf dem Asteroiden aus – nur an Bord der Raumstation wird sie wieder aufgefüllt.',
     'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst am Lander auf.',
     'Tipp: An Bord der Station verkauft die Handelsrakete mit einem Klick die gesamte Fracht – Gestein und alle Erz-Sorten auf einmal – zum Tageskurs an die Erde. Die Preise beim Handelsterminal ändern sich jeden Tag; ein Blick auf die Pfeile lohnt sich.',
@@ -566,7 +566,7 @@ async function boot() {
     'Tipp: Der Ring auf dem Fels zeigt genau den Bereich, den dein Werkzeug abbaut. Triffst du eine Wand oder den Boden eines Stollens, gräbst du Tunnel in den Fels – der Fels darüber bleibt stehen. Halte die Maustaste gedrückt: Nach kurzer Zeit wird der Cooldown des Werkzeugs immer kürzer.',
     'Tipp: Der Vorschlaghammer und die weiteren Werkzeuge stehen in der Werkstatt schon ab dem ersten Tag zum Kauf bereit – du musst nicht erst mit der Spitzhacke anfangen.',
     'Tipp: Am freistehenden Holo-Terminal im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein – alles, was sie abbauen, landet im Schiffslager und wird als großer Posten verkauft.',
-    'Tipp: Am Lagerterminal lagerst und verkaufst du alles, was die Schiffsgeschütze abbauen – in Kilogramm. Die Lagertanks fassen Stufe für Stufe viele Tonnen mehr. Jeder Werkzeug-Tank vergrößert die Frachtkapazität deines Anzugs und nimmt bei jedem Hieb zusätzlich Erz aus der getroffenen Ader auf.',
+    'Tipp: Am Lagerterminal lagerst und verkaufst du alles, was die Schiffsgeschütze abbauen – in Kilogramm. Die Lagertanks fassen Stufe für Stufe viele Tonnen mehr. Jeder Werkzeug-Tank vergrößert die Frachtkapazität deines Anzugs. Ein abgebauter Kubikmeter bringt 1 kg Fracht.',
     'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt. Die Raumstation NA-1 umkreist den Fels auf einer sichtbaren Bahn, und die Erde wandert auf ihrer eigenen Bahn um ihn herum – nur auf dem ersten Asteroiden kommt sie ihm jeden Tag näher.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Erzadern sind über die ganze Oberfläche verstreut, wertvolle Erze sind selten und stecken tief im Fels.',
   ];

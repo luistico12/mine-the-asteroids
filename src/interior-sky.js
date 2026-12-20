@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildEarth } from './atmosphere.js';
 import { createStarField, createNebulaDome, makeNebulaTexture } from './space-fx.js';
 import { earthDayParams } from './orbit.js';
+import { IMPACT_DAYS } from './data.js';
 
 // Space panorama seen through the station windows: layered colourful nebulae,
 // shader star fields, sun glow and Earth. There is no ringed planet in the
@@ -54,9 +55,9 @@ export function buildInteriorSky(S) {
 }
 
 // Position + scale of Earth for a given orbit phase and mission day.
-export function placeInteriorEarth(earth, drift, day, outPos, approaching = true) {
+export function placeInteriorEarth(earth, drift, day, outPos, approaching = true, days = IMPACT_DAYS) {
   if (!earth) return 1;
-  const p = earthDayParams(day, approaching);
+  const p = earthDayParams(day, approaching, days);
   outPos.set(
     (EARTH_BASE.x + drift.x * EARTH_DRIFT_X) * p.dist,
     (EARTH_BASE.y + drift.y * EARTH_DRIFT_Y) * p.dist,

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildEarth } from './atmosphere.js';
 import { createStarField, createNebulaDome, makeNebulaTexture } from './space-fx.js';
 import { earthDayParams, ASTEROID_CENTER, ORBIT_START_THETA } from './orbit.js';
+import { IMPACT_DAYS } from './data.js';
 
 export const EARTH_POS = new THREE.Vector3(-230, 210, 560);
 export const UP = new THREE.Vector3(0, 1, 0);
@@ -26,10 +27,10 @@ export function buildSky({ scene, T, regTex }) {
   const earth = earthRig.group;
   // Earth circles the asteroid on its own orbit: its base position turns
   // around the asteroid's vertical axis as the station's orbit phase grows.
-  let orbitTheta = ORBIT_START_THETA, dayNow = 1, approaching = true;
+  let orbitTheta = ORBIT_START_THETA, dayNow = 1, approaching = true, daysNow = IMPACT_DAYS;
   const _rel = new THREE.Vector3();
   const applyEarth = () => {
-    const p = earthDayParams(dayNow, approaching);
+    const p = earthDayParams(dayNow, approaching, daysNow);
     _rel.copy(EARTH_POS).sub(ASTEROID_CENTER);
     const d = orbitTheta - ORBIT_START_THETA;
     const c = Math.cos(d), s = Math.sin(d);
@@ -56,9 +57,10 @@ export function buildSky({ scene, T, regTex }) {
       nebula.update(t); nebA.update(t); nebB.update(t);
       nebula.mesh.rotation.y += dt * 0.0012; nebA.mesh.rotation.y -= dt * 0.0016; nebB.mesh.rotation.y += dt * 0.001;
     },
-    setEarthDay(day, approach = true) {
+    setEarthDay(day, approach = true, days) {
       dayNow = day;
       approaching = approach !== false;
+      if (days) daysNow = days;
       applyEarth();
     },
     setEarthOrbit(theta) {

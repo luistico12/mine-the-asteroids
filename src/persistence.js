@@ -1,6 +1,6 @@
 import {
   SAVE_KEY, SAVE_SLOTS, LAST_SLOT_KEY, SETTINGS_KEY, ITEM_ORDER, TOOLS, UPGRADES, DIFFICULTIES,
-  IMPACT_DAYS, runClock, runTotal, DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS, newSaveState,
+  runDeadline, runClock, runTotal, runIsImpact, DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS, newSaveState,
 } from './data.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -56,6 +56,14 @@ function parseSave(slot) {
     const base = newSaveState();
     const custom = cleanCustom(d.custom);
     const asteroidLevel = Number.isFinite(d.asteroidLevel) ? clamp(Math.floor(d.asteroidLevel), 0, 1000) : 0;
+    const deadlineDays = runDeadline({ custom, asteroidLevel });
+    const total = runTotal({ custom, asteroidLevel });
+    const progress = Number.isFinite(d.progress) ? clamp(d.progress, 0, total) : 0;
+    // A loaded save always keeps at least one day: digging and sleeping together
+    // never use up the last day (an expired run is never saved). This also
+    // rescues older saves that were past day 90 under the old 120-day rule.
+    const digDay = deadlineDays == null ? 0 : Math.floor(Math.min(1, progress / Math.max(1, total)) * Math.max(1, deadlineDays - 1));
+    const maxRestDays = deadlineDays == null ? 100000 : Math.max(0, deadlineDays - 2 - digDay);
     const out = {
       slot,
       credits: Number.isFinite(d.credits) ? Math.max(0, d.credits) : 0,
@@ -65,8 +73,8 @@ function parseSave(slot) {
       custom,
       asteroidLevel,
       stats: { ...base.stats },
-      progress: Number.isFinite(d.progress) ? clamp(d.progress, 0, runTotal({ custom, asteroidLevel })) : 0,
-      restDays: Number.isFinite(d.restDays) ? clamp(Math.floor(d.restDays), 0, custom && !custom.deadlineOn ? 100000 : Math.max(1, (custom ? custom.days : IMPACT_DAYS) - 1)) : 0,
+      progress,
+      restDays: Number.isFinite(d.restDays) ? clamp(Math.floor(d.restDays), 0, maxRestDays) : 0,
       tool: Number.isFinite(d.tool) ? clamp(Math.floor(d.tool), 0, TOOLS.length - 1) : 0,
       terrain: d.terrain && typeof d.terrain === 'object' && typeof d.terrain.d === 'string'
         ? {
@@ -224,6 +232,7 @@ export function saveInfo(state) {
     impactIn: clock.impactIn,
     total: runTotal(state),
     custom: !!state.custom,
+    impactEarth: runIsImpact(state),
     playtime: state.stats.playtime,
     credits: state.credits,
     savedAt: state.savedAt,

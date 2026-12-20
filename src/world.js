@@ -237,7 +237,7 @@ export function createWorld(renderer, T, K = null) {
     setBeam: fx.setBeam, setImpact: fx.setImpact, setMiningRing: fx.setMiningRing, pulseMiningRing: fx.pulseMiningRing,
     spawnSparks: fx.spawnSparks, spawnDust: fx.spawnDust, explode: fx.explode, launchMissile: fx.launchMissile, fireShipShot: fx.fireShipShot,
     stationMuzzle, update, setQuality,
-    setEarthDay(day, approaching = true) { sky.setEarthDay(day, approaching); },
+    setEarthDay(day, approaching = true, days) { sky.setEarthDay(day, approaching, days); },
     oreTypes: ORE_TYPES,
     get elapsed() { return elapsed; },
   };

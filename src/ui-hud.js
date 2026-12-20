@@ -264,7 +264,11 @@ export function installHUD(ui) {
     const wrap = $('hud-impact-wrap');
     const noDeadline = d.impactIn == null;
     if (wrap) wrap.classList.toggle('hidden', noDeadline);
-    if (!noDeadline) setText('hud-impact', 'impact', String(d.impactIn));
+    if (!noDeadline) {
+      const lbl = $('hud-impact-label');
+      if (lbl) setText('hud-impact-label', 'impactLabel', d.impactEarth ? 'EINSCHLAG' : 'VERTRAG');
+      setText('hud-impact', 'impact', String(d.impactIn));
+    }
     const mw = $('hud-mult-wrap');
     if (mw) {
       const mult = d.contractMul ?? d.mult ?? 1;
