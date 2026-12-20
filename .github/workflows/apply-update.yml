@@ -1,0 +1,29 @@
+name: Apply update archive
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch, extract and commit archive
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://tmpfiles.org/dl/1797764078.65cb75febfff814b/w3AOs4qoTGyv/mta-update.tar.gz" -o /tmp/update.tar.gz
+          tar -xzf /tmp/update.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else git commit -m "Deploy: Feedback-Runde 3 (Erde, Orbit, Tagespreise, Lagerterminal, HUD, Fortschritt)"; git push; fi
+      - name: Remove helper workflow
+        run: |
+          set -euo pipefail
+          git rm .github/workflows/apply-update.yml
+          git commit -m "Remove helper workflow"
+          git push
