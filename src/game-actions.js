@@ -11,9 +11,9 @@ export const SHIP_COLORS = {
   kanone: '#ffb14a', autocannon: '#ffd27a', seismic: '#ff8a5a', raketen: '#ff7a4a', railgun: '#7fe3ff',
   massdriver: '#c7d2e0', laserbeam: '#ff6ac8', orbital: '#ffe08a', collapsar: '#b39bff',
 };
-// Ship guns are support: each hit chips a shallow column (metres per point of
-// gun damage) instead of the full circle the player's tools dig in one hit.
-const GUN_DIG_DEPTH = 1.5;
+// Ship guns are support: each hit chips only a shallow layer (metres per point
+// of gun damage) instead of hollowing out the whole target circle at once.
+const GUN_DIG_DEPTH = 0.55;
 
 // ---------------------------------------------------------------------------
 // Gameplay actions: ore collection, progress, oxygen loss, upgrades, trade
@@ -291,7 +291,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
   const _shipFrom = new THREE.Vector3();
   function updateShipGuns(dt, sIn = null) {
     if (state.progress >= runTotal(state)) return;
-    const { world, player } = env();
+    const { world, player, interior } = env();
     const s = sIn || stats();
     for (const kind of SHIP_KINDS) {
       const g = s.ship[kind];
@@ -307,6 +307,9 @@ export function createGameActions({ state, env, saveGame, winGame }) {
       const target = world.shipTarget(player.pos);
       if (!target) continue;
       const radius = g.radius, power = g.power;
+      // Mirror the shot in the panorama window: the station fires at the
+      // asteroid while you look out of its window.
+      if (interior && interior.vistaShot) interior.vistaShot(kind, target);
       world.fireShipShot(kind, _shipFrom, target, radius, (hit) => {
         const r = world.dig(hit, radius, power * GUN_DIG_DEPTH);
         if (r.dugM3 > 0) {

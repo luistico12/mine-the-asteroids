@@ -1,6 +1,6 @@
 # Credits & Lizenzierte Assets
 
-Mine the Asteroids erzeugt alle 3D-Modelle, Erz-Texturen, Partikel, Hologramme, UI-Grafiken und Sounds **prozedural im Code** (Canvas, Three.js, WebAudio). Es werden keine kostenpflichtigen oder nicht-freien Assets geladen; alle Anfragen laufen über die eigene Seite bzw. das gleiche Protokoll (kein Mixed Content).
+Mine the Asteroids erzeugt alle 3D-Modelle, Erz-Texturen, Partikel, Hologramme, UI-Grafiken und Sounds **prozedural im Code** (Canvas, Three.js, WebAudio). Als einzige Bilddatei wird die Erde aus dem freien Kenney-Planets-Paket (CC0) verwendet und mit prozeduralen Atmosphären-Schalen kombiniert. Es werden keine kostenpflichtigen oder nicht-freien Assets geladen; alle Anfragen laufen über die eigene Seite bzw. das gleiche Protokoll (kein Mixed Content).
 
 ## Eingesetzte freie Assets & Bibliotheken
 
@@ -10,11 +10,12 @@ Mine the Asteroids erzeugt alle 3D-Modelle, Erz-Texturen, Partikel, Hologramme, 
 | **Baloo 2** (Ek Type) | UI-Display-Schrift (via `@fontsource/baloo-2`, lokal gebündelt) | SIL Open Font License 1.1 (OFL) | https://fonts.google.com/specimen/Baloo+2 |
 | **Nunito** (Vernon Adams et al.) | UI- und HUD-Schrift (via `@fontsource/nunito`, lokal gebündelt) | SIL Open Font License 1.1 (OFL) | https://fonts.google.com/specimen/Nunito |
 | **Kenney Space Kit / Rock Assets** (Kenney.nl) | CC0-3D-Modelle (Rocks, Crystals, Meteors, Stations-Module) als optionale Deko – beim Build über `scripts/fetch-kenney.mjs` von kenney.nl geladen; die App hat für alle Teile prozedurale Fallbacks | CC0 1.0 Universal | https://kenney.nl/assets |
+| **Kenney Planets** (`planet00.png`, Kenney.nl) | Erde als Billboard-Planet in Menü, Panoramafenster und Portholes (`src/assets/earth-planet.png`), kombiniert mit prozeduralem Atmosphären-Shader | CC0 1.0 Universal | https://kenney.nl/assets/planets |
 
 ## Eigene prozedurale Inhalte
 
 - **Erz-Texturen** (`src/textures-ores.js`): Sternengold, Raumeis, Meteoreisen, Kobaltblau, Raumkristall, Amethyst, Sternensmaragd, Rubin, Plasmit, Regolith – jeweils Farb-, Normal- und Emissive-Map.
-- **Erde** (`src/atmosphere.js`, `src/textures-more.js`): 3D-Planetenmodell mit Tag/Nacht-Shader, Ozean-Glanz, Wolken, Atmosphärenrand und Stadtlichtern.
+- **Erde & Atmosphäre** (`src/atmosphere.js`): Kenney-Planet `planet00.png` als kamerazugewandtes Billboard, umgeben von zwei additiven Atmosphären-Schalen (heller blauer Limbus mit warmem Terminator-Saum, weicher äußerer Streuhof) und optionalem Halo.
 - **Modelle** (`src/lander.js`, `src/station.js`, `src/station-parts.js`, `src/station-guns.js`, `src/terminals*.js`, `src/interior-*.js`, `src/toolviews.js`): Lander, Station NA-1, 9 Geschütztypen, Terminals, Anzug-Booth mit Holo-Blueprint, Stationsinneres, Werkzeuge.
 - **Icons** (`src/icons.js`): einheitliches SVG-Duotone-Set, selbst gezeichnet.
 - **Sound** (`src/audio.js`): prozeduraler WebAudio-Synthesizer.

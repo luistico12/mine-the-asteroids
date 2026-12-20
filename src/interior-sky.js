@@ -7,9 +7,11 @@ import { earthDayParams } from './orbit.js';
 // shader star fields, sun glow and Earth. There is no ringed planet in the
 // background any more – Earth is the central object. Earth drifts as NA-1
 // orbits the asteroid and grows a little closer every day.
-export const EARTH_BASE = new THREE.Vector3(-298, 43, -470);
-export const EARTH_DRIFT_X = 68, EARTH_DRIFT_Y = 21;
-export const EARTH_RADIUS = 54;
+// Earth sits left of the asteroid inside the panorama window and drifts
+// gently as NA-1 orbits the rock; the Kenney planet needs room to read well.
+export const EARTH_BASE = new THREE.Vector3(-152, 46, -470);
+export const EARTH_DRIFT_X = 40, EARTH_DRIFT_Y = 12;
+export const EARTH_RADIUS = 60;
 
 export function buildInteriorSky(S) {
   const { T, scene } = S;

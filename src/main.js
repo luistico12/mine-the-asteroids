@@ -13,7 +13,7 @@ import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
 import { createUI } from './ui.js';
 import { createTouch } from './touch.js';
-import { loadSettings, saveSettings, loadSave, applySave, writeSave, saveInfo as saveInfoOf } from './persistence.js';
+import { loadSettings, saveSettings, applySave, writeSave, saveInfo as saveInfoOf, lastSaveInfo, getLastSlot } from './persistence.js';
 import { buildStationInterior } from './stationInterior.js';
 import { audio } from './audio.js';
 import {
@@ -42,6 +42,7 @@ const state = {
   stats: { playtime: 0, sold: 0, mined: 0, dug: 0, shipDug: 0, lostCargo: 0, deaths: 0, earned: 0 },
   settings: { ...DEFAULT_SETTINGS },
   hasSave: false,
+  slot: 0,
   savedAt: null,
   mode: 'loading',
   inside: false,
@@ -345,6 +346,9 @@ function startGame() {
   audio.startLoop('jet', 'jet');
   audio.open();
   if (!touchOn) requestLock();
+  // Persist the chosen slot right away so the new game shows up in the
+  // save-slot picker (and "Weiterspielen" points at it from now on).
+  saveGame(true);
   if (state.progress >= runTotal(state)) { winGame(); return; }
   ui.toast('Willkommen auf Asteroid 2037 XK', 'good', 'rocket');
   setTimeout(() => {
@@ -370,7 +374,7 @@ function goToMenu(save = true) {
   camera.fov = menuFov();
   camera.updateProjectionMatrix();
   audio.stopAllLoops();
-  ui.showMenu(state.hasSave ? saveInfo() : null);
+  ui.showMenu(lastSaveInfo());
 }
 
 // ---------------------------------------------------------------------------
@@ -397,8 +401,9 @@ const loop = createLoop({
 // ---------------------------------------------------------------------------
 async function boot() {
   loadSettings(state.settings);
-  const save = loadSave();
-  state.hasSave = !!save;
+  const lastInfo = lastSaveInfo();
+  state.hasSave = !!lastInfo;
+  state.slot = lastInfo ? lastInfo.slot : getLastSlot();
 
   canvas = document.getElementById('game-canvas');
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -459,10 +464,7 @@ async function boot() {
   camera.updateProjectionMatrix();
   updateMenuCamera(camera, 0);
   state.mode = 'menu';
-  ui.showMenu(save ? {
-    day: runClock(save).day, impactIn: runClock(save).impactIn, total: runTotal(save), custom: !!save.custom,
-    playtime: save.stats.playtime, credits: save.credits, savedAt: save.savedAt,
-  } : null);
+  ui.showMenu(lastInfo);
 
   // -------------------------------------------------------------------------
   // Global listeners

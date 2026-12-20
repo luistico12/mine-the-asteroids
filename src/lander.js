@@ -376,8 +376,9 @@ export function buildLander({ regTex, scene, addCollider }) {
   const boards = [wp(3.2, 0, 0.15), wp(-3.2, 0, 0.15), wp(0, 0, 3.45), wp(0, 0, -3.45)];
   const board = boards[0];
 
-  // collision boxes of the hull and the four staircases
-  addCollider(LANDER_POS.x, 2.6, LANDER_POS.z, 3.2, 4.0, 4.2);
+  // collision boxes of the hull (covering the landing legs too) and the four
+  // staircases so the miner cannot walk through the ship
+  addCollider(LANDER_POS.x, 2.25, LANDER_POS.z, 4.3, 4.5, 4.5);
   addCollider(LANDER_POS.x + 2.1, 0.6, LANDER_POS.z + 0.15, 1.0, 1.2, 1.1);
   addCollider(LANDER_POS.x - 2.1, 0.6, LANDER_POS.z + 0.15, 1.0, 1.2, 1.1);
   addCollider(LANDER_POS.x, 0.6, LANDER_POS.z + 2.6, 1.15, 1.2, 0.85);

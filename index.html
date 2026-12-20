@@ -73,7 +73,7 @@
               <rect x="90" y="22" width="34" height="6" rx="3" fill="#2b3442" />
             </svg>
           </div>
-          <h3>Spielstand 1</h3>
+          <h3 id="save-title">Spielstand 1</h3>
           <p id="save-line1">TAG 1 – 0 h 00 min gespielt</p>
           <p id="save-line2">0 cr – gespeichert: –</p>
         </aside>
@@ -168,6 +168,58 @@
           <h2>SCHWARZ VOR AUGEN</h2>
           <p>Deine Luft ist ausgegangen. Der Lander hat dich zurückgeholt – du wachst in der Kabine auf.</p>
           <div class="loss-chip" id="respawn-loss">−50 % Fracht verloren</div>
+        </div>
+      </div>
+
+      <!-- Spielen: save slot picker (up to five saves) -->
+      <div id="saves-modal" class="modal-layer hidden">
+        <div class="settings-panel paper-card saves-panel" role="dialog" aria-modal="true" aria-label="Spielstand wählen">
+          <h2 class="panel-title">Spielstand wählen</h2>
+          <p class="custom-lead">Wähle einen Spielstand zum Weiterspielen oder starte in einem freien Platz ein neues Spiel.</p>
+          <div class="dashed-rule"></div>
+          <div class="saves-list" id="saves-list"></div>
+          <div class="panel-footer">
+            <button class="btn btn-yellow" id="saves-new">Neues Spiel</button>
+            <button class="btn btn-paper" id="saves-cancel">Zurück</button>
+            <div class="panel-hints">
+              <span><span class="key">W</span><span class="key">S</span> wählen</span>
+              <span><span class="key">Enter</span> laden / neu</span>
+              <span><span class="key">Entf</span> löschen</span>
+              <span><span class="key">Esc</span> zurück</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Neues Spiel: slot + Standard or Custom-Modus -->
+      <div id="newgame-modal" class="modal-layer hidden">
+        <div class="settings-panel paper-card newgame-panel" role="dialog" aria-modal="true" aria-label="Neues Spiel">
+          <h2 class="panel-title">Neues Spiel</h2>
+          <p class="custom-lead">Wähle den Spielstand und wie du spielen willst. Der Custom-Modus ist nur hier verfügbar – nicht im Hauptmenü.</p>
+          <div class="dashed-rule"></div>
+          <div class="ng-label">SPIELSTAND</div>
+          <div class="ng-slots" id="newgame-slots"></div>
+          <p class="ng-note" id="newgame-slot-note"></p>
+          <div class="ng-choices" id="newgame-choices">
+            <button class="ng-choice selected" data-choice="standard" type="button">
+              <b>Standard-Spiel</b>
+              <span>5 000 000 m³ · 90 Tage Deadline · Schwierigkeit Normal</span>
+            </button>
+            <button class="ng-choice" data-choice="custom" type="button">
+              <b>Custom-Modus</b>
+              <span>Deadline, Asteroidgröße und Schwierigkeit selbst einstellen</span>
+            </button>
+          </div>
+          <div class="panel-footer">
+            <button class="btn btn-yellow" id="newgame-start">Standard-Spiel starten</button>
+            <button class="btn btn-paper" id="newgame-cancel">Zurück</button>
+            <div class="panel-hints">
+              <span><span class="key">W</span><span class="key">S</span> wählen</span>
+              <span><span class="key">A</span><span class="key">D</span> Spielstand</span>
+              <span><span class="key">Enter</span> starten</span>
+              <span><span class="key">Esc</span> zurück</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -283,7 +335,7 @@
       <div id="confirm-overlay" class="overlay hidden">
         <div class="respawn-card paper-card" role="dialog" aria-modal="true" aria-label="Spielstand löschen">
           <div class="respawn-icon" id="confirm-icon"></div>
-          <h2>SPIELSTAND LÖSCHEN?</h2>
+          <h2 id="confirm-title">SPIELSTAND LÖSCHEN?</h2>
           <p>Credits, Upgrades, Fracht und Fortschritt gehen verloren. Das lässt sich nicht rückgängig machen.</p>
           <div class="buy-row confirm-row">
             <button class="btn btn-paper" id="confirm-cancel">Abbrechen</button>

@@ -90,13 +90,14 @@ export function installHUD(ui) {
   };
 
   const toolLine = (tool, ts) => {
-    if (tool.kind === 'melee') return `Hieb ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
-    if (tool.kind === 'drill') return `Bohren ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
-    if (tool.kind === 'beam') return `Strahl ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
-    return `Salve ${fmt1(tool.interval / ts.rate)} s · ∅ ${fmt1(ts.radius)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'melee') return `Hieb ∅ ${fmt1(ts.radius)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'drill') return `Bohren ∅ ${fmt1(ts.radius)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
+    if (tool.kind === 'beam') return `Strahl ∅ ${fmt1(ts.radius)} m · Tiefe ${fmt1(ts.depth)} m · ${fmt1(ts.range)} m`;
+    return `Salve ${fmt1(tool.interval / ts.rate)} s · Tiefe ${fmt1(ts.depth)} m · ∅ ${fmt1(ts.radius)} m`;
   };
 
   ui.showHUD = () => {
+    if (ui.closeAllModals) ui.closeAllModals();
     $('screen-menu').classList.add('hidden');
     $('hud').classList.remove('hidden', 'inside');
     ui.hudCache = {};

@@ -1,12 +1,12 @@
 import { icon } from './icons.js';
 import {
   ITEMS, ITEM_ORDER, TOOLS, CATEGORIES, CATEGORY_TITLES, UPGRADES, UPGRADE_BY_ID, TOTAL_UPGRADE_LEVELS,
-  ASTEROID_TOTAL, upgradeCost, runClock, runTotal, runDeadline, isUnlocked, isVisible,
+  ASTEROID_TOTAL, upgradeCost, runClock, runTotal, runDeadline, isUnlocked, toolStats,
   cargoWeight, cargoValueOf, shipCargoUnits, shipCargoValue, shipItemValue, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
-  SIZE_PRESETS, DAY_PRESETS, DIFFICULTIES, DEFAULT_CUSTOM,
+  SIZE_PRESETS, DAY_PRESETS, DIFFICULTIES, DEFAULT_CUSTOM, SAVE_SLOTS,
 } from './data.js';
+import { listSaves, getLastSlot, lastSaveInfo } from './persistence.js';
 import { audio } from './audio.js';
-import { DIG } from './terrain.js';
 import { $, clamp, fmt1, SETTINGS_TABS } from './ui-prelude.js';
 import { installHUD } from './ui-hud.js';
 import { installSettings } from './ui-settings.js';
@@ -19,6 +19,8 @@ export function createUI(handlers) {
     sTab: 0, sRow: 0,
     tCat: 0, tRow: 0,
     menuIndex: 0, menuButtons: [],
+    saves: [], savesIndex: 0, deleteTarget: null, confirmFrom: 'menu',
+    newSlot: 0, newIndex: 0, customSlot: 0, customFromNew: false,
     pauseIndex: 0, pauseOpenedAt: 0,
     hudCache: {},
     respawnTimer: null,
@@ -48,16 +50,16 @@ export function createUI(handlers) {
   // -------------------------------------------------------------------------
   // Menu
   // -------------------------------------------------------------------------
-  ui.showMenu = (saveInfo) => {
+  ui.showMenu = (lastInfo) => {
     ui.mode = 'menu';
     $('loading').classList.add('hidden');
     $('hud').classList.add('hidden');
     $('screen-menu').classList.remove('hidden');
     ui.closeAllModals();
     const items = [];
-    if (saveInfo) items.push({ action: 'continue', label: 'Weiterspielen' });
-    items.push({ action: 'new', label: saveInfo ? 'Neues Spiel' : 'Spielen' });
-    items.push({ action: 'custom', label: 'Custom-Modus' });
+    if (lastInfo) items.push({ action: 'continue', label: 'Weiterspielen' });
+    items.push({ action: 'play', label: 'Spielen' });
+    items.push({ action: 'newgame', label: 'Neues Spiel' });
     items.push({ action: 'settings', label: 'Einstellungen' });
     items.push({ action: 'quit', label: 'Beenden' });
     ui.menuButtons = items;
@@ -66,11 +68,14 @@ export function createUI(handlers) {
     const list = $('menu-list');
     list.innerHTML = items.map((it, i) => `<li><button data-action="${it.action}" data-idx="${i}" class="${i === 0 ? 'selected' : ''}"><span class="arrow">${icon('play')}</span><span>${it.label}</span></button></li>`).join('');
     const card = $('save-card');
-    if (saveInfo) {
+    ui.deleteTarget = lastInfo ? lastInfo.slot : null;
+    if (lastInfo) {
       card.hidden = false; card.classList.remove('hidden');
-      const tag = saveInfo.custom ? ' · CUSTOM' : '';
-      $('save-line1').textContent = `TAG ${saveInfo.day}${tag} – ${fmtDuration(saveInfo.playtime)} gespielt`;
-      $('save-line2').textContent = `${fmtInt(saveInfo.credits)} cr – gespeichert: ${fmtDate(saveInfo.savedAt)}`;
+      const tag = lastInfo.custom ? ' · CUSTOM' : '';
+      const title = $('save-title');
+      if (title) title.textContent = `Spielstand ${lastInfo.slot + 1}`;
+      $('save-line1').textContent = `TAG ${lastInfo.day}${tag} – ${fmtDuration(lastInfo.playtime)} gespielt`;
+      $('save-line2').textContent = `${fmtInt(lastInfo.credits)} cr – gespeichert: ${fmtDate(lastInfo.savedAt)}`;
       $('menu-delete-btn').hidden = false; $('menu-delete-btn').classList.remove('hidden');
     } else {
       card.hidden = true; card.classList.add('hidden');
@@ -88,7 +93,8 @@ export function createUI(handlers) {
   const activateMenu = (action) => {
     audio.init();
     if (action === 'settings') { audio.click(); ui.openSettings('menu', 0); return; }
-    if (action === 'custom') { audio.click(); ui.openCustom(); return; }
+    if (action === 'play') { audio.click(); ui.openSaves(); return; }
+    if (action === 'newgame') { audio.click(); ui.openNewGame(null); return; }
     if (action === 'quit') { audio.click(); ui.showQuit(); return; }
     audio.click();
     handlers.onMenuAction(action);
@@ -105,9 +111,113 @@ export function createUI(handlers) {
     if (btn && Number(btn.dataset.idx) !== ui.menuIndex) { setMenuIndex(Number(btn.dataset.idx)); audio.hover(); }
   });
   $('menu-controls-btn').addEventListener('click', () => { audio.init(); audio.click(); ui.openSettings('menu', 3); });
-  $('menu-delete-btn').addEventListener('click', () => { audio.click(); ui.showConfirm(); });
+  $('menu-delete-btn').addEventListener('click', () => { audio.click(); ui.showConfirm(ui.deleteTarget, 'menu'); });
   $('confirm-cancel').addEventListener('click', () => { audio.close(); ui.hideConfirm(); });
-  $('confirm-ok').addEventListener('click', () => { audio.deny(); ui.hideConfirm(); handlers.onMenuAction('delete'); });
+  $('confirm-ok').addEventListener('click', () => {
+    audio.deny();
+    const slot = ui.deleteTarget;
+    $('confirm-overlay').classList.add('hidden');
+    ui.mode = 'menu';
+    ui.deleteTarget = null;
+    if (slot != null) handlers.onDeleteSlot(slot); else handlers.onMenuAction('delete');
+  });
+
+  // -------------------------------------------------------------------------
+  // Spielen: choose one of the five save slots
+  // -------------------------------------------------------------------------
+  ui.openSaves = () => {
+    ui.mode = 'saves';
+    ui.saves = listSaves();
+    const last = getLastSlot();
+    ui.savesIndex = ui.saves[last] ? last : Math.max(0, ui.saves.findIndex((s) => s));
+    if (!ui.saves[ui.savesIndex]) ui.savesIndex = Math.max(0, ui.saves.findIndex((s) => s));
+    $('saves-modal').classList.remove('hidden');
+    renderSaves();
+  };
+  const renderSaves = () => {
+    ui.saves = listSaves();
+    ui.savesIndex = clamp(ui.savesIndex, 0, SAVE_SLOTS - 1);
+    $('saves-list').innerHTML = ui.saves.map((s, i) => {
+      if (!s) {
+        return `<div class="slot-row empty ${i === ui.savesIndex ? 'selected' : ''}" data-slot="${i}"><button class="slot-pick" data-slot="${i}"><span class="slot-num">SPIELSTAND ${i + 1}</span><span class="slot-empty">Leer · Neues Spiel starten</span></button></div>`;
+      }
+      const tag = s.custom ? 'CUSTOM' : 'STANDARD';
+      const deadline = s.impactIn == null ? 'OHNE DEADLINE' : `EINSCHLAG IN ${s.impactIn} TAGEN`;
+      return `<div class="slot-row ${i === ui.savesIndex ? 'selected' : ''}" data-slot="${i}"><button class="slot-pick" data-slot="${i}"><span class="slot-num">SPIELSTAND ${i + 1} <span class="slot-tag">${tag}</span></span><span class="slot-main">TAG ${s.day} · ${deadline} · ${fmtDuration(s.playtime)} gespielt</span><span class="slot-meta">${fmtInt(s.credits)} cr · ${fmtSpace(s.total)} m³ · gespeichert: ${fmtDate(s.savedAt)}</span></button><button class="slot-del" data-del="${i}" aria-label="Spielstand ${i + 1} löschen">Löschen</button></div>`;
+    }).join('');
+  };
+  const pickSaveSlot = (slot) => {
+    slot = clamp(slot, 0, SAVE_SLOTS - 1);
+    ui.savesIndex = slot;
+    if (ui.saves[slot]) { audio.click(); handlers.onLoadSlot(slot); }
+    else { audio.click(); ui.openNewGame(slot); }
+  };
+  $('saves-list').addEventListener('click', (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) { audio.click(); ui.showConfirm(Number(del.dataset.del), 'saves'); return; }
+    const pick = e.target.closest('.slot-pick');
+    if (pick) pickSaveSlot(Number(pick.dataset.slot));
+  });
+  $('saves-list').addEventListener('mousemove', (e) => {
+    const row = e.target.closest('.slot-row');
+    if (!row) return;
+    const i = Number(row.dataset.slot);
+    if (i !== ui.savesIndex) { ui.savesIndex = i; audio.hover(); renderSaves(); }
+  });
+  $('saves-new').addEventListener('click', () => {
+    audio.click();
+    const empty = listSaves().findIndex((s) => !s);
+    ui.openNewGame(empty >= 0 ? empty : ui.savesIndex);
+  });
+  $('saves-cancel').addEventListener('click', () => { audio.close(); ui.showMenu(lastSaveInfo()); });
+
+  // -------------------------------------------------------------------------
+  // Neues Spiel: choose the save slot and Standard or Custom-Modus
+  // -------------------------------------------------------------------------
+  ui.openNewGame = (slot = null) => {
+    ui.mode = 'newgame';
+    ui.saves = listSaves();
+    let s = Number.isFinite(slot) ? clamp(Math.floor(slot), 0, SAVE_SLOTS - 1) : ui.saves.findIndex((x) => !x);
+    if (!Number.isFinite(s) || s < 0) s = 0;
+    ui.newSlot = s;
+    ui.newIndex = 0;
+    $('saves-modal').classList.add('hidden');
+    $('newgame-modal').classList.remove('hidden');
+    renderNewGame();
+  };
+  const renderNewGame = () => {
+    ui.saves = listSaves();
+    ui.newSlot = clamp(ui.newSlot, 0, SAVE_SLOTS - 1);
+    $('newgame-slots').innerHTML = ui.saves.map((s, i) => `<button class="ng-slot ${i === ui.newSlot ? 'selected' : ''} ${s ? 'filled' : 'empty'}" data-ngslot="${i}"><b>${i + 1}</b><span>${s ? 'belegt' : 'frei'}</span></button>`).join('');
+    $('newgame-slot-note').textContent = ui.saves[ui.newSlot]
+      ? `Spielstand ${ui.newSlot + 1} ist belegt und wird durch das neue Spiel überschrieben.`
+      : `Spielstand ${ui.newSlot + 1} ist frei.`;
+    document.querySelectorAll('#newgame-choices .ng-choice').forEach((el, i) => el.classList.toggle('selected', i === ui.newIndex));
+    const start = $('newgame-start');
+    if (start) start.textContent = ui.newIndex === 1 ? 'Custom-Modus einrichten' : 'Standard-Spiel starten';
+  };
+  const closeNewGame = () => { $('newgame-modal').classList.add('hidden'); audio.close(); ui.showMenu(lastSaveInfo()); };
+  const startNewStandard = () => { $('newgame-modal').classList.add('hidden'); audio.click(); handlers.onStartNew(ui.newSlot, null); };
+  const startNewCustom = () => { $('newgame-modal').classList.add('hidden'); audio.click(); ui.openCustom(ui.newSlot, true); };
+  $('newgame-slots').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ngslot]');
+    if (!b) return;
+    ui.newSlot = Number(b.dataset.ngslot);
+    audio.hover(); renderNewGame();
+  });
+  $('newgame-choices').addEventListener('click', (e) => {
+    const b = e.target.closest('.ng-choice');
+    if (!b) return;
+    if (b.dataset.choice === 'custom') startNewCustom(); else startNewStandard();
+  });
+  $('newgame-choices').addEventListener('mousemove', (e) => {
+    const b = e.target.closest('.ng-choice');
+    if (!b) return;
+    const i = b.dataset.choice === 'custom' ? 1 : 0;
+    if (i !== ui.newIndex) { ui.newIndex = i; audio.hover(); renderNewGame(); }
+  });
+  $('newgame-start').addEventListener('click', () => { if (ui.newIndex === 1) startNewCustom(); else startNewStandard(); });
+  $('newgame-cancel').addEventListener('click', () => closeNewGame());
 
   // -------------------------------------------------------------------------
   // Custom mode: deadline (or none), asteroid size in m³, difficulty
@@ -129,7 +239,8 @@ export function createUI(handlers) {
     const diff = DIFFICULTIES.find((d) => d.id === custom.difficulty) || DIFFICULTIES[1];
     $('custom-diff-val').textContent = diff.name;
     const dlText = dl ? `Einschlag in ${custom.days} Tagen` : 'ohne Deadline – du hast alle Zeit';
-    $('custom-hint').textContent = `${diff.desc} · Ziel: ${fmtSpace(custom.sizeM3)} m³ · ${dlText}`;
+    const slotTxt = ui.mode === 'custom' ? ` · Spielstand ${ui.customSlot + 1}${ui.customFilled ? ' (wird überschrieben)' : ''}` : '';
+    $('custom-hint').textContent = `${diff.desc} · Ziel: ${fmtSpace(custom.sizeM3)} m³ · ${dlText}${slotTxt}`;
     document.querySelectorAll('#custom-rows .set-row').forEach((el, i) => el.classList.toggle('selected', i === cRow));
   };
   const cycle = (arr, cur, dir) => {
@@ -147,19 +258,30 @@ export function createUI(handlers) {
   const startCustom = () => {
     audio.click();
     $('custom-modal').classList.add('hidden');
-    handlers.onStartCustom({ ...custom });
+    const fromNew = ui.customFromNew;
+    ui.customFromNew = false;
+    handlers.onStartCustom({ ...custom }, ui.customSlot);
+    if (fromNew) audio.click();
   };
-  ui.openCustom = () => {
+  ui.openCustom = (slot = null, fromNew = false) => {
     Object.assign(custom, DEFAULT_CUSTOM);
     cRow = 0;
+    ui.customFromNew = !!fromNew;
+    if (Number.isFinite(slot)) ui.customSlot = clamp(Math.floor(slot), 0, SAVE_SLOTS - 1);
+    else if (fromNew) ui.customSlot = clamp(ui.newSlot, 0, SAVE_SLOTS - 1);
+    const saves = listSaves();
+    ui.customFilled = !!(saves[ui.customSlot]);
     ui.mode = 'custom';
     $('custom-modal').classList.remove('hidden');
     renderCustom();
   };
   ui.closeCustom = () => {
     $('custom-modal').classList.add('hidden');
-    ui.mode = 'menu';
+    const fromNew = ui.customFromNew;
+    ui.customFromNew = false;
     audio.close();
+    if (fromNew) ui.openNewGame(ui.customSlot);
+    else ui.mode = 'menu';
   };
   $('custom-cancel').addEventListener('click', () => ui.closeCustom());
   $('custom-start').addEventListener('click', () => startCustom());
@@ -230,8 +352,8 @@ export function createUI(handlers) {
     const all = id === 'schiff'
       ? UPGRADES.filter((u) => u.cat === 'geschuetze' || u.cat === 'schiff')
       : UPGRADES.filter((u) => u.cat === id);
-    // Only owned items and the next item of a chain are visible.
-    return all.filter((u) => isVisible(u, st.upgrades)).map((u) => ({ u, locked: !isUnlocked(u, st.upgrades) }));
+    // Every module of the category is listed; locked ones appear as "???".
+    return all.map((u) => ({ u, locked: !isUnlocked(u, st.upgrades) }));
   };
   const stationRows = () => (CATEGORIES[ui.tCat].id === 'handel' ? Math.max(1, tradeRows(state()).length) : stationList().length);
 
@@ -379,10 +501,11 @@ export function createUI(handlers) {
       ]);
     } else if (u.tool) {
       const tool = TOOLS.find((t) => t.id === u.id);
+      const ts = tool ? toolStats(tool, handlers.getStats()) : null;
       setStatsRows([
-        ['TIEFE', `${DIG.maxDepth} m`],
-        ['RADIUS', tool ? `${fmt1(tool.radius)} m` : '–'],
-        ['REICHWEITE', tool ? `${fmt1(tool.range)} m` : '–'],
+        ['TIEFE / HIEB', ts ? `${fmt1(ts.depth)} m` : '–'],
+        ['RADIUS', ts ? `${fmt1(ts.radius)} m` : '–'],
+        ['REICHWEITE', ts ? `${fmt1(ts.range)} m` : '–'],
         ['KOSTEN', maxed ? '–' : `${fmtInt(cost)} cr`],
       ]);
     } else {
@@ -558,13 +681,27 @@ export function createUI(handlers) {
     ui.respawnTimer = setTimeout(() => { $('respawn-overlay').classList.add('hidden'); }, 2200);
   };
 
-  ui.showConfirm = () => {
+  ui.showConfirm = (slot = null, from = 'menu') => {
+    ui.deleteTarget = slot;
+    ui.confirmFrom = from;
+    const title = $('confirm-title');
+    if (title) title.textContent = slot != null ? `SPIELSTAND ${slot + 1} LÖSCHEN?` : 'SPIELSTAND LÖSCHEN?';
     ui.mode = 'confirm';
     $('confirm-overlay').classList.remove('hidden');
   };
   ui.hideConfirm = () => {
     $('confirm-overlay').classList.add('hidden');
-    ui.mode = 'menu';
+    const from = ui.confirmFrom;
+    const slot = ui.deleteTarget;
+    ui.deleteTarget = null;
+    ui.confirmFrom = 'menu';
+    if (from === 'saves' && !$('saves-modal').classList.contains('hidden')) {
+      ui.mode = 'saves';
+      if (slot != null) ui.savesIndex = slot;
+      renderSaves();
+    } else {
+      ui.mode = 'menu';
+    }
   };
 
   ui.showQuit = () => { ui.mode = 'quit'; $('quit-overlay').classList.remove('hidden'); };
@@ -586,7 +723,7 @@ export function createUI(handlers) {
   $('win-menu').addEventListener('click', () => { audio.click(); handlers.onWinAction('menu'); });
 
   ui.closeAllModals = () => {
-    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'sleep-overlay', 'quit-overlay', 'respawn-overlay', 'confirm-overlay', 'win-overlay', 'custom-modal']) {
+    for (const id of ['settings-modal', 'terminal-modal', 'pause-modal', 'sleep-overlay', 'quit-overlay', 'respawn-overlay', 'confirm-overlay', 'win-overlay', 'custom-modal', 'saves-modal', 'newgame-modal']) {
       const el = $(id);
       if (el) el.classList.add('hidden');
     }
@@ -614,6 +751,28 @@ export function createUI(handlers) {
       if (code === 'KeyA' || code === 'ArrowLeft') { e.preventDefault(); adjustCustom(cRow, -1); return; }
       if (code === 'KeyD' || code === 'ArrowRight') { e.preventDefault(); adjustCustom(cRow, 1); return; }
       if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); startCustom(); return; }
+      return;
+    }
+    if (ui.mode === 'saves') {
+      if (code === 'Escape') { e.preventDefault(); audio.close(); ui.showMenu(lastSaveInfo()); return; }
+      if (code === 'KeyW' || code === 'ArrowUp') { e.preventDefault(); ui.savesIndex = (ui.savesIndex + SAVE_SLOTS - 1) % SAVE_SLOTS; audio.hover(); renderSaves(); return; }
+      if (code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); ui.savesIndex = (ui.savesIndex + 1) % SAVE_SLOTS; audio.hover(); renderSaves(); return; }
+      if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); pickSaveSlot(ui.savesIndex); return; }
+      if (code === 'Delete' || code === 'Backspace') {
+        e.preventDefault();
+        if (ui.saves[ui.savesIndex]) { audio.click(); ui.showConfirm(ui.savesIndex, 'saves'); }
+        return;
+      }
+      if (code === 'KeyN') { e.preventDefault(); audio.click(); const e2 = listSaves().findIndex((s) => !s); ui.openNewGame(e2 >= 0 ? e2 : ui.savesIndex); return; }
+      return;
+    }
+    if (ui.mode === 'newgame') {
+      if (code === 'Escape') { e.preventDefault(); closeNewGame(); return; }
+      if (code === 'KeyW' || code === 'ArrowUp' || code === 'KeyS' || code === 'ArrowDown') { e.preventDefault(); ui.newIndex = ui.newIndex === 0 ? 1 : 0; audio.hover(); renderNewGame(); return; }
+      if (code === 'KeyA' || code === 'ArrowLeft') { e.preventDefault(); ui.newSlot = (ui.newSlot + SAVE_SLOTS - 1) % SAVE_SLOTS; audio.hover(); renderNewGame(); return; }
+      if (code === 'KeyD' || code === 'ArrowRight') { e.preventDefault(); ui.newSlot = (ui.newSlot + 1) % SAVE_SLOTS; audio.hover(); renderNewGame(); return; }
+      if (/^Digit[1-5]$/.test(code)) { e.preventDefault(); ui.newSlot = Number(code.slice(5)) - 1; audio.hover(); renderNewGame(); return; }
+      if (code === 'Enter' || code === 'NumpadEnter') { e.preventDefault(); if (ui.newIndex === 1) startNewCustom(); else startNewStandard(); return; }
       return;
     }
     if (ui.mode === 'paused') {

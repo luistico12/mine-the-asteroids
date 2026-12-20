@@ -27,6 +27,30 @@ export function stepPlayer(dt, o) {
       } else if (prevY + HEIGHT <= b.minY + 0.06 && pos.y + HEIGHT > b.minY) {
         pos.y = b.minY - HEIGHT; vel.y = 0;
       }
+      // Solid side walls: the lander hull and its stairs block the miner
+      // instead of letting them walk straight through the ship. When the
+      // miner stands on top of a box (pos.y at maxY) this is skipped.
+      if (pos.y < b.maxY - STEP && pos.y + HEIGHT > b.minY + 0.05) {
+        const px = Math.min(Math.max(pos.x, b.minX), b.maxX);
+        const pz = Math.min(Math.max(pos.z, b.minZ), b.maxZ);
+        const ddx = pos.x - px, ddz = pos.z - pz;
+        const d2 = ddx * ddx + ddz * ddz;
+        if (d2 < RADIUS * RADIUS) {
+          if (d2 > 1e-8) {
+            const d = Math.sqrt(d2), push = RADIUS - d;
+            const nx = ddx / d, nz = ddz / d;
+            pos.x += nx * push; pos.z += nz * push;
+            const vn = vel.x * nx + vel.z * nz;
+            if (vn < 0) { vel.x -= vn * nx; vel.z -= vn * nz; }
+          } else {
+            const l = pos.x - b.minX, r = b.maxX - pos.x, t = pos.z - b.minZ, bt = b.maxZ - pos.z;
+            const m = Math.min(l, r, t, bt);
+            if (m === l) pos.x = b.minX - RADIUS; else if (m === r) pos.x = b.maxX + RADIUS;
+            else if (m === t) pos.z = b.minZ - RADIUS; else pos.z = b.maxZ + RADIUS;
+            vel.x = 0; vel.z = 0;
+          }
+        }
+      }
     }
     // boulders: push the miner out along the surface
     for (const b of world.colliders) {

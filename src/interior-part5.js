@@ -34,12 +34,8 @@ export function interiorPart5(S) {
     cyl(r * 0.4, r * 0.4, 0.07, 12, matDark, x, h + 0.03, z);
   };
 
-  // Round rug under the freestanding holo terminal (kept flat and clean).
-  cyl(1.9, 1.9, 0.016, 48, matRug, HOLO.x, 0.012, HOLO.z);
-  cyl(1.62, 1.62, 0.014, 48, matRugWarm, HOLO.x, 0.022, HOLO.z);
-  // A second rug marks the open lounge corner by the panorama window.
-  rbox(2.2, 0.026, 1.5, 0.02, matRug, 2.6, 0.018, -2.5);
-  rbox(1.75, 0.02, 1.1, 0.02, matRugWarm, 2.6, 0.04, -2.5);
+  // No loose floor mats or painted rectangles on the open deck: the floor
+  // stays clean deck plating.
 
   // ---------------------------------------------------------------------------
   // Lounge 1 "Sternen-Lounge": front right, under the info board and porthole
@@ -272,7 +268,10 @@ export function interiorPart5(S) {
     }
     if (sky) sky.update(dt, t);
     for (const p of portholes) { p.dx = drift.x; p.dy = drift.y; }
-    vistaSpin.rotation.y += dt * 0.03;
+    // The station orbits the asteroid: the panorama view turns with the
+    // orbit, and the station's guns fire live toward the rock.
+    vistaSpin.rotation.y = 0.35 + theta * 0.55;
+    if (S.updateVistaFx) S.updateVistaFx(dt, t);
     // portholes: live little scene, redrawn about 8 times per second
     portTimer -= dt;
     if (portTimer <= 0) {
@@ -288,7 +287,7 @@ export function interiorPart5(S) {
     if (lander && lander.beaconMat) lander.beaconMat.emissiveIntensity = 1.1 + pulse * 2.6;
     // freestanding holo terminal animation + gun loadout
     holoSpin.rotation.y += dt * 0.2;
-    holoSpin.position.set(HOLO.x, 2.44 + Math.sin(t * 1.1) * 0.035, HOLO.z);
+    holoSpin.position.set(HOLO.x, 2.2 + Math.sin(t * 1.1) * 0.035, HOLO.z);
     if (holoScan) holoScan.position.y = 1.62 + ((t * 0.3) % 1) * 1.35;
     if (holoDust) { holoDust.rotation.y = -t * 0.14; holoDust.position.y = 2.25 + Math.sin(t * 0.7) * 0.06; }
     for (let i = 0; i < holoEngineGlows.length; i++) holoEngineGlows[i].material.opacity = 0.4 + 0.22 * Math.sin(t * 5 + i * 1.7);
@@ -395,7 +394,7 @@ export function interiorPart5(S) {
   return {
     scene, state, pos, update, enter, setActive, interact, onMouseMove, sitDown, standUp,
     setTouchMode, touchMove, touchReset,
-    spots: ALL_SPOTS, seats: SEAT_BY_ID, holoSpin, holoGuns, launchTradeRocket: terminals.launchTradeRocket, get floorY() { return pos.y; },
+    spots: ALL_SPOTS, seats: SEAT_BY_ID, holoSpin, holoGuns, launchTradeRocket: terminals.launchTradeRocket, vistaShot: S.vistaShot, updateVistaFx: S.updateVistaFx, get floorY() { return pos.y; },
     terminals, earthGroup: earth ? earth.group : null, earthBase: EARTH_BASE.clone(),
     get earthTarget() { return terminals.earthTarget; },
     get yaw() { return state.yaw; },

@@ -1,4 +1,6 @@
 export const SAVE_KEY = 'mine-the-asteroids-save-v2';
+export const SAVE_SLOTS = 5;
+export const LAST_SLOT_KEY = 'mine-the-asteroids-last-slot-v1';
 export const SETTINGS_KEY = 'mine-the-asteroids-settings-v1';
 
 // The asteroid has 5,000,000 m³. Every dug cubic metre counts a few hundred
@@ -91,30 +93,33 @@ export const CATEGORY_TITLES = {
 };
 
 // Unlock chain: a tool is only visible once the previous one is owned.
+// Tools chip only a shallow layer per strike (depth, in metres). Together with
+// the small radius and the rest after every hit the asteroid stays intact
+// around the miner instead of collapsing in one click.
 export const TOOLS = [
   {
-    id: 'pickaxe', name: 'Spitzhacke', icon: 'pickaxe', kind: 'melee', range: 3.0, radius: 1.2, swing: 0.34, hitAt: 0.5, req: null,
-    desc: 'Die Hacke, die du mitgebracht hast. Jeder Hieb gräbt den ganzen Zielkreis sofort aus – nach unten und seitlich in jede Wand.',
+    id: 'pickaxe', name: 'Spitzhacke', icon: 'pickaxe', kind: 'melee', range: 3.0, radius: 0.85, depth: 0.45, swing: 0.34, cooldown: 0.30, hitAt: 0.5, req: null,
+    desc: 'Die Hacke, die du mitgebracht hast. Jeder Hieb löst nur eine kleine Schicht Fels aus dem Zielkreis – nach einem kurzen Cooldown folgt der nächste Hieb.',
   },
   {
-    id: 'sledge', name: 'Vorschlaghammer', icon: 'sledge', kind: 'melee', range: 3.4, radius: 1.55, swing: 0.56, hitAt: 0.46, req: 'pickaxe',
-    desc: 'Schwerer Hammer mit großem Kreis. Jeder Schlag bricht den ganzen Zielkreis auf einmal heraus.',
+    id: 'sledge', name: 'Vorschlaghammer', icon: 'sledge', kind: 'melee', range: 3.4, radius: 1.05, depth: 0.65, swing: 0.52, cooldown: 0.42, hitAt: 0.46, req: 'pickaxe',
+    desc: 'Schwerer Hammer mit größerem Kreis. Jeder Schlag bricht eine dickere Schicht heraus – danach braucht der Hammer kurz Ruhe.',
   },
   {
-    id: 'drill', name: 'Bohrer', icon: 'drill', kind: 'drill', range: 3.8, radius: 1.35, round: 0.28, req: 'sledge',
-    desc: 'Motorisierter Bohrhammer. Jede Runde frisst den ganzen Zielkreis heraus; halte die Maustaste gedrückt für die nächste.',
+    id: 'drill', name: 'Bohrer', icon: 'drill', kind: 'drill', range: 3.8, radius: 0.9, depth: 0.42, round: 0.55, req: 'sledge',
+    desc: 'Motorisierter Bohrhammer. Jede Runde fräst eine flache Mulde in den Zielkreis; halte die Maustaste gedrückt für die nächste Runde.',
   },
   {
-    id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 12, radius: 1.3, round: 0.45, req: 'drill',
-    desc: 'Laserstrahl mit großer Reichweite. Jede Runde trägt den ganzen Zielkreis auf einmal ab und erreicht Adern aus der Entfernung.',
+    id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 12, radius: 0.95, depth: 0.5, round: 0.65, req: 'drill',
+    desc: 'Laserstrahl mit großer Reichweite. Jede Runde trägt eine dünne Schicht ab und erreicht Adern aus der Entfernung.',
   },
   {
-    id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 14, radius: 1.9, round: 0.65, req: 'laser',
-    desc: 'Breiter Plasmastrom. Schneidet metertiefe Krater in den Asteroiden – mit dem größten Zielkreis.',
+    id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 14, radius: 1.15, depth: 0.65, round: 0.85, req: 'laser',
+    desc: 'Breiter Plasmastrom. Schneidet Schicht für Schicht in den Asteroiden – mit dem größten Zielkreis.',
   },
   {
-    id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, radius: 1.95, interval: 0.5, req: 'plasma',
-    desc: 'Zielsuchende Mini-Raketen. Jeder Einschlag sprengt den ganzen Zielkreis heraus.',
+    id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, radius: 1.25, depth: 0.8, interval: 0.9, req: 'plasma',
+    desc: 'Zielsuchende Mini-Raketen. Jeder Einschlag sprengt eine flache Mulde in den Zielkreis.',
   },
 ];
 
@@ -186,7 +191,7 @@ export const UPGRADES = [
   ...TOOLS.map((t, i) => tankUpgrade(t, i)),
   // --- Werkzeuge: allgemeine Verbesserungen ---
   { id: 'schlagkraft', cat: 'werkzeuge', name: 'Schlagkraft', icon: 'hammer', max: 5, baseCost: 320, costMul: 1.85,
-    desc: 'Härtere Schläge und stärkere Strahlen. Jede Stufe bringt 15 % mehr Abbaulleistung – ein größerer Zielkreis.',
+    desc: 'Härtere Schläge und stärkere Strahlen. Jede Stufe bringt 15 % mehr Abbaulleistung – tiefere Hiebe und ein etwas größerer Zielkreis.',
     now: (l) => `+${15 * l} % Abbaulleistung`, next: (l) => `+${15 * (l + 1)} % Abbaulleistung` },
   { id: 'tempo', cat: 'werkzeuge', name: 'Tempo', icon: 'bolt', max: 5, baseCost: 300, costMul: 1.85,
     desc: 'Schnellere Schwünge, Bohrer-Runden und Strahlen. Jede Stufe bringt 12 % mehr Abbaurate.',
@@ -333,6 +338,7 @@ export function getStats(upgrades, custom = null) {
     o2DrainMul: Math.pow(0.8, lv('sauerstofffilter')) * diff.o2Mul,
     speedMul: 1 + 0.15 * lv('anzugmotor'),
     powerMul: 1 + 0.15 * lv('schlagkraft'),
+    powerLv: lv('schlagkraft'),
     rateMul: 1 + 0.12 * lv('tempo'),
     rangeBonus: 2.5 * lv('reichweite'),
     yieldMul: (1 + 0.1 * lv('glueck')) * diff.yieldMul,
@@ -365,9 +371,10 @@ export function cargoValueOf(cargo, sellMul = 1) {
 export function toolStats(tool, stats) {
   return {
     range: tool.range + stats.rangeBonus,
-    // Schlagkraft: more digging power per hit = a bigger target circle
-    // (the dug volume grows with the radius squared).
-    radius: tool.radius * Math.sqrt(stats.powerMul),
+    // Schlagkraft: more digging power per hit = a deeper chip and a slightly
+    // larger target circle (the circle stays compact so hits remove little).
+    radius: tool.radius * (1 + 0.04 * (stats.powerLv || 0)),
+    depth: tool.depth * stats.powerMul,
     rate: stats.rateMul,
   };
 }

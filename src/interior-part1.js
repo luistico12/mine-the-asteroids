@@ -27,26 +27,46 @@ export function interiorPart1(S) {
   });
   floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
   floorTex.repeat.set(5, 4.75);
-  // composite wall panels: 2 x 2 bevelled plates per tile with rivets
+  // Composite wall panels: 2 x 2 bevelled metal plates per tile with deep
+  // seams, rivets, vent slots and brushed grain so every wall clearly reads
+  // as textured hull plating.
   const wallTex = canvasTex(512, 512, (g, w, h) => {
-    const grad = g.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#dedacf'); grad.addColorStop(0.55, '#d7d3c8'); grad.addColorStop(1, '#cfcbc0');
-    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#5d6068'; g.fillRect(0, 0, w, h);
     for (const ox of [0, w / 2]) for (const oy of [0, h / 2]) {
       const pw = w / 2, ph = h / 2;
-      g.fillStyle = 'rgba(64,66,76,0.42)'; g.fillRect(ox + 7, oy + 7, pw - 14, ph - 14);
+      // recessed dark seam around each plate
+      g.fillStyle = '#6f727a'; g.fillRect(ox + 5, oy + 5, pw - 10, ph - 10);
+      g.fillStyle = '#9b9da2'; g.fillRect(ox + 7, oy + 7, pw - 14, 2); g.fillRect(ox + 7, oy + 7, 2, ph - 14);
+      // plate face with bevelled gradient
       const inner = g.createLinearGradient(ox, oy, ox + pw, oy + ph);
-      inner.addColorStop(0, '#e6e2d8'); inner.addColorStop(1, '#cec9be');
-      g.fillStyle = inner; g.fillRect(ox + 11, oy + 11, pw - 22, ph - 22);
-      g.strokeStyle = 'rgba(255,255,255,0.5)'; g.lineWidth = 2; g.strokeRect(ox + 12, oy + 12, pw - 24, ph - 24);
-      g.fillStyle = 'rgba(40,42,52,0.08)'; g.fillRect(ox + 18, oy + 18, pw - 36, 5); g.fillRect(ox + 18, oy + 18, 5, ph - 36);
-      g.fillStyle = 'rgba(84,86,96,0.55)';
-      for (const [rx, ry] of [[25, 25], [pw - 25, 25], [25, ph - 25], [pw - 25, ph - 25]]) { g.beginPath(); g.arc(ox + rx, oy + ry, 3.4, 0, Math.PI * 2); g.fill(); }
-      g.fillStyle = 'rgba(255,255,255,0.3)';
-      for (const [rx, ry] of [[25, 25], [pw - 25, 25], [25, ph - 25], [pw - 25, ph - 25]]) { g.beginPath(); g.arc(ox + rx - 1, oy + ry - 1, 1.3, 0, Math.PI * 2); g.fill(); }
+      inner.addColorStop(0, '#e9e4d8'); inner.addColorStop(0.5, '#dcd6c9'); inner.addColorStop(1, '#c9c3b6');
+      g.fillStyle = inner; g.fillRect(ox + 10, oy + 10, pw - 20, ph - 20);
+      // inset panel line
+      g.strokeStyle = 'rgba(70,72,80,0.55)'; g.lineWidth = 2.5; g.strokeRect(ox + 22, oy + 22, pw - 44, ph - 44);
+      g.strokeStyle = 'rgba(255,255,255,0.55)'; g.lineWidth = 1.5; g.strokeRect(ox + 24.5, oy + 24.5, pw - 49, ph - 49);
+      // brushed grain strokes
+      g.strokeStyle = 'rgba(90,92,100,0.13)'; g.lineWidth = 1;
+      for (let i = 0; i < 9; i++) {
+        const gy = oy + 34 + i * 20;
+        g.beginPath(); g.moveTo(ox + 28 + (i % 3) * 6, gy); g.lineTo(ox + pw - 30 - (i % 4) * 5, gy + 2); g.stroke();
+      }
+      // vent slots in the lower half
+      for (let i = 0; i < 3; i++) {
+        g.fillStyle = 'rgba(42,46,54,0.55)'; g.fillRect(ox + pw * 0.3, oy + ph * 0.64 + i * 12, pw * 0.4, 5);
+        g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(ox + pw * 0.3, oy + ph * 0.64 + i * 12 + 5, pw * 0.4, 1.5);
+      }
+      // hazard-ish corner bracket detail
+      g.fillStyle = 'rgba(226,102,42,0.75)';
+      g.fillRect(ox + 14, oy + ph - 22, 26, 5); g.fillRect(ox + 14, oy + ph - 22, 5, 16);
+      // rivets in the four corners
+      for (const [rx, ry] of [[17, 17], [pw - 17, 17], [17, ph - 17], [pw - 17, ph - 17]]) {
+        g.fillStyle = 'rgba(48,52,60,0.8)'; g.beginPath(); g.arc(ox + rx, oy + ry, 4.2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(ox + rx - 1.2, oy + ry - 1.2, 1.6, 0, Math.PI * 2); g.fill();
+      }
+      // small stencilled plate number
+      g.fillStyle = 'rgba(80,84,92,0.5)'; g.font = '800 15px sans-serif';
+      g.fillText(`${(ox ? 'B' : 'A')}${oy ? '2' : '1'}`, ox + pw - 56, oy + 40);
     }
-    g.strokeStyle = 'rgba(60,62,72,0.06)'; g.lineWidth = 2;
-    for (let i = 0; i < 12; i++) { const y = (i * 97 + 31) % h; g.beginPath(); g.moveTo(24 + (i * 53) % 150, y); g.lineTo(150 + (i * 71) % 300, y + 4); g.stroke(); }
   });
   wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
   const wallTile = 2.6; // metres per texture tile (two panels wide)
@@ -61,7 +81,7 @@ export function interiorPart1(S) {
   const matWallSide = makeWallMat(ROOM.z1 - ROOM.z0 + 0.3, ROOM.h);
   const matWallFront = makeWallMat(ROOM.x1 - 4.8, ROOM.h);
   const matWallTop = makeWallMat(9.6, ROOM.h - 3.55);
-  const matWallRoom = new THREE.MeshStandardMaterial({ color: 0xe0dacd, roughness: 0.62, metalness: 0.1 });
+  const matWallRoom = makeWallMat(3.35, ROOM.h, 0xf7f2e8);
   const matFloor = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.7, metalness: 0.3 });
   const matHull = new THREE.MeshStandardMaterial({ color: 0xe2ded4, roughness: 0.5, metalness: 0.22 });
   const matHullDim = new THREE.MeshStandardMaterial({ color: 0xb9b5aa, roughness: 0.55, metalness: 0.3 });

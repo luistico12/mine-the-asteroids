@@ -1,11 +1,13 @@
 import { audio } from './audio.js';
-import { SAVE_KEY, TOOLS, ITEMS, ROCK_ID, getStats, cargoWeight, newSaveState } from './data.js';
-import { loadSave, applySave } from './persistence.js';
+import { SAVE_SLOTS, TOOLS, ITEMS, ROCK_ID, getStats, cargoWeight, newSaveState } from './data.js';
+import { loadSave, applySave, deleteSaveSlot, getLastSlot, lastSaveInfo } from './persistence.js';
+
+const slotOf = (slot) => (Number.isFinite(slot) && slot >= 0 && slot < SAVE_SLOTS ? Math.floor(slot) : 0);
 
 // UI handlers + player hooks: thin wiring between the UI/player and the game
 // flow functions in main.js.
 export function createHandlers(ctx) {
-  const { state, env, actions, saveInfo, startGame, goToMenu, wakeUp, applySettings, closeStation, resumeFromPause, requestLock, isTouchOn, guardPause } = ctx;
+  const { state, env, actions, startGame, goToMenu, wakeUp, applySettings, closeStation, resumeFromPause, requestLock, isTouchOn, guardPause } = ctx;
   return {
     getState: () => state,
     getSettings: () => state.settings,
@@ -14,18 +16,45 @@ export function createHandlers(ctx) {
     onSleepWake: () => wakeUp(),
     onMenuAction: (action) => {
       if (action === 'continue') {
-        const save = loadSave();
-        if (save) applySave(state, save);
-        startGame();
-      } else if (action === 'new') {
-        applySave(state, newSaveState());
-        state.hasSave = false;
-        startGame();
+        const save = loadSave(getLastSlot());
+        if (save) { applySave(state, save); startGame(); }
       } else if (action === 'delete') {
-        try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
-        state.hasSave = false;
-        env().ui.showMenu(null);
+        deleteSaveSlot(getLastSlot());
+        state.hasSave = !!lastSaveInfo();
+        env().ui.showMenu(lastSaveInfo());
       }
+    },
+    onLoadSlot: (slot) => {
+      const s = slotOf(slot);
+      const save = loadSave(s);
+      if (!save) return false;
+      applySave(state, save);
+      state.slot = s;
+      startGame();
+      return true;
+    },
+    onDeleteSlot: (slot) => {
+      deleteSaveSlot(slotOf(slot));
+      state.hasSave = !!lastSaveInfo();
+      env().ui.showMenu(lastSaveInfo());
+    },
+    // "Neues Spiel": standard or custom rules, written to the chosen slot.
+    onStartNew: (slot, customCfg = null) => {
+      const s = slotOf(slot);
+      const fresh = newSaveState();
+      fresh.slot = s;
+      if (customCfg) {
+        fresh.custom = {
+          deadlineOn: !!customCfg.deadlineOn,
+          days: Math.max(1, Math.round(customCfg.days || 90)),
+          sizeM3: Math.round(customCfg.sizeM3 || 5000000),
+          difficulty: customCfg.difficulty || 'normal',
+        };
+      }
+      applySave(state, fresh);
+      state.slot = s;
+      state.hasSave = false;
+      startGame();
     },
     onSettingsChange: () => { applySettings(); },
     onSettingsClose: (from) => {
@@ -37,10 +66,13 @@ export function createHandlers(ctx) {
         ui.mode = 'menu';
       }
     },
-    onStartCustom: (cfg) => {
+    onStartCustom: (cfg, slot = 0) => {
+      const s = slotOf(slot);
       const fresh = newSaveState();
+      fresh.slot = s;
       fresh.custom = { deadlineOn: !!cfg.deadlineOn, days: Math.max(1, Math.round(cfg.days || 90)), sizeM3: Math.round(cfg.sizeM3 || 5000000), difficulty: cfg.difficulty || 'normal' };
       applySave(state, fresh);
+      state.slot = s;
       state.hasSave = false;
       startGame();
     },
@@ -69,7 +101,7 @@ export function createHandlers(ctx) {
     onQuitBack: () => {
       const ui = env().ui;
       ui.mode = 'menu';
-      ui.showMenu(state.hasSave ? saveInfo() : null);
+      ui.showMenu(lastSaveInfo());
     },
   };
 }

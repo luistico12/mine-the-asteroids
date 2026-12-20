@@ -202,5 +202,136 @@ export function interiorPart2(S) {
     overlayTex.needsUpdate = true;
   };
 
-  Object.assign(S, { sky, VISTA_POS, vista, vistaSpin, vistaInner, vistaCache, vistaMat, vistaTune, vistaStation, vistaGuns, oreWatch, boardCanvas, boardTex, boardKey, drawBoard, boardScreen, overlayW, overlayH, overlayCanvas, overlayCtx, overlayTex, overlayPlane, GLASS_Z, _vp, _vn, drawWindowOverlay });
+  // ---------------------------------------------------------------------------
+  // Station fire seen from the panorama window: every shot of the ship's
+  // guns becomes a tracer from the window's lower edge to the asteroid plus an
+  // impact flash on the rock. Everything lives in vista-local space so the
+  // view stays locked to the station as it orbits the asteroid.
+  // ---------------------------------------------------------------------------
+  const vistaFx = new THREE.Group();
+  vista.add(vistaFx);
+  const fxGlowTex = (() => {
+    if (T && T.glow && T.glow.map) return T.glow.map;
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 64, 2, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+  })();
+  const VISTA_SHOT_STYLES = {
+    kanone:      { color: 0xffc46b, width: 0.9,  dur: 0.38, impact: 15 },
+    autocannon:  { color: 0xffd58a, width: 0.65, dur: 0.30, impact: 11 },
+    seismic:     { color: 0xff8a3c, width: 1.4,  dur: 0.50, impact: 22 },
+    raketen:     { color: 0xff9750, width: 1.05, dur: 0.52, impact: 19 },
+    railgun:     { color: 0x7fe0ff, width: 1.25, dur: 0.34, impact: 18 },
+    massdriver:  { color: 0xffd27a, width: 1.55, dur: 0.46, impact: 24 },
+    laserbeam:   { color: 0xff5ec8, width: 0.8,  dur: 0.32, impact: 15 },
+    orbital:     { color: 0xb798ff, width: 1.85, dur: 0.55, impact: 28 },
+    collapsar:   { color: 0x8fe6ff, width: 2.2,  dur: 0.65, impact: 34 },
+  };
+  const VISTA_SHOT_POOL = 16;
+  const vistaShots = [];
+  const vistaBeamGeo = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true);
+  const V_SHOT_UP = new THREE.Vector3(0, 1, 0);
+  const _vsA = new THREE.Vector3(), _vsB = new THREE.Vector3(), _vsC = new THREE.Vector3();
+  for (let i = 0; i < VISTA_SHOT_POOL; i++) {
+    const beam = new THREE.Mesh(vistaBeamGeo, new THREE.MeshBasicMaterial({
+      color: 0xffc46b, transparent: true, opacity: 0, blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false,
+    }));
+    beam.visible = false; beam.frustumCulled = false; beam.renderOrder = 5;
+    vistaFx.add(beam);
+    const flash = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: fxGlowTex, color: 0xffc46b, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, toneMapped: false, fog: false,
+    }));
+    flash.visible = false; flash.renderOrder = 6;
+    vistaFx.add(flash);
+    const muzzle = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: fxGlowTex, color: 0xffd9a0, transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, toneMapped: false, fog: false,
+    }));
+    muzzle.visible = false; muzzle.renderOrder = 5;
+    vistaFx.add(muzzle);
+    vistaShots.push({ active: false, t: 0, dur: 0.4, len: 0, width: 1, impact: 12, beam, flash, muzzle,
+      from: new THREE.Vector3(), to: new THREE.Vector3(), dir: new THREE.Vector3(0, 0, -1) });
+  }
+  let vistaShotCursor = 0;
+  const vistaShot = (kind, target, radius) => {
+    if (!target) return;
+    const st = VISTA_SHOT_STYLES[kind] || VISTA_SHOT_STYLES.kanone;
+    // reuse the next slot (round robin) – no runtime allocations
+    const shot = vistaShots[vistaShotCursor];
+    vistaShotCursor = (vistaShotCursor + 1) % VISTA_SHOT_POOL;
+    // Start along the camera ray through the lower edge of the window but
+    // far out in space (z ≈ -120). The tracer then visually emerges from
+    // beneath the window frame at the station's gun mounts and keeps a sane
+    // on-screen thickness on its way to the asteroid.
+    vista.updateWorldMatrix(true, false);
+    const wsx = (Math.random() * 2 - 1) * 3.5;
+    const wsy = 1.28 + Math.random() * 0.42;
+    const rayK = 15;
+    _vsA.set(wsx * rayK, 1.7 + (wsy - 1.7) * rayK, -8 * rayK);
+    shot.from.copy(_vsA);
+    vista.worldToLocal(shot.from);
+    // target: the same point on the live asteroid, mapped into the vista rock
+    _vsB.copy(target).sub(AST_CENTER);
+    vistaSpin.updateWorldMatrix(true, false);
+    vistaSpin.localToWorld(_vsB);
+    vista.worldToLocal(_vsB);
+    shot.to.copy(_vsB);
+    shot.dir.subVectors(shot.to, shot.from);
+    shot.len = shot.dir.length();
+    if (shot.len < 1e-3) return;
+    shot.dir.multiplyScalar(1 / shot.len);
+    shot.active = true; shot.t = 0; shot.dur = st.dur;
+    shot.width = st.width; shot.impact = (radius ? radius * 1.5 : 0) + st.impact;
+    shot.beam.material.color.setHex(st.color);
+    shot.beam.material.opacity = 0.95;
+    shot.flash.material.color.setHex(st.color);
+    shot.flash.material.opacity = 0;
+    shot.muzzle.material.color.setHex(st.color);
+    shot.muzzle.position.copy(shot.from);
+    shot.muzzle.scale.setScalar(st.width * 3.5 + 2.2);
+    shot.muzzle.material.opacity = 0.9;
+    shot.muzzle.visible = true;
+    shot.flash.position.copy(shot.to);
+    const dwell = 0.12 + (shot.dur - 0.12) * 0.85;
+    shot.flashHit = Math.min(shot.dur * 0.55, dwell);
+  };
+  const updateVistaFx = (dt) => {
+    for (const shot of vistaShots) {
+      if (!shot.active) continue;
+      shot.t += dt;
+      const f = shot.t / shot.dur;
+      if (f >= 1) {
+        shot.active = false;
+        shot.beam.visible = false; shot.flash.visible = false; shot.muzzle.visible = false;
+        continue;
+      }
+      // beam shoots out fast from the window toward the rock, then fades
+      const grow = Math.min(1, f * 5.0);
+      const fade = f < 0.45 ? 1 : 1 - (f - 0.45) / 0.55;
+      shot.beam.visible = true;
+      shot.beam.position.copy(shot.from).addScaledVector(shot.dir, shot.len * grow * 0.5);
+      shot.beam.quaternion.setFromUnitVectors(V_SHOT_UP, shot.dir);
+      shot.beam.scale.set(shot.width, shot.len * grow, shot.width);
+      shot.beam.material.opacity = 0.95 * fade;
+      shot.muzzle.material.opacity = 0.9 * Math.max(0, 1 - f * 5);
+      shot.muzzle.visible = shot.muzzle.material.opacity > 0.01;
+      // impact flash once the beam arrives
+      if (f >= 0.2) {
+        const k = Math.min(1, (f - 0.2) / 0.18);
+        shot.flash.visible = true;
+        shot.flash.scale.setScalar(shot.impact * (0.55 + k * 0.85));
+        shot.flash.material.opacity = Math.min(0.95, k * 1.2) * Math.max(0, 1 - (f - 0.32) / 0.68 * 1.05);
+      } else {
+        shot.flash.visible = false;
+      }
+    }
+  };
+
+  Object.assign(S, { sky, VISTA_POS, vista, vistaSpin, vistaInner, vistaCache, vistaMat, vistaTune, vistaStation, vistaGuns, oreWatch, boardCanvas, boardTex, boardKey, drawBoard, boardScreen, overlayW, overlayH, overlayCanvas, overlayCtx, overlayTex, overlayPlane, GLASS_Z, _vp, _vn, drawWindowOverlay, vistaFx, vistaShots, vistaShot, updateVistaFx });
 }

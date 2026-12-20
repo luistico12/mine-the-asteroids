@@ -5,7 +5,7 @@ import { earthDayParams } from './orbit.js';
 
 export const EARTH_POS = new THREE.Vector3(-230, 210, 560);
 export const UP = new THREE.Vector3(0, 1, 0);
-const SUN_DIR = new THREE.Vector3(0.73, -0.13, -0.66).normalize();
+const SUN_DIR = new THREE.Vector3(0.46, 0.44, 0.77).normalize();
 
 // Sky: colourful shader stars, layered nebulae, the 3D Earth model and sun.
 export function buildSky({ scene, T, regTex }) {

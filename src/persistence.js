@@ -1,9 +1,15 @@
 import {
-  SAVE_KEY, SETTINGS_KEY, ITEM_ORDER, TOOLS, UPGRADES, DIFFICULTIES,
+  SAVE_KEY, SAVE_SLOTS, LAST_SLOT_KEY, SETTINGS_KEY, ITEM_ORDER, TOOLS, UPGRADES, DIFFICULTIES,
   IMPACT_DAYS, runClock, runTotal, DEFAULT_SETTINGS, FPS_OPTIONS, SCALE_OPTIONS, newSaveState,
 } from './data.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+const validSlot = (slot) => Number.isFinite(slot) && slot >= 0 && slot < SAVE_SLOTS;
+
+// Save slot 1 keeps the original key so existing single saves carry over.
+export function slotKey(slot) {
+  return slot === 0 ? SAVE_KEY : `${SAVE_KEY}-slot-${slot + 1}`;
+}
 
 // ---------------------------------------------------------------------------
 // Settings + save persistence
@@ -41,15 +47,16 @@ function cleanCustom(c) {
   };
 }
 
-export function loadSave() {
+function parseSave(slot) {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(slotKey(slot));
     if (!raw) return null;
     const d = JSON.parse(raw);
     if (!d || typeof d !== 'object') return null;
     const base = newSaveState();
     const custom = cleanCustom(d.custom);
     const out = {
+      slot,
       credits: Number.isFinite(d.credits) ? Math.max(0, d.credits) : 0,
       upgrades: {},
       cargo: {},
@@ -85,6 +92,63 @@ export function loadSave() {
   } catch { return null; }
 }
 
+function rawHasSlot(slot) {
+  try { return !!localStorage.getItem(slotKey(slot)); } catch { return false; }
+}
+
+function readLastSlot() {
+  try {
+    const raw = localStorage.getItem(LAST_SLOT_KEY);
+    if (raw == null) return null;
+    const n = Number(raw);
+    return validSlot(n) ? n : null;
+  } catch { return null; }
+}
+
+// Last played save slot. Falls back to the most recently saved slot when the
+// stored slot is empty (for example after a delete), then to the first save.
+export function getLastSlot() {
+  const stored = readLastSlot();
+  if (stored != null && rawHasSlot(stored)) return stored;
+  let best = -1, bestAt = -1;
+  for (let i = 0; i < SAVE_SLOTS; i++) {
+    const s = parseSave(i);
+    if (!s) continue;
+    const at = s.savedAt || 0;
+    if (at > bestAt) { bestAt = at; best = i; }
+  }
+  if (best >= 0) return best;
+  return stored != null ? stored : 0;
+}
+
+export function setLastSlot(slot) {
+  if (!validSlot(slot)) return;
+  try { localStorage.setItem(LAST_SLOT_KEY, String(slot)); } catch { /* ignore */ }
+}
+
+// Load one slot (default: the last played save). Returns null if it is empty.
+export function loadSave(slot = getLastSlot()) {
+  if (!validSlot(slot)) return null;
+  return parseSave(slot);
+}
+
+// All slots for the slot picker: [{ slot, day, ... }] or null for an empty slot.
+export function listSaves() {
+  const out = [];
+  for (let i = 0; i < SAVE_SLOTS; i++) {
+    const s = parseSave(i);
+    out.push(s ? { slot: i, ...saveInfo(s) } : null);
+  }
+  return out;
+}
+
+// Summary of the last played save for the main menu card, or null.
+export function lastSaveInfo() {
+  const slot = getLastSlot();
+  const s = parseSave(slot);
+  return s ? { slot, ...saveInfo(s) } : null;
+}
+
 export function applySave(state, save) {
   state.credits = save.credits;
   state.upgrades = { ...save.upgrades };
@@ -97,10 +161,12 @@ export function applySave(state, save) {
   state.savedTool = save.tool || 0;
   state.savedTerrain = save.terrain || null;
   state.savedAt = save.savedAt || null;
+  state.slot = validSlot(save.slot) ? save.slot : (validSlot(state.slot) ? state.slot : 0);
 }
 
 export function writeSave(state, player, world, inGame, force = false) {
   if (!force && !inGame) return;
+  const slot = validSlot(state.slot) ? state.slot : 0;
   const data = {
     v: 3,
     credits: state.credits,
@@ -116,15 +182,35 @@ export function writeSave(state, player, world, inGame, force = false) {
     savedAt: Date.now(),
   };
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    localStorage.setItem(slotKey(slot), JSON.stringify(data));
+    setLastSlot(slot);
     state.hasSave = true;
     state.savedAt = data.savedAt;
   } catch { /* storage may be full or blocked */ }
 }
 
+export function deleteSaveSlot(slot) {
+  if (!validSlot(slot)) return;
+  try { localStorage.removeItem(slotKey(slot)); } catch { /* ignore */ }
+  if (readLastSlot() === slot) {
+    let best = -1, bestAt = -1;
+    for (let i = 0; i < SAVE_SLOTS; i++) {
+      const s = parseSave(i);
+      if (!s) continue;
+      const at = s.savedAt || 0;
+      if (at > bestAt) { bestAt = at; best = i; }
+    }
+    try {
+      if (best >= 0) localStorage.setItem(LAST_SLOT_KEY, String(best));
+      else localStorage.removeItem(LAST_SLOT_KEY);
+    } catch { /* ignore */ }
+  }
+}
+
 export function saveInfo(state) {
   const clock = runClock(state);
   return {
+    slot: validSlot(state.slot) ? state.slot : 0,
     day: clock.day,
     impactIn: clock.impactIn,
     total: runTotal(state),

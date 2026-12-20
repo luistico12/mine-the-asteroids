@@ -15,14 +15,14 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       P.cargoWarnTimer -= dt;
       if (P.cargoWarnTimer <= 0) { P.cargoWarnTimer = 2.4; hooks.onCargoFull(); }
     } else if (tool.kind === 'melee') {
-      if (!P.swing.active) {
+      if (!P.swing.active && !(P.swingRest > 0)) {
         P.swing.active = true; P.swing.t = 0;
         P.swing.dur = tool.swing / ts.rate;
         P.swing.hitAt = tool.hitAt;
         P.swing.hitDone = false;
         audio.swing(tool.id);
       }
-      miningNow = true;
+      miningNow = P.swing.active;
     } else if (tool.kind === 'drill') {
       miningNow = true;
       hitPoint.copy(res.point);
@@ -43,7 +43,7 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       P.digTimer -= dt;
       if (P.digTimer <= 0) {
         P.digTimer = tool.round / ts.rate;
-        const digRes = world.dig(res.point, ts.radius);
+        const digRes = world.dig(res.point, ts.radius, ts.depth);
         if (digRes.dugM3 > 0 || Object.keys(digRes.ore).length > 0) hooks.onDig(digRes);
       }
     } else if (tool.kind === 'beam') {
@@ -69,7 +69,7 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       P.digTimer -= dt;
       if (P.digTimer <= 0) {
         P.digTimer = tool.round / ts.rate;
-        const digRes = world.dig(res.point, ts.radius);
+        const digRes = world.dig(res.point, ts.radius, ts.depth);
         if (digRes.dugM3 > 0 || Object.keys(digRes.ore).length > 0) hooks.onDig(digRes);
       }
     } else if (tool.kind === 'swarm') {
@@ -85,7 +85,7 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
           world.explode(hit, radius, 0xffa040);
           world.pulseMiningRing(hit, radius, 0.3);
           world.spawnDust(hit, 3, 0xb5aea3, world.miningNormal);
-          const dr = world.dig(hit, radius);
+          const dr = world.dig(hit, radius, ts.depth);
           if (settings.shake) P.shake = Math.max(P.shake, 0.07);
           if (dr.dugM3 > 0 || Object.keys(dr.ore).length > 0) hooks.onDig(dr);
         });
@@ -110,6 +110,7 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
   const update = (dt, stats, settings, canControl) => {
     const tool = TOOLS[state.toolIndex];
     const ts = toolStats(tool, stats);
+    if (P.swingRest > 0) P.swingRest = Math.max(0, P.swingRest - dt);
     const wantMine = (isMouseDown() || isTouchMining()) && canControl;
     // A fresh press always digs immediately; the drill/beam rest timer only
     // runs while the button is held on rock.
@@ -136,12 +137,15 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       const s = Math.min(1, P.swing.t / P.swing.dur);
       if (!P.swing.hitDone && s >= P.swing.hitAt) {
         P.swing.hitDone = true;
+        // Small rest after every melee hit: the next swing only starts once
+        // the tool is ready again.
+        P.swingRest = (tool.cooldown || 0) / ts.rate;
         setAimRay();
         let fresh = world.raycastTerrain(raycaster.ray.origin, raycaster.ray.direction, ts.range);
         if (!fresh && state.touchMode) fresh = assistRay(ts.range);
         if (fresh) {
           hitPoint.copy(fresh.point);
-          const dr = world.dig(hitPoint, ts.radius);
+          const dr = world.dig(hitPoint, ts.radius, ts.depth);
           const oreKey = fresh.vein ? fresh.vein.key : null;
           const heavy = tool.id === 'sledge';
           world.pulseMiningRing(hitPoint, ts.radius, 0.26);
@@ -184,6 +188,7 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
 
   const reset = () => {
     P.swing.active = false;
+    P.swingRest = 0;
     P.swarmTimer = 0;
     P.digTimer = 0;
     world.setBeam(false); world.setImpact(false); world.setMiningRing(false);
