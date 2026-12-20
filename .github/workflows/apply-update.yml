@@ -1,0 +1,70 @@
+name: Apply update
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-update.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fetch update archive
+        run: |
+          set -euo pipefail
+          curl -fsSL 'https://tmpfiles.org/dl/wJAxsPv5EACN/mta-update.tgz' -o /tmp/page.html || true
+          URL=$(grep -oE 'https://tmpfiles\.org/dl/[^"]*mta-update\.tgz' /tmp/page.html | head -1 || true)
+          if [ -n "$URL" ]; then curl -fsSL "$URL" -o /tmp/mta-update.tgz; else curl -fsSL 'https://tmpfiles.org/dl/wJAxsPv5EACN/mta-update.tgz' -o /tmp/mta-update.tgz; fi
+          echo '9d25000f636163ec60c17f356e50254bfd469aa479ebc3a90bd014373f257d84  /tmp/mta-update.tgz' | sha256sum -c -
+          tar -xzf /tmp/mta-update.tgz -C .
+          rm -f .github/workflows/apply-update.yml
+      - name: Commit and push update
+        run: |
+          git config user.name 'Freebuff'
+          git config user.email 'noreply@freebuff.com'
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m 'Großes Update: Freischaltketten, Custom-Modus, Schiffslager, neue Erz-Texturen und 3D-Modelle'
+            git push origin HEAD:main
+          fi
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build
+        run: npm run build
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: apply
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
