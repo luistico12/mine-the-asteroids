@@ -63,14 +63,33 @@ export const SHIP_ITEM_VALUE = {
 };
 export const shipItemValue = (id) => SHIP_ITEM_VALUE[id] || ITEMS[id].value;
 
-export function shipCargoUnits(shipCargo) {
-  let n = 0;
-  for (const id of ITEM_ORDER) n += (shipCargo && shipCargo[id]) || 0;
-  return n;
+// Daily prices: every day each good gets its own rate between 70 % and 140 %
+// of its base value. The hash is deterministic, so the trade terminal, the
+// sale payouts and a reloaded save always agree on today's price.
+export function dayPriceMul(day, id) {
+  const s = `${Math.max(1, Math.floor(day || 1))}:${id}`;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return (70 + (h % 71)) / 100;
 }
-export function shipCargoValue(shipCargo, sellMul = 1) {
+// Today's price of a suit-cargo good (before the Verdichter bonus).
+export const dayPrice = (id, day = 1) => Math.max(1, Math.round(ITEMS[id].value * dayPriceMul(day, id)));
+// Today's price of one piece from a ship-cargo lot.
+export const shipDayPrice = (id, day = 1) => Math.max(1, Math.round(shipItemValue(id) * dayPriceMul(day, `schiff-${id}`)));
+
+// The ship's hold is measured in kilograms. The guns cut compact blocks, so
+// the hold grows in big steps: 800 kg at the start, +1,600 kg per tank level.
+export const SHIP_HOLD_BASE_KG = 800;
+export const SHIP_HOLD_STEP_KG = 1600;
+export const shipHoldKg = (level = 0) => SHIP_HOLD_BASE_KG + SHIP_HOLD_STEP_KG * Math.max(0, level || 0);
+export function shipCargoKg(shipCargo) {
+  let kg = 0;
+  for (const id of ITEM_ORDER) kg += ((shipCargo && shipCargo[id]) || 0) * ITEMS[id].weight;
+  return kg;
+}
+export function shipCargoValue(shipCargo, day = 1) {
   let v = 0;
-  for (const id of ITEM_ORDER) v += Math.round(((shipCargo && shipCargo[id]) || 0) * shipItemValue(id) * sellMul);
+  for (const id of ITEM_ORDER) v += ((shipCargo && shipCargo[id]) || 0) * shipDayPrice(id, day);
   return v;
 }
 
@@ -81,7 +100,7 @@ export const CATEGORIES = [
   { id: 'schiff', name: 'Schiffsbau', color: 'pink' },
   { id: 'werkzeuge', name: 'Werkzeuge', color: 'yellow' },
   { id: 'anzug', name: 'Anzug', color: 'lilac' },
-  { id: 'lander', name: 'Lander-Service', color: 'green' },
+  { id: 'lager', name: 'Lagerterminal', color: 'green' },
 ];
 
 export const CATEGORY_TITLES = {
@@ -89,7 +108,7 @@ export const CATEGORY_TITLES = {
   schiff: 'SCHIFFSBAU',
   werkzeuge: 'WERKSTATT',
   anzug: 'ANZUG',
-  lander: 'LANDER-SERVICE',
+  lager: 'LAGERTERMINAL',
 };
 
 // Unlock chain: a tool is only visible once the previous one is owned.
@@ -107,24 +126,28 @@ export const TOOLS = [
   },
   {
     id: 'drill', name: 'Bohrer', icon: 'drill', kind: 'drill', range: 3.8, radius: 0.9, depth: 0.42, round: 0.55, req: 'sledge',
-    desc: 'Motorisierter Bohrhammer. Jede Runde fräst eine flache Mulde in den Zielkreis; halte die Maustaste gedrückt für die nächste Runde.',
+    desc: 'Motorisierter Bohrhammer. Jede Runde fräst eine flache Mulde in den Zielkreis. Hältst du die Maustaste gedrückt, wird der Cooldown zwischen den Runden mit der Zeit immer kürzer – bis zu 40 % schneller.',
   },
   {
     id: 'laser', name: 'Laser', icon: 'laser', kind: 'beam', range: 12, radius: 0.95, depth: 0.5, round: 0.65, req: 'drill',
-    desc: 'Laserstrahl mit großer Reichweite. Jede Runde trägt eine dünne Schicht ab und erreicht Adern aus der Entfernung.',
+    desc: 'Laserstrahl mit großer Reichweite. Jede Runde trägt eine dünne Schicht ab und erreicht Adern aus der Entfernung. Dauerfeuer lohnt sich: Nach kurzer Zeit lädt der Laser bis zu 40 % schneller nach.',
   },
   {
     id: 'plasma', name: 'Plasmaschneider', icon: 'plasma', kind: 'beam', range: 14, radius: 1.15, depth: 0.65, round: 0.85, req: 'laser',
-    desc: 'Breiter Plasmastrom. Schneidet Schicht für Schicht in den Asteroiden – mit dem größten Zielkreis.',
+    desc: 'Breiter Plasmastrom. Schneidet Schicht für Schicht in den Asteroiden – mit dem größten Zielkreis. Hältst du die Maustaste gedrückt, verkürzt sich der Cooldown bis auf 60 %.',
   },
   {
     id: 'swarm', name: 'Raketenschwarm', icon: 'missile', kind: 'swarm', range: 16, radius: 1.25, depth: 0.8, interval: 0.9, req: 'plasma',
-    desc: 'Zielsuchende Mini-Raketen. Jeder Einschlag sprengt eine flache Mulde in den Zielkreis.',
+    desc: 'Zielsuchende Mini-Raketen. Jeder Einschlag sprengt eine flache Mulde in den Zielkreis. Im Dauerfeuer startet der Schwarm schneller.',
   },
 ];
 
-// One tank upgrade per tool: more ore taken in per collection.
+// One tank upgrade per tool: the tank takes in extra ore from the vein that
+// was hit, rated in kilograms per hit (10 kg at the start, +20 kg per level).
 export const TOOL_TANKS = TOOLS.map((t) => ({ id: `tank_${t.id}`, tool: t.id, name: `${t.name}-Tank`, icon: 'tank' }));
+export const TOOL_TANK_BASE_KG = 10;
+export const TOOL_TANK_STEP_KG = 20;
+export const toolTankKg = (level = 0) => TOOL_TANK_BASE_KG + TOOL_TANK_STEP_KG * Math.max(0, level || 0);
 
 // Ship guns fire at the asteroid on their own while you dig. Levels are
 // counts of mounted guns (0..3), never "stages".
@@ -157,8 +180,9 @@ const gunNum = (v) => String(v).replace('.', ',');
 const gunLine = (kind, l) => `Schaden\u00a0${gunNum(SHIP_GUNS[kind].power[l])} · Radius\u00a0${gunNum(SHIP_GUNS[kind].radius[l])}\u00a0m · alle\u00a0${gunNum(SHIP_GUNS[kind].intervals[l])}\u00a0s`;
 const gunNow = (kind, l) => (l === 0 ? 'Nicht montiert' : gunLine(kind, l));
 const gunNext = (kind, l) => gunLine(kind, l + 1);
-const tankNow = (l) => `+${20 * l} % Aufnahme pro Einsammeln`;
-const tankNext = (l) => `+${20 * (l + 1)} % Aufnahme pro Einsammeln`;
+const tankNow = (l) => `${toolTankKg(l)} kg Aufnahme pro Hieb`;
+const tankNext = (l) => `${toolTankKg(l + 1)} kg Aufnahme pro Hieb`;
+const holdText = (l) => `${shipHoldKg(l).toLocaleString('de-DE')} kg`;
 
 const toolUpgrade = (t, cost) => ({
   id: t.id, cat: 'werkzeuge', name: t.name, icon: t.icon, max: 1, baseCost: cost, costMul: 1, tool: true, req: t.req,
@@ -168,7 +192,7 @@ const tankUpgrade = (t, i) => {
   const tk = TOOL_TANKS[i];
   return {
     id: tk.id, cat: 'werkzeuge', name: tk.name, icon: 'tank', max: 5, baseCost: 420, costMul: 1.7, reqTool: t.id,
-    desc: `Ein größerer Auffangtank für den ${t.name}: Du nimmst bei jedem Einsammeln mehr Erz auf einmal mit.`,
+    desc: `Ein größerer Auffangtank für den ${t.name}: Bei jedem Hieb saugt er bis zu ${toolTankKg(1)} kg Erz aus der getroffenen Ader – zusätzlich zum normalen Abbau. Jede weitere Stufe bringt ${TOOL_TANK_STEP_KG} kg mehr.`,
     now: (l) => tankNow(l), next: (l) => tankNext(l),
   };
 };
@@ -223,20 +247,23 @@ export const UPGRADES = [
   { id: 'magnetstiefel', cat: 'anzug', name: 'Magnetstiefel', icon: 'shield', max: 3, baseCost: 480, costMul: 2.0,
     desc: 'Haftsohlen für loses Gestein. Du springst höher und landest weicher.',
     now: (l) => `+${15 * l} % Sprungkraft`, next: (l) => `+${15 * (l + 1)} % Sprungkraft` },
-  // --- Lander-Service: Frachtraum, Verdichter, Sicherungsnetz ---
-  { id: 'frachtraum', cat: 'lander', name: 'Frachtraum', icon: 'cargo', max: 5, baseCost: 400, costMul: 2.0,
+  // --- Lagerterminal: Lagertanks (kg), Frachtraum, Verdichter, Sicherungsnetz ---
+  { id: 'schiffslager', cat: 'lager', name: 'Lagertanks', icon: 'tank', max: 5, baseCost: 900, costMul: 1.8,
+    desc: 'Zusätzliche Lagertanks für das Schiff. Die Geschütze können viel mehr Erz lagern, bevor das Schiffslager voll ist – und große Posten bringen beim Verkauf richtig viele Credits.',
+    now: (l) => holdText(l), next: (l) => holdText(l + 1) },
+  { id: 'frachtraum', cat: 'lager', name: 'Frachtraum', icon: 'cargo', max: 5, baseCost: 400, costMul: 2.0,
     desc: 'Zusätzliche Kisten im Frachtraum des Landers. Du kannst mehr Erz tragen, bevor du zum Lander musst.',
     now: (l) => `${(46.4 + 15 * l).toFixed(1).replace('.', ',')} kg`,
     next: (l) => `${(46.4 + 15 * (l + 1)).toFixed(1).replace('.', ',')} kg` },
-  { id: 'verdichter', cat: 'lander', name: 'Verdichter', icon: 'sort', max: 4, baseCost: 600, costMul: 2.0,
+  { id: 'verdichter', cat: 'lager', name: 'Verdichter', icon: 'sort', max: 4, baseCost: 600, costMul: 2.0,
     desc: 'Presst das Erz in kompakte Ballen. Die Handelsrakete zahlt für jede Ladung einen höheren Preis.',
     now: (l) => `+${8 * l} % Verkaufserlös`, next: (l) => `+${8 * (l + 1)} % Verkaufserlös` },
-  { id: 'sicherungsnetz', cat: 'lander', name: 'Sicherungsnetz', icon: 'shield', max: 4, baseCost: 420, costMul: 2.0,
+  { id: 'sicherungsnetz', cat: 'lager', name: 'Sicherungsnetz', icon: 'shield', max: 4, baseCost: 420, costMul: 2.0,
     desc: 'Netze im Frachtraum halten die Ladung fest. Bei Luftmangel verlierst du weniger Fracht.',
     now: (l) => `Frachtverlust ${Math.round((0.5 - 0.05 * l) * 100)} %`, next: (l) => `Frachtverlust ${Math.round((0.5 - 0.05 * (l + 1)) * 100)} %` },
   // --- Geschütze: Freischaltkette, jeweils Anzahl 0..3 ---
   ...SHIP_GUN_IDS.map(gunUpgrade),
-  // --- Schiffsausbau: verbessert alle Geschütze und das Schiffslager ---
+  // --- Schiffsausbau: verbessert alle Geschütze ---
   { id: 'feuerkraft', cat: 'schiff', name: 'Feuerkraft', icon: 'hammer', max: 5, baseCost: 600, costMul: 1.85,
     desc: 'Stärkere Munition für alle Geschütze der Raumstation. Jede Stufe bringt 12 % mehr Schaden.',
     now: (l) => `+${12 * l} % Geschützschaden`, next: (l) => `+${12 * (l + 1)} % Geschützschaden` },
@@ -246,9 +273,6 @@ export const UPGRADES = [
   { id: 'feuerrate', cat: 'schiff', name: 'Feuerrate', icon: 'bolt', max: 5, baseCost: 650, costMul: 1.85,
     desc: 'Schnellere Nachladung für alle Geschütze. Jede Stufe bringt 8 % mehr Schussrate.',
     now: (l) => `+${8 * l} % Schussrate`, next: (l) => `+${8 * (l + 1)} % Schussrate` },
-  { id: 'schiffslager', cat: 'schiff', name: 'Frachtbucht', icon: 'crate', max: 5, baseCost: 800, costMul: 1.8,
-    desc: 'Zusätzliche Frachtbuchten an der Raumstation. Die Geschütze können mehr Material lagern, bevor das Schiffslager voll ist.',
-    now: (l) => `${240 + 60 * l} Einheiten Schiffslager`, next: (l) => `${240 + 60 * (l + 1)} Einheiten Schiffslager` },
 ];
 
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -354,18 +378,30 @@ export function getStats(upgrades, custom = null) {
     ship,
     shipLevels,
     shipMax,
-    shipHold: 240 + 60 * lv('schiffslager'),
-    shipUpgrades: lv('feuerkraft') + lv('kaliber') + lv('feuerrate') + lv('schiffslager'),
+    shipHoldKg: shipHoldKg(lv('schiffslager')),
+    shipUpgrades: lv('feuerkraft') + lv('kaliber') + lv('feuerrate'),
     difficulty: diff,
   };
 }
 
-// Total sale value of the hold. UI and payout both use this so the shown
-// erlös always matches the credits actually paid.
-export function cargoValueOf(cargo, sellMul = 1) {
+// Total sale value of the suit hold for the given day. UI and payout both
+// use this so the shown erlös always matches the credits actually paid.
+export function cargoValueOf(cargo, sellMul = 1, day = 1) {
   let value = 0;
-  for (const id of ITEM_ORDER) value += Math.round((cargo[id] || 0) * ITEMS[id].value * sellMul);
+  for (const id of ITEM_ORDER) {
+    const n = cargo[id] || 0;
+    if (n > 0) value += n * Math.round(dayPrice(id, day) * sellMul);
+  }
   return value;
+}
+
+// The asteroid holds runTotal(state) m³ of ore (5,000,000 by default), but
+// only the diggable shell around its core can really be mined. Every real
+// cubic metre dug counts for its true share of that total, so the counter
+// only reaches zero when the whole asteroid has been mined.
+export function progressPerM3(state, diggableM3) {
+  const total = runTotal(state);
+  return diggableM3 > 1 ? total / diggableM3 : PROGRESS_PER_M3;
 }
 
 export function toolStats(tool, stats) {

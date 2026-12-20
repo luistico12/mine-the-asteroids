@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import earthPlanetUrl from './assets/earth-planet.png';
+import { earthImage, onEarthImage, EARTH_IMG_PER_R } from './earth-tex.js';
 
 // ---------------------------------------------------------------------------
 // Earth: Kenney "Planets" artwork (CC0) as a billboarded planet that always
@@ -9,13 +9,16 @@ import earthPlanetUrl from './assets/earth-planet.png';
 // additive halo widens the glow into space.
 // ---------------------------------------------------------------------------
 
-// Shared planet texture (Kenney Planets pack, planet00.png, CC0).
+// Shared planet texture (Kenney Planets pack, planet00.png, CC0): the very
+// same image the canvas windows, portholes and the menu save card draw.
 let planetTexture = null;
 function getPlanetTexture() {
   if (!planetTexture) {
-    planetTexture = new THREE.TextureLoader().load(earthPlanetUrl);
+    planetTexture = new THREE.Texture(earthImage);
     planetTexture.colorSpace = THREE.SRGBColorSpace;
     planetTexture.anisotropy = 8;
+    planetTexture.needsUpdate = true;
+    onEarthImage(() => { planetTexture.needsUpdate = true; });
   }
   return planetTexture;
 }
@@ -89,7 +92,7 @@ export function buildEarth({ T, radius, glowMap = null, halo = 0, sunDir = null 
   });
   const surface = new THREE.Sprite(planetMat);
   // The artwork has ~10 % transparent padding around the sphere.
-  const size = radius * 2.48;
+  const size = radius * EARTH_IMG_PER_R;
   surface.scale.set(size, size, 1);
   surface.renderOrder = 2;
   group.add(surface);

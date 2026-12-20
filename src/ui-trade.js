@@ -1,5 +1,6 @@
-import { fmtInt } from './data.js';
+import { fmtInt, CATEGORIES } from './data.js';
 import { earthDrift, ORBIT_START_THETA } from './orbit.js';
+import { drawEarth } from './earth-tex.js';
 const $ = (id) => document.getElementById(id);
 // Orbit window in the sales terminal: asteroid limb, orbiting station, Earth
 // and the launched trade rocket flying from the docking pad to Earth.
@@ -35,33 +36,11 @@ export function createTradeView(ui, handlers) {
     const sg = g.createRadialGradient(sx0, sy0, 1, sx0, sy0, H * 0.55);
     sg.addColorStop(0, 'rgba(255,246,224,0.9)'); sg.addColorStop(0.2, 'rgba(255,214,150,0.3)'); sg.addColorStop(1, 'rgba(255,190,120,0)');
     g.fillStyle = sg; g.fillRect(W * 0.6, 0, W * 0.4, H);
-    // Earth (moves with the station's orbit; every rocket re-targets it live)
+    // Earth keeps its place on the right (the station orbits so that it
+    // always faces Earth); every rocket re-targets it live. Same Kenney
+    // texture as the big planet outside (earth-tex.js).
     const er = H * 0.31, ex = W * 0.79 + drift.x * W * 0.052, ey = H * 0.42 + drift.y * H * 0.082;
-    const halo = g.createRadialGradient(ex, ey, er * 0.86, ex, ey, er * 1.65);
-    halo.addColorStop(0, 'rgba(80,160,255,0.5)'); halo.addColorStop(1, 'rgba(60,130,255,0)');
-    g.fillStyle = halo; g.beginPath(); g.arc(ex, ey, er * 1.65, 0, Math.PI * 2); g.fill();
-    const eg = g.createRadialGradient(ex - er * 0.34, ey - er * 0.36, er * 0.06, ex, ey, er);
-    eg.addColorStop(0, '#b6eaff'); eg.addColorStop(0.3, '#4698ea'); eg.addColorStop(0.72, '#14449a'); eg.addColorStop(1, '#071c46');
-    g.fillStyle = eg; g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.fill();
-    g.save(); g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.clip();
-    const rot = t * 0.05;
-    const lands = [[-0.42, -0.3, 0.3, 0.22, 0.5], [-0.18, -0.06, 0.16, 0.26, 0.2], [-0.1, 0.3, 0.14, 0.3, -0.1], [0.28, -0.26, 0.26, 0.18, -0.4], [0.36, 0.08, 0.2, 0.26, 0.2], [0.16, 0.36, 0.16, 0.12, 0]];
-    for (const [lx, ly, rx, ry, r2] of lands) {
-      const ox = lx + Math.sin(rot + ly * 4) * 0.03;
-      g.fillStyle = 'rgba(78,146,76,0.92)'; g.beginPath(); g.ellipse(ex + ox * er, ey + ly * er, rx * er, ry * er, r2, 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(190,164,100,0.5)'; g.beginPath(); g.ellipse(ex + ox * er + er * 0.03, ey + ly * er - er * 0.02, rx * er * 0.55, ry * er * 0.5, r2, 0, Math.PI * 2); g.fill();
-    }
-    for (let i = 0; i < 14; i++) {
-      const a = i * 2.3 + t * 0.03, rr = 0.25 + ((i * 37) % 10) / 14;
-      const cx = ex + Math.cos(a) * er * rr, cy = ey + Math.sin(a * 1.3) * er * rr;
-      g.fillStyle = `rgba(255,255,255,${0.16 + (i % 4) * 0.06})`;
-      g.beginPath(); g.ellipse(cx, cy, er * (0.2 + (i % 3) * 0.08), er * 0.055, a * 0.4, 0, Math.PI * 2); g.fill();
-    }
-    const sh = g.createLinearGradient(ex - er, ey - er, ex + er, ey + er);
-    sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.55, 'rgba(0,4,16,0.1)'); sh.addColorStop(1, 'rgba(0,3,12,0.7)');
-    g.fillStyle = sh; g.fillRect(ex - er, ey - er, er * 2, er * 2);
-    g.restore();
-    g.strokeStyle = 'rgba(150,215,255,0.55)'; g.lineWidth = Math.max(1.5, H * 0.012); g.beginPath(); g.arc(ex, ey, er + 1, 0, Math.PI * 2); g.stroke();
+    drawEarth(g, ex, ey, er, { shade: 0.95, ring: 'rgba(150,215,255,0.55)', ringWidth: Math.max(1.5, H * 0.012) });
     // calibration reticle: rotates around Earth and follows every drift
     g.strokeStyle = 'rgba(255,177,74,0.85)'; g.lineWidth = Math.max(1.6, H * 0.011); g.lineCap = 'round';
     for (let i = 0; i < 4; i++) {

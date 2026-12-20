@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { audio } from './audio.js';
 import { ORE_UNITS_PER_M3, ROCK_UNITS_PER_M3 } from './terrain.js';
 import {
-  ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, PROGRESS_PER_M3, SHIP_GUN_IDS, SHIP_GUNS, shipItemValue,
-  runTotal, upgradeCost, isUnlocked, getStats, cargoWeight, cargoValueOf, fmtInt,
+  ROCK_ID, ITEMS, ITEM_ORDER, TOOLS, UPGRADE_BY_ID, SHIP_GUN_IDS, SHIP_GUNS,
+  runTotal, runClock, upgradeCost, isUnlocked, getStats, cargoWeight, cargoValueOf, fmtInt,
+  shipCargoKg, shipDayPrice, toolTankKg, progressPerM3,
 } from './data.js';
 
 export const SHIP_KINDS = SHIP_GUN_IDS;
@@ -57,30 +58,52 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     ui.toast(`Schiffslager: ${parts.join(' · ')}`, 'good', ITEMS[first].icon);
   }
 
+  // Every real m³ dug counts for its share of the whole asteroid, so the
+  // 5,000,000 m³ counter only reaches zero once the asteroid is fully mined.
+  function progressScale() {
+    const { world } = env();
+    const t = world && world.terrain;
+    return progressPerM3(state, t && t.diggableVolume);
+  }
   function addProgress(m3) {
     if (m3 <= 0 || state.progress >= runTotal(state)) return;
+    const total = runTotal(state);
     const before = state.progress;
-    state.progress = Math.min(runTotal(state), state.progress + m3 * PROGRESS_PER_M3);
+    state.progress = Math.min(total, state.progress + m3 * progressScale());
+    // The very last chunk finishes the asteroid even with float round-off.
+    if (state.progress >= total - 0.5) state.progress = total;
     state.shiftM3 += state.progress - before;
-    if (state.progress >= runTotal(state)) winGame();
+    if (state.progress >= total) winGame();
+  }
+  // Recompute the counter from the dug shape (called on load so old saves
+  // and saved progress match the real asteroid again).
+  function syncProgress() {
+    const { world } = env();
+    const t = world && world.terrain;
+    if (!t || typeof t.dugVolume !== 'function' || !(t.diggableVolume > 1)) return;
+    const total = runTotal(state);
+    const frac = Math.min(1, Math.max(0, t.dugVolume() / t.diggableVolume));
+    state.progress = frac >= 0.99995 ? total : total * frac;
   }
 
   // Material dug by the station's guns goes to the ship's own hold. It never
-  // touches the suit cargo, and it is not limited by the suit's weight.
+  // touches the suit cargo, and the hold is measured in kilograms.
   function collectShipOre(res) {
     const s = stats();
-    let units = 0;
-    for (const id of ITEM_ORDER) units += state.shipCargo[id] || 0;
-    const cap = s.shipHold;
+    let kg = shipCargoKg(state.shipCargo);
+    const cap = s.shipHoldKg;
     const push = (id, amount) => {
+      const it = ITEMS[id];
+      if (!it) return;
       shipAcc[id] = (shipAcc[id] || 0) + amount;
       const n = Math.floor(shipAcc[id]);
       if (n <= 0) return;
       shipAcc[id] -= n;
-      let take = Math.min(n, Math.max(0, cap - units));
-      // Stone is the bulk good of the ship hold, so fill it first when space is short.
+      // Fit as many whole pieces as the remaining hold (in kg) allows.
+      const room = Math.max(0, Math.floor((cap - kg + 1e-6) / it.weight));
+      const take = Math.min(n, room);
       if (take > 0) {
-        units += take;
+        kg += take * it.weight;
         state.shipCargo[id] = (state.shipCargo[id] || 0) + take;
         shipToastPending[id] = (shipToastPending[id] || 0) + take;
       }
@@ -145,16 +168,54 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     }
   }
 
+  // Tool tank bonus: every hit lets the tank in the tool take in extra ore
+  // (up to its kg rating) out of the vein that was hit. The share comes off
+  // the vein's remaining ore, so tanks never create ore out of nothing; on
+  // plain rock the tank adds the same weight in stone.
+  function applyTankBonus(res, tankKg, s) {
+    if (!(tankKg > 0)) return;
+    const { world } = env();
+    const veins = world && world.terrain && world.terrain.veins;
+    const ore = res.ore || {};
+    let totalM3 = 0;
+    for (const id of Object.keys(ore)) if (ITEMS[id] && ore[id] > 0) totalM3 += ore[id];
+    if (totalM3 > 0) {
+      const unitPerM3 = ORE_UNITS_PER_M3 * (s.yieldMul || 1);
+      for (const id of Object.keys(ore)) {
+        const it = ITEMS[id];
+        if (!it || !(ore[id] > 0)) continue;
+        // share of the tank that matches this hit's ore mix, in pieces → m³ of vein
+        let m3 = (tankKg * (ore[id] / totalM3) / it.weight) / unitPerM3;
+        if (veins) {
+          let avail = 0;
+          for (const v of veins) if (v.key === id && v.remaining > 0.01) avail += v.remaining;
+          if (m3 > avail) m3 = avail;
+          let take = m3;
+          for (const v of veins) {
+            if (take <= 0) break;
+            if (v.key !== id || v.remaining <= 0.01) continue;
+            const d = Math.min(v.remaining, take);
+            v.remaining -= d; take -= d;
+          }
+        }
+        if (m3 > 1e-4) ore[id] += m3;
+      }
+    } else if (res.rockM3 > 0) {
+      const rock = ITEMS[ROCK_ID];
+      res.rockM3 += (tankKg / rock.weight) / ROCK_UNITS_PER_M3;
+    }
+  }
+
   function onDig(res) {
     state.stats.dug = (state.stats.dug || 0) + res.dugM3;
     addProgress(res.dugM3);
-    // The tank upgrade of the tool in hand takes in more ore per collection.
+    // The tank built into the active tool takes in extra ore from the hit vein.
     const { player } = env();
     const idx = player && player.state ? player.state.toolIndex : 0;
     const tool = TOOLS[idx] || TOOLS[0];
     const s = stats();
-    const gainMul = 1 + 0.2 * ((s.toolTanks && s.toolTanks[tool.id]) || 0);
-    collectOre(res, false, gainMul);
+    applyTankBonus(res, toolTankKg((s.toolTanks && s.toolTanks[tool.id]) || 0), s);
+    collectOre(res, false, 1);
   }
 
   function handleOxygenEmpty() {
@@ -163,7 +224,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     state.respawning = true;
     player.beginRespawn();
     // Lose a share of the loot (rounded down), starting with the cheapest stacks.
-    // The Lander-Service "Sicherungsnetz" lowers that share.
+    // The "Sicherungsnetz" from the Lagerterminal lowers that share.
     const lossStats = stats();
     const lossFrac = lossStats.cargoLossFrac != null ? lossStats.cargoLossFrac : 0.5;
     let total = 0;
@@ -236,7 +297,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
   }
 
   function cargoValue() {
-    return cargoValueOf(state.cargo, stats().sellMul || 1);
+    return cargoValueOf(state.cargo, stats().sellMul || 1, runClock(state).day);
   }
 
   // Sell the whole suit hold to Earth with the station's trade rocket.
@@ -254,7 +315,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
       const n = state.cargo[id] || 0;
       if (n > 0) state.stats.sold += n;
     }
-    const gain = cargoValueOf(state.cargo, sellMul);
+    const gain = cargoValueOf(state.cargo, sellMul, runClock(state).day);
     state.cargo = {};
     for (const k of Object.keys(oreAcc)) delete oreAcc[k];
     rockAcc = 0;
@@ -275,7 +336,7 @@ export function createGameActions({ state, env, saveGame, winGame }) {
     const { ui } = env();
     const n = (state.shipCargo && state.shipCargo[id]) || 0;
     if (n <= 0) return 0;
-    const gain = Math.round(n * shipItemValue(id));
+    const gain = n * shipDayPrice(id, runClock(state).day);
     delete state.shipCargo[id];
     state.credits += gain;
     state.stats.earned += gain;
@@ -358,6 +419,6 @@ export function createGameActions({ state, env, saveGame, winGame }) {
   }
   return {
     flushOreToasts, addProgress, collectOre, onDig, handleOxygenEmpty, buyUpgrade, totalCargo, cargoValue,
-    sendTradeRocket, sellShipLot, updateShipGuns, syncShipGuns, onCargoFull, resetRun, tickToasts, shipTimers, shipMount,
+    sendTradeRocket, sellShipLot, updateShipGuns, syncShipGuns, onCargoFull, resetRun, tickToasts, syncProgress, shipTimers, shipMount,
   };
 }

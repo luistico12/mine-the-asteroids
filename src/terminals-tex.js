@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { drawEarth, onEarthImage } from './earth-tex.js';
 
 // Canvas-drawn textures for the station terminals and their trade window.
 export const FONT_D = '"Baloo 2", "Nunito", Arial, sans-serif';
@@ -119,10 +120,10 @@ export function panelScreen(kind, accent) {
     g.fillStyle = accent; g.fillRect(8, 8, w - 16, 62);
     g.fillStyle = '#0a1018'; g.textBaseline = 'middle'; g.textAlign = 'left';
     g.font = `800 34px ${FONT_D}`;
-    const titles = { handel: 'HANDELSTERMINAL', lander: 'LANDER-SERVICE', werkzeuge: 'WERKSTATT', anzug: 'ANZUG' };
+    const titles = { handel: 'HANDELSTERMINAL', lander: 'LAGERTERMINAL', werkzeuge: 'WERKSTATT', anzug: 'ANZUG' };
     g.fillText(titles[kind] || 'TERMINAL', 30, 40);
     g.textAlign = 'right'; g.font = `700 22px ${FONT_B}`;
-    const rights = { handel: 'FRACHT · VERKAUF', lander: 'FRACHTRAUM & UMBAU', werkzeuge: 'WERKZEUGE & BOHRER', anzug: 'TANK · JETPACK' };
+    const rights = { handel: 'FRACHT · VERKAUF', lander: 'SCHIFFSLAGER · TANKS', werkzeuge: 'WERKZEUGE & BOHRER', anzug: 'TANK · JETPACK' };
     g.fillText(rights[kind] || '', w - 28, 41);
     g.textAlign = 'left';
     const line = (x, y, ww, col = 'rgba(140,200,240,0.25)') => { g.fillStyle = col; g.fillRect(x, y, ww, 2); };
@@ -139,20 +140,9 @@ export function panelScreen(kind, accent) {
         g.fillStyle = 'rgba(200,225,245,0.7)'; roundRect(g, 70, y + 6, 120, 12, 6); g.fill();
         bar(206, y + 5, 210, 14, rows[i][1], rows[i][0]);
       }
-      // Earth + trajectory
+      // Earth (shared Kenney texture) + trajectory
       const ex = 604, ey = 240, er = 92;
-      const eg = g.createRadialGradient(ex - 28, ey - 30, 8, ex, ey, er);
-      eg.addColorStop(0, '#8fd8ff'); eg.addColorStop(0.45, '#2f7fd0'); eg.addColorStop(1, '#0b2a5a');
-      g.fillStyle = eg; g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.fill();
-      g.save(); g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.clip();
-      g.fillStyle = 'rgba(92,168,96,0.85)';
-      g.beginPath(); g.ellipse(ex - 22, ey - 18, 34, 22, 0.4, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.ellipse(ex + 26, ey + 28, 30, 20, -0.3, 0, Math.PI * 2); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.62)';
-      g.beginPath(); g.ellipse(ex - 10, ey + 26, 44, 9, 0.2, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.ellipse(ex + 22, ey - 36, 30, 7, -0.2, 0, Math.PI * 2); g.fill();
-      g.restore();
-      g.strokeStyle = 'rgba(120,210,255,0.5)'; g.lineWidth = 4; g.beginPath(); g.arc(ex, ey, er + 8, 0, Math.PI * 2); g.stroke();
+      drawEarth(g, ex, ey, er, { halo: false, shade: 0.6, ring: 'rgba(120,210,255,0.5)', ringWidth: 4 });
       g.strokeStyle = accent; g.lineWidth = 4; g.setLineDash([10, 12]);
       g.beginPath(); g.moveTo(120, 372); g.quadraticCurveTo(300, 250, 512, 214); g.stroke(); g.setLineDash([]);
       g.save(); g.translate(150, 352); g.rotate(-0.55);
@@ -161,28 +151,27 @@ export function panelScreen(kind, accent) {
       g.fillStyle = '#ffcf8a'; g.font = `800 24px ${FONT_D}`;
       g.fillText('KURS ERDE · SOFORTVERKAUF', 34, 400);
     } else if (kind === 'lander') {
-      g.fillStyle = '#8fd4f2'; g.font = `700 22px ${FONT_B}`; g.fillText('FRACHTRAUM', 34, 104);
-      g.fillStyle = '#f4fbff'; g.font = `800 58px ${FONT_D}`; g.fillText('46,4 kg', 34, 162);
-      bar(34, 208, 300, 18, 0.62, accent);
-      for (let i = 0; i < 3; i++) {
-        g.fillStyle = i < 1 ? accent : 'rgba(130,180,210,0.3)';
-        roundRect(g, 34 + i * 46, 244, 34, 14, 6); g.fill();
+      g.fillStyle = '#8fd4f2'; g.font = `700 22px ${FONT_B}`; g.fillText('SCHIFFSLAGER', 34, 104);
+      g.fillStyle = '#f4fbff'; g.font = `800 54px ${FONT_D}`; g.fillText('0 / 800 kg', 34, 162);
+      g.fillStyle = 'rgba(120,200,170,0.25)'; roundRect(g, 34, 206, 306, 18, 9); g.fill();
+      g.fillStyle = accent; roundRect(g, 34, 206, 30, 18, 9); g.fill();
+      g.fillStyle = '#8fd4f2'; g.font = `700 20px ${FONT_B}`; g.fillText('ERZE DER GESCHÜTZE', 34, 256);
+      const ores = [['#b3ada3', 0.7], ['#bfe6ff', 0.34], ['#ffc94a', 0.2]];
+      for (let i = 0; i < ores.length; i++) {
+        const y = 276 + i * 34;
+        g.fillStyle = ores[i][0]; roundRect(g, 34, y, 20, 20, 5); g.fill();
+        bar(64, y + 4, 270, 12, ores[i][1], ores[i][0]);
       }
-      const tiles = [['VERDICHTER', '+8 % ERLÖS'], ['SICHERUNGSNETZ', '−5 % VERLUST']];
+      const tiles = [['LAGERTANKS', '+1 600 kg'], ['FRACHTRAUM', '46,4 kg'], ['SICHERUNGSNETZ', '−5 % VERLUST']];
       for (let i = 0; i < tiles.length; i++) {
-        const x = 388, y = 96 + i * 104;
-        g.fillStyle = 'rgba(255,255,255,0.05)'; roundRect(g, x, y, 336, 84, 14); g.fill();
-        g.strokeStyle = 'rgba(140,230,170,0.5)'; g.lineWidth = 2; roundRect(g, x, y, 336, 84, 14); g.stroke();
-        g.fillStyle = '#bfe9cf'; g.font = `700 20px ${FONT_B}`; g.fillText(tiles[i][0], x + 20, y + 28);
-        g.fillStyle = '#f4fbff'; g.font = `800 30px ${FONT_D}`; g.fillText(tiles[i][1], x + 20, y + 60);
+        const x = 388, y = 96 + i * 84;
+        g.fillStyle = 'rgba(255,255,255,0.05)'; roundRect(g, x, y, 336, 68, 14); g.fill();
+        g.strokeStyle = 'rgba(140,230,170,0.5)'; g.lineWidth = 2; roundRect(g, x, y, 336, 68, 14); g.stroke();
+        g.fillStyle = '#bfe9cf'; g.font = `700 18px ${FONT_B}`; g.fillText(tiles[i][0], x + 20, y + 24);
+        g.fillStyle = '#f4fbff'; g.font = `800 24px ${FONT_D}`; g.fillText(tiles[i][1], x + 20, y + 50);
       }
-      g.fillStyle = accent; roundRect(g, 34, 330, 320, 54, 14); g.fill();
-      g.fillStyle = '#0a1018'; g.font = `800 26px ${FONT_D}`; g.fillText('LANDER BEREIT', 54, 358);
-      g.fillStyle = '#8fd4f2'; g.font = `700 20px ${FONT_B}`; g.fillText('SERVICE · UMBau · LAGER', 388, 330);
-      line(388, 348, 336);
-      g.fillStyle = 'rgba(200,225,245,0.7)'; g.font = `600 19px ${FONT_B}`;
-      g.fillText('Frachtkapseln sichern · Preis pro kg', 388, 378);
-      g.fillText('steigt mit dem Verdichter.', 388, 404);
+      g.fillStyle = accent; roundRect(g, 388, 352, 336, 46, 12); g.fill();
+      g.fillStyle = '#0a1018'; g.font = `800 22px ${FONT_D}`; g.fillText('LAGER BEREIT · POSTENWEISE', 406, 376);
     } else if (kind === 'werkzeuge') {
       g.fillStyle = '#8fd4f2'; g.font = `700 22px ${FONT_B}`; g.fillText('WERKZEUGE', 34, 104);
       const tools = ['pickaxe', 'sledge', 'drill', 'laser', 'plasma', 'swarm'];
@@ -300,43 +289,12 @@ export function drawTradeBackdrop(g, w, h, drift = { x: 0, y: 0 }) {
   sf.addColorStop(0, 'rgba(255,246,220,0.95)'); sf.addColorStop(0.18, 'rgba(255,214,150,0.45)'); sf.addColorStop(1, 'rgba(255,190,120,0)');
   g.fillStyle = sf; g.fillRect(760, 0, 264, 240);
 
-  // Earth (upper right) drifts across the window as NA-1 orbits the asteroid
+  // Earth (upper right) keeps its place in the window while NA-1 orbits the
+  // asteroid; same Kenney texture as the big planet outside (earth-tex.js).
   const ex = w * TRADE_EARTH.fx + drift.x * w * TRADE_EARTH.ax;
   const ey = h * TRADE_EARTH.fy + drift.y * h * TRADE_EARTH.ay;
   const er = h * TRADE_EARTH.fr;
-  const glow = g.createRadialGradient(ex, ey, er * 0.85, ex, ey, er * 1.5);
-  glow.addColorStop(0, 'rgba(80,160,255,0.55)'); glow.addColorStop(1, 'rgba(60,130,255,0)');
-  g.fillStyle = glow; g.beginPath(); g.arc(ex, ey, er * 1.5, 0, Math.PI * 2); g.fill();
-  const eg = g.createRadialGradient(ex - er * 0.35, ey - er * 0.38, er * 0.05, ex, ey, er);
-  eg.addColorStop(0, '#a8e4ff'); eg.addColorStop(0.3, '#3f95e6'); eg.addColorStop(0.72, '#12408f'); eg.addColorStop(1, '#071c46');
-  g.fillStyle = eg; g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.fill();
-  g.save(); g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.clip();
-  // continents
-  const land = [
-    [-0.42, -0.30, 0.30, 0.22, 0.5], [-0.18, -0.06, 0.16, 0.26, 0.2], [-0.1, 0.3, 0.14, 0.3, -0.1],
-    [0.28, -0.26, 0.26, 0.18, -0.4], [0.36, 0.08, 0.2, 0.26, 0.2], [0.16, 0.36, 0.16, 0.12, 0],
-    [-0.5, 0.18, 0.1, 0.14, 0.3],
-  ];
-  for (const [lx, ly, rx, ry, rot] of land) {
-    g.fillStyle = 'rgba(76,142,72,0.92)';
-    g.beginPath(); g.ellipse(ex + lx * er, ey + ly * er, rx * er, ry * er, rot, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(186,160,96,0.5)';
-    g.beginPath(); g.ellipse(ex + lx * er + 4, ey + ly * er - 3, rx * er * 0.55, ry * er * 0.5, rot, 0, Math.PI * 2); g.fill();
-  }
-  // clouds
-  for (let i = 0; i < 16; i++) {
-    const cx = ex + (rnd() - 0.5) * er * 1.8, cy = ey + (rnd() - 0.5) * er * 1.8;
-    const rx = er * (0.18 + rnd() * 0.3), ry = rx * (0.2 + rnd() * 0.16);
-    g.fillStyle = `rgba(255,255,255,${0.2 + rnd() * 0.3})`;
-    g.beginPath(); g.ellipse(cx, cy, rx, ry, (rnd() - 0.5) * 0.9, 0, Math.PI * 2); g.fill();
-  }
-  // night shade
-  const sh = g.createLinearGradient(ex - er, ey - er, ex + er, ey + er);
-  sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(0.55, 'rgba(0,4,16,0.12)'); sh.addColorStop(1, 'rgba(0,3,12,0.72)');
-  g.fillStyle = sh; g.fillRect(ex - er, ey - er, er * 2, er * 2);
-  g.restore();
-  g.strokeStyle = 'rgba(150,215,255,0.55)'; g.lineWidth = 5;
-  g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.stroke();
+  drawEarth(g, ex, ey, er, { halo: true, haloScale: 1.5, shade: 0.95, ring: 'rgba(150,215,255,0.55)', ringWidth: 5 });
   // calibration reticle around the current Earth position
   g.strokeStyle = 'rgba(255,177,74,0.85)'; g.lineWidth = 4; g.lineCap = 'round';
   for (let i = 0; i < 4; i++) {
@@ -368,6 +326,8 @@ export function canvasTex(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
+  // Earth is drawn from the bundled PNG; once it has loaded, paint again.
+  onEarthImage(() => draw(c.getContext('2d'), w, h));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
@@ -405,28 +365,28 @@ export function alcoveTex() {
   });
 }
 
-export function landerStatusTex() {
+export function lagerStatusTex() {
   return canvasTex(384, 512, (g, w, h) => {
     g.fillStyle = '#0a1620'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#8fe6a9'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
     g.fillStyle = 'rgba(143,230,169,0.15)'; g.fillRect(6, 6, w - 12, 66);
     g.fillStyle = '#dffbe9'; g.textAlign = 'left'; g.textBaseline = 'middle';
-    g.font = `800 28px ${FONT_D}`; g.fillText('FRACHTRAUM', 26, 42);
-    g.font = `800 54px ${FONT_D}`; g.fillStyle = '#f4fbff'; g.fillText('46,4 kg', 26, 126);
-    g.fillStyle = 'rgba(120,200,170,0.25)'; roundRect(g, 26, 164, w - 52, 18, 9); g.fill();
-    g.fillStyle = '#8fe6a9'; roundRect(g, 26, 164, (w - 52) * 0.62, 18, 9); g.fill();
-    g.fillStyle = '#9fc4b3'; g.font = `700 20px ${FONT_B}`; g.fillText('KAPAZITÄT 62 %', 26, 206);
-    for (let i = 0; i < 3; i++) {
-      g.fillStyle = i < 2 ? '#8fe6a9' : 'rgba(120,180,160,0.3)';
-      roundRect(g, 26 + i * 62, 230, 46, 16, 7); g.fill();
+    g.font = `800 28px ${FONT_D}`; g.fillText('SCHIFFSLAGER', 26, 42);
+    g.font = `800 46px ${FONT_D}`; g.fillStyle = '#f4fbff'; g.fillText('0 / 800 kg', 26, 122);
+    g.fillStyle = 'rgba(120,200,170,0.25)'; roundRect(g, 26, 158, w - 52, 18, 9); g.fill();
+    g.fillStyle = '#8fe6a9'; roundRect(g, 26, 158, (w - 52) * 0.16, 18, 9); g.fill();
+    g.fillStyle = '#9fc4b3'; g.font = `700 19px ${FONT_B}`; g.fillText('LAGERTANKS · STUFE 0', 26, 200);
+    const rows = [['GESTEIN', '#b3ada3', 0.55], ['RAUMEIS', '#bfe6ff', 0.3], ['METEOREISEN', '#d09a72', 0.22], ['STERNENGOLD', '#ffc94a', 0.12]];
+    for (let i = 0; i < rows.length; i++) {
+      const y = 236 + i * 38;
+      g.fillStyle = rows[i][1]; roundRect(g, 26, y, 22, 22, 6); g.fill();
+      g.fillStyle = '#bfe9cf'; g.font = `700 18px ${FONT_B}`; g.fillText(rows[i][0], 60, y + 11);
+      g.fillStyle = 'rgba(120,200,170,0.25)'; roundRect(g, 196, y + 5, 150, 12, 6); g.fill();
+      g.fillStyle = rows[i][1]; roundRect(g, 196, y + 5, Math.max(8, 150 * rows[i][2]), 12, 6); g.fill();
     }
-    g.fillStyle = '#f4fbff'; g.font = `800 30px ${FONT_D}`; g.fillText('LANDER BEREIT', 26, 300);
-    g.fillStyle = '#8fe6a9'; g.beginPath(); g.arc(44, 348, 10, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#bfe9cf'; g.font = `700 20px ${FONT_B}`; g.fillText('LUKE OFFEN · ANDOCKEN OK', 66, 350);
-    g.fillStyle = 'rgba(160,210,190,0.7)'; g.font = `600 18px ${FONT_B}`;
-    g.fillText('Cargo-Kapseln sicher verzurrt.', 26, 400);
-    g.fillText('Service-Team an Bord.', 26, 428);
-    g.fillStyle = 'rgba(143,230,169,0.3)'; g.fillRect(26, 460, w - 52, 2);
+    g.fillStyle = '#f4fbff'; g.font = `800 26px ${FONT_D}`; g.fillText('LAGER BEREIT', 26, 414);
+    g.fillStyle = '#8fe6a9'; g.beginPath(); g.arc(44, 448, 9, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#bfe9cf'; g.font = `700 18px ${FONT_B}`; g.fillText('GESCHÜTZE LIEFERN LAUFEND', 64, 450);
     g.fillStyle = 'rgba(160,210,190,0.55)'; g.fillText('NA-1 · HANGAR 01', 26, 484);
   });
 }

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FONT_B, canvasTex, pegboardTex } from './terminals-tex.js';
 
 // ---------------------------------------------------------------------------
-// 3. WERKSTATT (left wall, middle, orange)
+// 3. WERKSTATT (right wall, back, orange)
 // Sales console in the middle, plus a machined tool wall above it with six
 // real 3D tool models (pickaxe, sledge, drill, laser, plasma cutter, missile
 // swarm) on dark mounting rails, each with its own lit name plate. Tool chest,
@@ -11,7 +11,7 @@ import { FONT_B, canvasTex, pegboardTex } from './terminals-tex.js';
 export function buildWerkBooth(K) {
   const { scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic } = K;
   const werk = new THREE.Group();
-  werk.position.set(-8.95, 0, 0.3); werk.rotation.y = Math.PI / 2;
+  werk.position.set(8.95, 0, 4.4); werk.rotation.y = -Math.PI / 2;
   scene.add(werk);
 
   const gbox = (g, w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) => lbox(g, w, h, d, mat, x, y, z, rx, ry, rz);
@@ -237,5 +237,5 @@ export function buildWerkBooth(K) {
       gcyl(werk, 0.022, 0.022, 0.4, 8, i === 1 ? m.warmOrange : m.steel, 0.82 + i * 0.09, 1.13, 0.5, 0.35, 0, 0);
     }
   }
-  addCol(-10, -8.08, -1.9, 2.5);
+  addCol(8.08, 10, 2.26, 6.54);
 }

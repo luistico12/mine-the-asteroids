@@ -46,17 +46,6 @@ export function createVeins({ surfaceRadius, dirFromTop, rnd, R, AST_CENTER, LAN
   addVeinTop('eis', 3.4, 2.4, 2.4, 2.4 * 0.55);
   addVeinTop('gold', 0.6, 6.2, 1.8, 1.8 * 0.58);
 
-  // Shuffled bag of all remaining veins: valuable ores get fewer veins.
-  const bag = [];
-  for (const key of oreKeys) {
-    const n = Math.max(0, ORE_TYPES[key].count - (starters[key] || 0));
-    for (let i = 0; i < n; i++) bag.push(key);
-  }
-  for (let i = bag.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
-    const t = bag[i]; bag[i] = bag[j]; bag[j] = t;
-  }
-
   // Keep the flat pad around the lander free of ore veins.
   const inLanderPad = (dx, dy, dz) => {
     if (dy <= 0.02) return false;
@@ -65,29 +54,34 @@ export function createVeins({ surfaceRadius, dirFromTop, rnd, R, AST_CENTER, LAN
     return Math.hypot(lx - LANDER.x, lz - LANDER.z) < LANDER.flatR + 2.4;
   };
 
-  // Scatter the veins evenly over the whole sphere surface (all six faces)
-  // along a golden-angle spiral with a little jitter, so every side of the
-  // asteroid gets veins and single veins stay distinct.
+  // Every ore type gets its own golden-angle spiral over the whole sphere
+  // (all six faces), so each ore – including the cheap ones – is spread
+  // evenly across the entire asteroid from pole to pole. The spirals are
+  // phase-shifted so the ore types interleave and single veins stay distinct.
   const _vdir = new THREE.Vector3();
   const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-  const N = bag.length;
-  for (let bi = 0; bi < N; bi++) {
-    const key = bag[bi];
+  oreKeys.forEach((key, ti) => {
     const type = ORE_TYPES[key];
-    const y0 = 1 - (bi + 0.5) * 2 / N;
-    const a0 = bi * GOLDEN;
-    for (let tries = 0; tries < 200; tries++) {
-      const r = (type.rMin + rnd() * (type.rMax - type.rMin)) * 1.15;
-      const y = Math.max(-0.98, Math.min(0.98, y0 + (rnd() - 0.5) * 0.055));
-      const a = a0 + (rnd() - 0.5) * 0.42;
-      const rr = Math.sqrt(Math.max(0, 1 - y * y));
-      _vdir.set(Math.cos(a) * rr, y, Math.sin(a) * rr);
-      if (inLanderPad(_vdir.x, _vdir.y, _vdir.z)) continue;
-      if (nearVein(_vdir, r, 1.6)) continue;
-      addVein(key, _vdir.clone(), r, rollDepth(type, r));
-      break;
+    const n = Math.max(0, type.count - (starters[key] || 0));
+    const phase = ti * 2.39996 + (rnd() - 0.5) * 1.2;
+    for (let i = 0; i < n; i++) {
+      const y0 = 1 - (i + 0.5) * 2 / n;
+      const a0 = i * GOLDEN + phase;
+      for (let tries = 0; tries < 300; tries++) {
+        const r = (type.rMin + rnd() * (type.rMax - type.rMin)) * 1.15;
+        // Widen the search around the spiral slot only when a slot is taken.
+        const spread = tries < 70 ? 0.07 : tries < 170 ? 0.16 : 0.34;
+        const y = Math.max(-0.97, Math.min(0.97, y0 + (rnd() - 0.5) * spread));
+        const a = a0 + (rnd() - 0.5) * (tries < 70 ? 0.45 : tries < 170 ? 1.0 : 2.4);
+        const rr = Math.sqrt(Math.max(0, 1 - y * y));
+        _vdir.set(Math.cos(a) * rr, y, Math.sin(a) * rr);
+        if (inLanderPad(_vdir.x, _vdir.y, _vdir.z)) continue;
+        if (nearVein(_vdir, r, 1.5)) continue;
+        addVein(key, _vdir.clone(), r, rollDepth(type, r));
+        break;
+      }
     }
-  }
+  });
 
   return veins;
 }

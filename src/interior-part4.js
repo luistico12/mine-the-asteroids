@@ -14,8 +14,8 @@ export function interiorPart4(S) {
   // ---------------------------------------------------------------------------
   const SPOTS = [
     { id: 'handel', x: 6.2, z: 8.45, r: 2.2, label: 'Handelsterminal · Fracht verkaufen', short: 'Handel' },
-    { id: 'lander_service', x: 7.4, z: 4.4, r: 2.1, label: 'Lander-Service · Frachtraum & Umbau', short: 'Lander' },
-    { id: 'werkzeuge', x: -7.45, z: 0.3, r: 2.2, label: 'Werkstatt · Werkzeuge & Upgrades', short: 'Werkstatt' },
+    { id: 'lager', x: -7.45, z: 0.3, r: 2.2, label: 'Lagerterminal · Schiffslager & Tanks', short: 'Lager' },
+    { id: 'werkzeuge', x: 7.4, z: 4.4, r: 2.1, label: 'Werkstatt · Werkzeuge & Upgrades', short: 'Werkstatt' },
     { id: 'anzug', x: 7.4, z: -2.8, r: 2.3, label: 'Anzug · Module & Upgrades', short: 'Anzug' },
     // The holo terminal is a free-standing hologram: walk right up to it and
     // press E – it works directly from every side (no view direction needed).

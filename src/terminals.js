@@ -7,7 +7,8 @@ import { earthDrift, ORBIT_START_THETA } from './orbit.js';
 // little booth: its own wall bay, panelling, conduits, props and screen.
 // Local space of a booth: +z points into the room, the wall sits at z = -0.85.
 // ---------------------------------------------------------------------------
-import { BACKDROP_W, BACKDROP_H, signTex, panelScreen, bayTex, TRADE_EARTH, drawTradeBackdrop, landerStatusTex } from './terminals-tex.js';
+import { BACKDROP_W, BACKDROP_H, signTex, panelScreen, bayTex, TRADE_EARTH, drawTradeBackdrop, lagerStatusTex } from './terminals-tex.js';
+import { onEarthImage } from './earth-tex.js';
 export { signTex, TRADE_EARTH, drawTradeBackdrop } from './terminals-tex.js';
 import { buildWerkBooth } from './terminals-werk.js';
 import { buildAnzugBooth } from './terminals-anzug.js';
@@ -152,6 +153,11 @@ export function buildTerminals(ctx) {
   tradeBackdrop.tex.colorSpace = THREE.SRGBColorSpace;
   tradeBackdrop.tex.anisotropy = 4;
   drawTradeBackdrop(tradeBackdrop.ctx, BACKDROP_W, BACKDROP_H, { x: 0, y: 0 });
+  // Earth comes from the bundled PNG; repaint the window once it has loaded.
+  onEarthImage(() => {
+    drawTradeBackdrop(tradeBackdrop.ctx, BACKDROP_W, BACKDROP_H, { x: 0, y: 0 });
+    tradeBackdrop.tex.needsUpdate = true;
+  });
   tradeBackdrop.mat = new THREE.MeshBasicMaterial({ map: tradeBackdrop.tex, toneMapped: false });
   const handel = new THREE.Group();
   handel.position.set(6.2, 0, 9.95); handel.rotation.y = Math.PI;
@@ -261,17 +267,17 @@ export function buildTerminals(ctx) {
   updateTradeTarget({ x: 0, y: 0 });
 
   // =========================================================================
-  // 2. LANDER-SERVICE (right wall, back, mint)
+  // 2. LAGERTERMINAL (left wall, middle, mint) – ship storage & tanks
   // =========================================================================
   const landerT = new THREE.Group();
-  landerT.position.set(8.95, 0, 4.4); landerT.rotation.y = -Math.PI / 2;
+  landerT.position.set(-8.95, 0, 0.3); landerT.rotation.y = Math.PI / 2;
   scene.add(landerT);
   {
     const W = 4.1, accent = '#8fe6a9';
     booth(landerT, 'lander', m.mint, accent, W);
     makeConsole(landerT, {
       kind: 'lander', accent, accentMat: m.mint, z: 0.5, wide: 2.1,
-      titleTex: ['LANDER-SERVICE', 'FRACHTRAUM · UMBAU · SICHERUNG', 'crate'],
+      titleTex: ['LAGERTERMINAL', 'SCHIFFSLAGER · TANKS · SICHERUNG', 'crate'],
     });
     // cargo rack left of the console with three pods
     lrbox(landerT, 0.92, 2.5, 0.34, 0.06, m.dark, -1.52, 1.42, -0.56);
@@ -285,7 +291,7 @@ export function buildTerminals(ctx) {
     }
     // status board right of the console
     lrbox(landerT, 0.98, 1.26, 0.1, 0.05, m.dark, 1.5, 2.02, -0.66);
-    lplane(landerT, 0.86, 1.14, basic(landerStatusTex()), 1.5, 2.02, -0.6);
+    lplane(landerT, 0.86, 1.14, basic(lagerStatusTex()), 1.5, 2.02, -0.6);
     // overhead gantry + hazard beam + beacons
     lrbox(landerT, 3.5, 0.16, 0.22, 0.05, m.dark, 0, 3.26, -0.5);
     lbox(landerT, 3.44, 0.07, 0.24, hazardMat, 0, 3.26, -0.5);
@@ -297,10 +303,9 @@ export function buildTerminals(ctx) {
     lpipe(landerT, 1.2, 3.2, -0.5, 1.2, 2.72, -0.5, 0.018, m.steel, 6);
     lrbox(landerT, 0.34, 0.3, 0.3, 0.05, m.mint, 1.2, 2.56, -0.5);
     lbox(landerT, 0.36, 0.06, 0.32, m.dark, 1.2, 2.56, -0.5);
-    // equipment case + hazard mat on the floor
+    // equipment case beside the console (the deck stays clean)
     lrbox(landerT, 0.72, 0.52, 0.5, 0.07, m.hullDim, 1.56, 0.26, 0.1);
     lbox(landerT, 0.74, 0.07, 0.52, m.mint, 1.56, 0.42, 0.1);
-    lbox(landerT, 2.3, 0.02, 0.42, hazardMat, 0, 0.03, 1.12);
     // console props: scale platform with a crate + lever
     lrbox(landerT, 0.5, 0.06, 0.42, 0.03, m.dark, 1.12, 1.04, 0.46);
     lrbox(landerT, 0.3, 0.26, 0.28, 0.05, m.hull, 1.12, 1.2, 0.46);
@@ -314,7 +319,7 @@ export function buildTerminals(ctx) {
     lpipe(landerT, -1.85, 3.35, -0.62, -1.2, 3.35, -0.62, 0.055, m.steel);
     lpipe(landerT, 1.88, 4.42, -0.66, 1.88, 3.3, -0.66, 0.045, m.mint);
   }
-  addCol(8.08, 10, 2.26, 6.54);
+  addCol(-10, -8.08, -1.9, 2.5);
 
   buildWerkBooth({ scene, addCol, m, lbox, lrbox, lcyl, ltor, lplane, lpipe, booth, makeConsole, glow, basic });
 
@@ -325,8 +330,8 @@ export function buildTerminals(ctx) {
   // =========================================================================
   const update = (dt, t, theta = ORBIT_START_THETA) => {
     if (anzugCtl && anzugCtl.update) anzugCtl.update(dt, t);
-    // Earth drifts in the orbit window while NA-1 circles the asteroid; the
-    // backdrop and the rocket's aim point are recalculated together.
+    // Earth stays on its side of the orbit window while NA-1 circles the
+    // asteroid; the backdrop and the rocket's aim point follow the same drift.
     const drift = earthDrift(theta);
     const dk = `${drift.x.toFixed(2)}|${drift.y.toFixed(2)}`;
     if (dk !== trade.driftKey) {

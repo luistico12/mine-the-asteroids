@@ -2,7 +2,7 @@ import { icon } from './icons.js';
 import {
   ITEMS, ITEM_ORDER, TOOLS, CATEGORIES, CATEGORY_TITLES, UPGRADES, UPGRADE_BY_ID, TOTAL_UPGRADE_LEVELS,
   ASTEROID_TOTAL, upgradeCost, runClock, runTotal, runDeadline, isUnlocked, toolStats,
-  cargoWeight, cargoValueOf, shipCargoUnits, shipCargoValue, shipItemValue, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
+  cargoWeight, cargoValueOf, shipCargoKg, shipCargoValue, shipDayPrice, dayPrice, dayPriceMul, fmtInt, fmtKg, fmtDuration, fmtDate, fmtSpace,
   SIZE_PRESETS, DAY_PRESETS, DIFFICULTIES, DEFAULT_CUSTOM, SAVE_SLOTS,
 } from './data.js';
 import { listSaves, getLastSlot, lastSaveInfo } from './persistence.js';
@@ -11,6 +11,7 @@ import { $, clamp, fmt1, SETTINGS_TABS } from './ui-prelude.js';
 import { installHUD } from './ui-hud.js';
 import { installSettings } from './ui-settings.js';
 import { createTradeView } from './ui-trade.js';
+import { earthPlanetUrl } from './earth-tex.js';
 
 export function createUI(handlers) {
   const ui = {
@@ -28,6 +29,9 @@ export function createUI(handlers) {
     pauseHoverArmed: false,
     radar: null,
   };
+  // The save card in the main menu shows the same Earth texture as the game.
+  const thumbEarth = document.getElementById('save-card-earth');
+  if (thumbEarth) thumbEarth.setAttribute('href', earthPlanetUrl);
 
   // -------------------------------------------------------------------------
   // Loading
@@ -343,7 +347,7 @@ export function createUI(handlers) {
     if (catId === 'schiff') return u.cat === 'geschuetze' ? 'GESCHÜTZE' : 'SCHIFFSAUSBAU';
     if (catId === 'werkzeuge') return u.tool ? 'WERKZEUGE' : u.reqTool ? 'WERKZEUG-TANKS' : 'WERKZEUG-VERBESSERUNGEN';
     if (catId === 'anzug') return 'ANZUG-MODULE';
-    if (catId === 'lander') return 'LANDER-SERVICE';
+    if (catId === 'lager') return 'AUSBAU · LAGERTANKS & MODULE';
     return '';
   };
   const stationList = () => {
@@ -355,139 +359,49 @@ export function createUI(handlers) {
     // Every module of the category is listed; locked ones appear as "???".
     return all.map((u) => ({ u, locked: !isUnlocked(u, st.upgrades) }));
   };
-  const stationRows = () => (CATEGORIES[ui.tCat].id === 'handel' ? Math.max(1, tradeRows(state()).length) : stationList().length);
+  // Lagerterminal: the ship's stored lots first, then the hold upgrades.
+  const lagerRows = (st) => [
+    ...ownedShipCargo(st).map((id) => ({ kind: 'lot', id })),
+    ...stationList().map((e) => ({ kind: 'up', ...e })),
+  ];
+  const stationRows = () => {
+    const id = CATEGORIES[ui.tCat].id;
+    if (id === 'handel') return Math.max(1, tradeRows(state()).length);
+    if (id === 'lager') return Math.max(1, lagerRows(state()).length);
+    return stationList().length;
+  };
 
   const setStatsRows = (rows) => {
     $('detail-stats').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   };
 
-  const renderStation = () => {
-    const st = state();
-    const stats = handlers.getStats();
-    const cat = CATEGORIES[ui.tCat];
-    // Each terminal only opens its own category: no tabs, no switching.
-    const tabsEl = $('terminal-tabs');
-    tabsEl.classList.add('locked');
-    tabsEl.innerHTML = '';
-    const hints = $('term-hints');
-    if (hints) {
-      hints.innerHTML = '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> kaufen / starten</span><span><span class="key">Esc</span> schließen</span>';
-    }
-    $('term-title').textContent = CATEGORY_TITLES[cat.id] || cat.name.toUpperCase();
-    $('term-credits').textContent = fmtInt(st.credits);
-    const installed = UPGRADES.reduce((s, u) => s + (st.upgrades[u.id] || 0), 0);
-    const rowsEl = $('upgrade-rows');
-    const buy = $('detail-buy');
-    // the orbit window only belongs to the sales terminal
-    const tw = $('trade-window');
-    if (tw) {
-      tw.classList.toggle('hidden', cat.id !== 'handel');
-      tw.setAttribute('aria-hidden', cat.id === 'handel' ? 'false' : 'true');
-    }
-    if (cat.id === 'handel') startTradeView(); else stopTradeView();
+  // Daily price trend: ▲ above base value (good for the seller), ▼ below.
+  const trendTag = (mul) => {
+    const pct = Math.round((mul - 1) * 100);
+    if (pct > 0) return `<span class="price-tag up">▲ ${pct} %</span>`;
+    if (pct < 0) return `<span class="price-tag down">▼ ${Math.abs(pct)} %</span>`;
+    return '<span class="price-tag flat">– 0 %</span>';
+  };
 
-    if (cat.id === 'handel') {
-      const owned = ownedCargo(st);
-      const shipOwned = ownedShipCargo(st);
-      const rows = tradeRows(st);
-      const total = owned.reduce((s, id) => s + st.cargo[id], 0);
-      const sellMul = stats.sellMul || 1;
-      const value = cargoValueOf(st.cargo, sellMul);
-      const shipUnits = shipCargoUnits(st.shipCargo);
-      const shipValue = shipCargoValue(st.shipCargo);
-      $('term-installed-label').textContent = 'GEWICHT';
-      $('term-installed').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(stats.cargoMax)} kg`;
-      if (rows.length === 0) {
-        ui.tRow = 0;
-        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt deine Anzug-Fracht zur Erde – die Schiffsgeschütze füllen parallel das Schiffslager.</p></div>`;
-      } else {
-        ui.tRow = clamp(ui.tRow, 0, rows.length - 1);
-        let idx = 0;
-        let html = '';
-        for (const id of owned) {
-          const it = ITEMS[id];
-          const n = st.cargo[id];
-          const unit = Math.round(it.value * sellMul);
-          html += `<div class="sell-row ${idx === ui.tRow ? 'selected' : ''}" data-row="${idx}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-count">× ${n}</span><span class="sell-line">${fmtInt(unit)} cr · <b>${fmtInt(Math.round(it.value * n * sellMul))} cr</b></span></div>`;
-          idx++;
-        }
-        if (shipOwned.length) {
-          html += '<div class="up-group">SCHIFFSLAGER · GROSSPOSTEN</div>';
-          for (const id of shipOwned) {
-            const it = ITEMS[id];
-            const n = st.shipCargo[id];
-            const unit = shipItemValue(id);
-            html += `<div class="sell-row ship-lot ${idx === ui.tRow ? 'selected' : ''}" data-row="${idx}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name} <span class="lot-tag">Großposten</span></span><span class="sell-count">× ${fmtInt(n)}</span><span class="sell-line">${fmtInt(unit)} cr · <b>${fmtInt(n * unit)} cr</b></span></div>`;
-            idx++;
-          }
-        }
-        rowsEl.innerHTML = html;
-      }
-      const sel = rows[ui.tRow];
-      if (sel && sel.kind === 'ship') {
-        const it = ITEMS[sel.id];
-        const n = (st.shipCargo || {})[sel.id] || 0;
-        const unit = shipItemValue(sel.id);
-        const gain = Math.round(n * unit);
-        $('detail-icon').innerHTML = icon(it.icon);
-        $('detail-cat').textContent = 'Schiffslager · Großposten';
-        $('detail-name').textContent = it.name;
-        $('detail-desc').textContent = `${it.name} aus dem Schiffslager der NA-1. Die Geschütze schneiden kompakte Blöcke – normaler Stein erzielt hier Höchstpreise und wird als ganzer Posten verkauft.`;
-        setStatsRows([
-          ['POSTEN', `${fmtInt(n)} Einheiten`],
-          ['STÜCKPREIS', `${fmtInt(unit)} cr`],
-          ['ERLÖS', `${fmtInt(gain)} cr`],
-          ['SCHIFFSLAGER', `${fmtInt(shipUnits)} / ${fmtInt(stats.shipHold)} Einheiten`],
-        ]);
-        buy.disabled = gain <= 0;
-        buy.innerHTML = `Posten verkaufen<span class="buy-sub">+${fmtInt(gain)} cr</span>`;
-        return;
-      }
-      $('detail-icon').innerHTML = icon('rocket');
-      $('detail-cat').textContent = 'Fracht zur Erde';
-      $('detail-name').textContent = 'Handelsrakete';
-      $('detail-desc').textContent = owned.length
-        ? 'Die Handelsrakete bringt deine gesamte Anzug-Fracht – Gestein und Erz – zur Erde und zahlt den vollen Wert sofort aus. Das Schiffslager bleibt unberührt.'
-        : 'Sobald du Gestein oder Erz im Anzug hast, bringt die Handelsrakete deine Ladung zur Erde. Das Schiffslager wird separat als Großposten verkauft.';
-      const statRows = [
-        ['FRACHT', `${fmtSpace(total)} Stück`],
-        ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} kg`],
-        ['ERLÖS', `${fmtInt(value)} cr`],
-      ];
-      if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
-      if (shipUnits > 0) statRows.push(['SCHIFFSLAGER', `${fmtInt(shipUnits)} / ${fmtInt(stats.shipHold)} · ${fmtInt(shipValue)} cr`]);
-      setStatsRows(statRows);
-      buy.disabled = value <= 0;
-      buy.innerHTML = value > 0 ? `Handelsrakete starten<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Handelsrakete starten';
-      return;
-    }
+  const upgradeRowHtml = (st, u, locked, i, selected) => {
+    const lv = st.upgrades[u.id] || 0;
+    const maxed = lv >= u.max;
+    const pips = locked ? '' : Array.from({ length: u.max }, (_, k) => `<span class="pip ${k < lv ? 'on' : ''}"></span>`).join('');
+    const status = locked ? 'Gesperrt' : u.tool ? (maxed ? 'Im Besitz' : `${lv}/${u.max}`) : (maxed ? 'Max. erreicht' : `${lv}/${u.max}`);
+    const name = locked ? '???' : u.name;
+    return `<div class="up-row ${selected ? 'selected' : ''} ${u.tool ? 'tool-row' : ''} ${locked ? 'locked-row' : ''}" data-row="${i}"><span class="up-icon">${icon(locked ? 'lock' : u.icon)}</span><span class="up-name">${name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''} ${locked ? 'locked' : ''}">${status}</span></span></div>`;
+  };
 
-    const list = stationList();
-    ui.tRow = clamp(ui.tRow, 0, Math.max(0, list.length - 1));
-    $('term-installed-label').textContent = cat.id === 'schiff' ? 'GESCHÜTZE + AUSBAU' : 'MONTIERT';
-    $('term-installed').textContent = `${installed} / ${TOTAL_UPGRADE_LEVELS}`;
-    let lastGroup = null;
-    rowsEl.innerHTML = list.map(({ u, locked }, i) => {
-      const lv = st.upgrades[u.id] || 0;
-      const maxed = lv >= u.max;
-      const pips = locked ? '' : Array.from({ length: u.max }, (_, k) => `<span class="pip ${k < lv ? 'on' : ''}"></span>`).join('');
-      const status = locked ? 'Gesperrt' : u.tool ? (maxed ? 'Im Besitz' : `${lv}/${u.max}`) : (maxed ? 'Max. erreicht' : `${lv}/${u.max}`);
-      const grp = groupTitle(cat.id, u);
-      const head = grp && grp !== lastGroup ? `<div class="up-group">${grp}</div>` : '';
-      lastGroup = grp;
-      const name = locked ? '???' : u.name;
-      return `${head}<div class="up-row ${i === ui.tRow ? 'selected' : ''} ${u.tool ? 'tool-row' : ''} ${locked ? 'locked-row' : ''}" data-row="${i}"><span class="up-icon">${icon(locked ? 'lock' : u.icon)}</span><span class="up-name">${name}</span><span class="up-right"><span class="pips">${pips}</span><span class="up-status ${maxed ? 'max' : ''} ${locked ? 'locked' : ''}">${status}</span></span></div>`;
-    }).join('');
-    const entry = list[ui.tRow];
-    if (!entry) return;
-    const { u, locked } = entry;
+  // Fills the detail pane and the action button for one upgrade entry.
+  const showUpgrade = (u, locked, st, catLabel) => {
     const lv = st.upgrades[u.id] || 0;
     const maxed = lv >= u.max;
     const cost = maxed ? 0 : upgradeCost(u, lv);
     const afford = st.credits >= cost;
     const prev = u.req ? UPGRADE_BY_ID[u.req] : u.reqTool ? UPGRADE_BY_ID[u.reqTool] : null;
+    const buy = $('detail-buy');
     $('detail-icon').innerHTML = icon(locked ? 'lock' : u.icon);
-    $('detail-cat').textContent = u.cat === 'geschuetze' ? 'Geschütz · Montage' : cat.name;
+    $('detail-cat').textContent = u.cat === 'geschuetze' ? 'Geschütz · Montage' : catLabel;
     $('detail-name').textContent = locked ? '???' : u.name;
     $('detail-desc').textContent = locked
       ? `Gesperrt – kaufe zuerst ${prev ? prev.name : 'das vorherige Modul'}, dann wird dieses Modul freigeschaltet.`
@@ -526,6 +440,190 @@ export function createUI(handlers) {
     }
   };
 
+  // Detail pane for one stored lot in the Lagerterminal (sells the whole lot).
+  const showLagerLot = (id, st, stats, day) => {
+    const it = ITEMS[id];
+    const n = (st.shipCargo || {})[id] || 0;
+    const unit = shipDayPrice(id, day);
+    const gain = n * unit;
+    const buy = $('detail-buy');
+    $('detail-icon').innerHTML = icon(it.icon);
+    $('detail-cat').textContent = 'Lagerterminal · Großposten';
+    $('detail-name').textContent = it.name;
+    $('detail-desc').textContent = `${it.name} aus dem Schiffslager der NA-1. Die Schiffsgeschütze haben es als kompakten Block gelagert – verkaufe den ganzen Posten auf einmal zum Tageskurs.`;
+    setStatsRows([
+      ['BESTAND', `${fmtInt(n)} Stk. · ${fmtInt(n * it.weight)} kg`],
+      ['TAGESPREIS', `${fmtInt(unit)} cr ${trendTag(dayPriceMul(day, `schiff-${id}`))}`],
+      ['POSTENWERT', `${fmtInt(gain)} cr`],
+      ['SCHIFFSLAGER', `${fmtInt(shipCargoKg(st.shipCargo))} / ${fmtInt(stats.shipHoldKg)} kg`],
+    ]);
+    buy.disabled = gain <= 0;
+    buy.innerHTML = `Posten verkaufen<span class="buy-sub">+${fmtInt(gain)} cr</span>`;
+  };
+
+  const renderStation = () => {
+    const st = state();
+    const stats = handlers.getStats();
+    const cat = CATEGORIES[ui.tCat];
+    // Each terminal only opens its own category: no tabs, no switching.
+    const tabsEl = $('terminal-tabs');
+    tabsEl.classList.add('locked');
+    tabsEl.innerHTML = '';
+    const hints = $('term-hints');
+    if (hints) {
+      hints.innerHTML = '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> kaufen / starten</span><span><span class="key">Esc</span> schließen</span>';
+    }
+    $('term-title').textContent = CATEGORY_TITLES[cat.id] || cat.name.toUpperCase();
+    $('term-credits').textContent = fmtInt(st.credits);
+    const installed = UPGRADES.reduce((s, u) => s + (st.upgrades[u.id] || 0), 0);
+    const rowsEl = $('upgrade-rows');
+    const buy = $('detail-buy');
+    // the orbit window only belongs to the sales terminal
+    const tw = $('trade-window');
+    if (tw) {
+      tw.classList.toggle('hidden', cat.id !== 'handel');
+      tw.setAttribute('aria-hidden', cat.id === 'handel' ? 'false' : 'true');
+    }
+    if (cat.id === 'handel') startTradeView(); else stopTradeView();
+
+    if (cat.id === 'handel') {
+      const { day } = runClock(st);
+      const owned = ownedCargo(st);
+      const shipOwned = ownedShipCargo(st);
+      const rows = tradeRows(st);
+      const total = owned.reduce((s, id) => s + st.cargo[id], 0);
+      const sellMul = stats.sellMul || 1;
+      const value = cargoValueOf(st.cargo, sellMul, day);
+      const shipKg = shipCargoKg(st.shipCargo);
+      const shipValue = shipCargoValue(st.shipCargo, day);
+      if (hints) hints.innerHTML = '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> verkaufen / starten</span><span><span class="key">Esc</span> schließen</span>';
+      $('term-installed-label').textContent = 'GEWICHT';
+      $('term-installed').textContent = `${fmtKg(cargoWeight(st.cargo))} / ${fmtKg(stats.cargoMax)} kg`;
+      if (rows.length === 0) {
+        ui.tRow = 0;
+        rowsEl.innerHTML = `<div class="empty-state"><span class="empty-icon">${icon('cargo')}</span><h3>Frachtraum leer</h3><p>Grabe Gestein und Erz ab. Die Handelsrakete bringt deine Anzug-Fracht zur Erde – die Schiffsgeschütze füllen parallel das Schiffslager. Die Kurse wechseln jeden Tag.</p></div>`;
+      } else {
+        ui.tRow = clamp(ui.tRow, 0, rows.length - 1);
+        let idx = 0;
+        let html = `<div class="up-group">TAGESKURSE · TAG ${day}</div>`;
+        for (const id of owned) {
+          const it = ITEMS[id];
+          const n = st.cargo[id];
+          const mul = dayPriceMul(day, id);
+          // Same rounding as cargoValueOf so the shown sum matches the payout.
+          const unit = Math.round(dayPrice(id, day) * sellMul);
+          html += `<div class="sell-row ${idx === ui.tRow ? 'selected' : ''}" data-row="${idx}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-count">× ${n}</span><span class="sell-line">${fmtInt(unit)} cr ${trendTag(mul)} · <b>${fmtInt(n * unit)} cr</b></span></div>`;
+          idx++;
+        }
+        if (shipOwned.length) {
+          html += `<div class="up-group">SCHIFFSLAGER · GROSSPOSTEN · TAG ${day}</div>`;
+          for (const id of shipOwned) {
+            const it = ITEMS[id];
+            const n = st.shipCargo[id];
+            const unit = shipDayPrice(id, day);
+            const mul = dayPriceMul(day, `schiff-${id}`);
+            html += `<div class="sell-row ship-lot ${idx === ui.tRow ? 'selected' : ''}" data-row="${idx}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name} <span class="lot-tag">Großposten</span></span><span class="sell-count">× ${fmtInt(n)}</span><span class="sell-line">${fmtInt(unit)} cr ${trendTag(mul)} · <b>${fmtInt(n * unit)} cr</b></span></div>`;
+            idx++;
+          }
+        }
+        rowsEl.innerHTML = html;
+      }
+      const sel = rows[ui.tRow];
+      if (sel && sel.kind === 'ship') {
+        const it = ITEMS[sel.id];
+        const n = (st.shipCargo || {})[sel.id] || 0;
+        const unit = shipDayPrice(sel.id, day);
+        const gain = n * unit;
+        $('detail-icon').innerHTML = icon(it.icon);
+        $('detail-cat').textContent = 'Schiffslager · Großposten';
+        $('detail-name').textContent = it.name;
+        $('detail-desc').textContent = `${it.name} aus dem Schiffslager der NA-1. Die Geschütze schneiden kompakte Blöcke – der Tageskurs bestimmt den Stückpreis, verkauft wird der ganze Posten.`;
+        setStatsRows([
+          ['POSTEN', `${fmtInt(n)} Stk. · ${fmtInt(n * it.weight)} kg`],
+          ['TAGESPREIS', `${fmtInt(unit)} cr ${trendTag(dayPriceMul(day, `schiff-${sel.id}`))}`],
+          ['ERLÖS', `${fmtInt(gain)} cr`],
+          ['SCHIFFSLAGER', `${fmtInt(shipKg)} / ${fmtInt(stats.shipHoldKg)} kg`],
+        ]);
+        buy.disabled = gain <= 0;
+        buy.innerHTML = `Posten verkaufen<span class="buy-sub">+${fmtInt(gain)} cr</span>`;
+        return;
+      }
+      $('detail-icon').innerHTML = icon('rocket');
+      $('detail-cat').textContent = 'Fracht zur Erde';
+      $('detail-name').textContent = 'Handelsrakete';
+      $('detail-desc').textContent = owned.length
+        ? 'Die Handelsrakete bringt deine gesamte Anzug-Fracht – Gestein und Erz – zur Erde und zahlt den vollen Tageskurs sofort aus. Das Schiffslager bleibt unberührt.'
+        : 'Sobald du Gestein oder Erz im Anzug hast, bringt die Handelsrakete deine Ladung zur Erde. Das Schiffslager wird separat als Großposten verkauft. Die Kurse wechseln jeden Tag.';
+      const statRows = [
+        ['FRACHT', `${fmtSpace(total)} Stück`],
+        ['GEWICHT', `${fmtKg(cargoWeight(st.cargo))} kg`],
+        ['ERLÖS', `${fmtInt(value)} cr`],
+      ];
+      if (sellMul > 1.001) statRows.push(['VERDICHTER', `+${Math.round((sellMul - 1) * 100)} %`]);
+      if (shipKg > 0) statRows.push(['SCHIFFSLAGER', `${fmtInt(shipKg)} / ${fmtInt(stats.shipHoldKg)} kg · ${fmtInt(shipValue)} cr`]);
+      setStatsRows(statRows);
+      buy.disabled = value <= 0;
+      buy.innerHTML = value > 0 ? `Handelsrakete starten<span class="buy-sub">+${fmtInt(value)} cr</span>` : 'Handelsrakete starten';
+      return;
+    }
+
+    // --- Lagerterminal: stored ship lots on top, then the hold upgrades ---
+    if (cat.id === 'lager') {
+      const { day } = runClock(st);
+      const shipOwned = ownedShipCargo(st);
+      const kg = shipCargoKg(st.shipCargo);
+      const maxKg = stats.shipHoldKg;
+      const pct = maxKg > 0 ? Math.min(100, Math.round((kg / maxKg) * 100)) : 0;
+      if (hints) hints.innerHTML = '<span><span class="key">W</span><span class="key">S</span> wählen</span><span><span class="key">Enter</span> verkaufen / installieren</span><span><span class="key">Esc</span> schließen</span>';
+      $('term-installed-label').textContent = 'GELAGERT';
+      $('term-installed').textContent = `${fmtInt(kg)} / ${fmtInt(maxKg)} kg`;
+      const rows = lagerRows(st);
+      ui.tRow = clamp(ui.tRow, 0, Math.max(0, rows.length - 1));
+      let html = `<div class="up-group">GELAGERT · ${fmtInt(kg)} / ${fmtInt(maxKg)} kg · ${pct} %</div>`;
+      if (shipOwned.length === 0) {
+        html += `<div class="empty-state slim"><span class="empty-icon">${icon('tank')}</span><h3>Schiffslager leer</h3><p>Was die Schiffsgeschütze abbauen, landet hier – nach Gewicht in Kilogramm. Sobald Erz gelagert ist, verkaufst du es hier als Großposten zum Tageskurs.</p></div>`;
+      } else {
+        for (const id of shipOwned) {
+          const i = rows.findIndex((r) => r.kind === 'lot' && r.id === id);
+          const it = ITEMS[id];
+          const n = st.shipCargo[id];
+          const unit = shipDayPrice(id, day);
+          html += `<div class="sell-row ship-lot ${i === ui.tRow ? 'selected' : ''}" data-row="${i}"><span class="sell-icon">${icon(it.icon)}</span><span class="sell-name">${it.name}</span><span class="sell-line">${fmtInt(n * it.weight)} kg · <b>${fmtInt(n * unit)} cr</b></span></div>`;
+        }
+      }
+      const firstUp = rows.findIndex((r) => r.kind === 'up');
+      if (firstUp >= 0) {
+        html += `<div class="up-group">${groupTitle('lager')}</div>`;
+        for (let i = firstUp; i < rows.length; i++) {
+          const r = rows[i];
+          if (r.kind === 'up') html += upgradeRowHtml(st, r.u, r.locked, i, i === ui.tRow);
+        }
+      }
+      rowsEl.innerHTML = html;
+      const sel = rows[ui.tRow];
+      if (!sel) return;
+      if (sel.kind === 'lot') { showLagerLot(sel.id, st, stats, day); return; }
+      showUpgrade(sel.u, sel.locked, st, 'Lagerterminal');
+      return;
+    }
+
+    // --- Tools, suit and guns ---
+    const list = stationList();
+    ui.tRow = clamp(ui.tRow, 0, Math.max(0, list.length - 1));
+    $('term-installed-label').textContent = cat.id === 'schiff' ? 'GESCHÜTZE + AUSBAU' : 'MONTIERT';
+    $('term-installed').textContent = `${installed} / ${TOTAL_UPGRADE_LEVELS}`;
+    let lastGroup = null;
+    rowsEl.innerHTML = list.map(({ u, locked }, i) => {
+      const grp = groupTitle(cat.id, u);
+      const head = grp && grp !== lastGroup ? `<div class="up-group">${grp}</div>` : '';
+      lastGroup = grp;
+      return head + upgradeRowHtml(st, u, locked, i, i === ui.tRow);
+    }).join('');
+    const entry = list[ui.tRow];
+    if (!entry) return;
+    showUpgrade(entry.u, entry.locked, st, cat.name);
+  };
+
   const tradeSelected = () => {
     const st = state();
     const rows = tradeRows(st);
@@ -546,6 +644,22 @@ export function createUI(handlers) {
   const buySelected = () => {
     const cat = CATEGORIES[ui.tCat];
     if (cat.id === 'handel') { tradeSelected(); return; }
+    if (cat.id === 'lager') {
+      const rows = lagerRows(state());
+      const row = rows[ui.tRow];
+      if (!row) return;
+      if (row.kind === 'lot') {
+        const gain = handlers.onSellShipLot(row.id);
+        if (gain <= 0) audio.deny();
+        ui.tRow = clamp(ui.tRow, 0, Math.max(0, lagerRows(state()).length - 1));
+        renderStation();
+        return;
+      }
+      const ok = handlers.onBuyUpgrade(row.u.id);
+      if (!ok) audio.deny();
+      renderStation();
+      return;
+    }
     const list = stationList();
     const entry = list[ui.tRow];
     if (!entry) return;

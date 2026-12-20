@@ -10,7 +10,7 @@ Mine the Asteroids erzeugt alle 3D-Modelle, Erz-Texturen, Partikel, Hologramme, 
 | **Baloo 2** (Ek Type) | UI-Display-Schrift (via `@fontsource/baloo-2`, lokal gebündelt) | SIL Open Font License 1.1 (OFL) | https://fonts.google.com/specimen/Baloo+2 |
 | **Nunito** (Vernon Adams et al.) | UI- und HUD-Schrift (via `@fontsource/nunito`, lokal gebündelt) | SIL Open Font License 1.1 (OFL) | https://fonts.google.com/specimen/Nunito |
 | **Kenney Space Kit / Rock Assets** (Kenney.nl) | CC0-3D-Modelle (Rocks, Crystals, Meteors, Stations-Module) als optionale Deko – beim Build über `scripts/fetch-kenney.mjs` von kenney.nl geladen; die App hat für alle Teile prozedurale Fallbacks | CC0 1.0 Universal | https://kenney.nl/assets |
-| **Kenney Planets** (`planet00.png`, Kenney.nl) | Erde als Billboard-Planet in Menü, Panoramafenster und Portholes (`src/assets/earth-planet.png`), kombiniert mit prozeduralem Atmosphären-Shader | CC0 1.0 Universal | https://kenney.nl/assets/planets |
+| **Kenney Planets** (`planet00.png`, Kenney.nl) | Erde überall im Spiel (`src/assets/earth-planet.png`, `src/earth-tex.js`): 3D-Billboard mit Atmosphären-Shader, Menü-Speicherbild, Panoramafenster, Portholes, Vista, Handels- und Lagerterminal | CC0 1.0 Universal | https://kenney.nl/assets/planets |
 
 ## Eigene prozedurale Inhalte
 

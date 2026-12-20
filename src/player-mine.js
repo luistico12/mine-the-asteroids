@@ -7,9 +7,16 @@ import { audio } from './audio.js';
 // aiming at rock, continuous drilling/beams, melee swing resolution and the
 // swarm missile salvo. Shares a mutable pose/effect state object with the
 // player (kick, shake, dip, swing timer).
+//
+// Weapon cooldown: every round/swing starts a cooldown that keeps running
+// after the button is released. Steady fire warms the tool up (P.hold) and
+// shortens the cooldown by up to 40 %, so holding the trigger pays off.
 // ---------------------------------------------------------------------------
+export const HOLD_RAMP = 3.2; // seconds of steady fire until the bonus is maxed
+export const HOLD_BONUS = 0.4; // max cooldown reduction while holding
+
 export function createMiner({ world, hooks, camera, state, toolViews, raycaster, setAimRay, assistRay, hitPoint, muzzlePos, P, isMouseDown, isTouchMining }) {
-  const triggerMining = (res, tool, ts, vein, dt, settings) => {
+  const triggerMining = (res, tool, ts, vein, dt, settings, restMul) => {
     let miningNow = false;
     if (!hooks.canMine()) {
       P.cargoWarnTimer -= dt;
@@ -38,11 +45,11 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       }
       P.toolKick = Math.max(P.toolKick, 0.04);
       if (settings.shake) P.shake = Math.max(P.shake, 0.028);
-      // One round digs the whole target circle at once; the next round starts
-      // after the drill rest (Tempo shortens it).
-      P.digTimer -= dt;
+      // One round digs the whole target circle at once; the cooldown until
+      // the next round is shorter while the trigger is held on rock.
       if (P.digTimer <= 0) {
-        P.digTimer = tool.round / ts.rate;
+        const rest = (tool.round / ts.rate) * restMul;
+        P.digTimer = rest; P.coolMax = rest;
         const digRes = world.dig(res.point, ts.radius, ts.depth);
         if (digRes.dugM3 > 0 || Object.keys(digRes.ore).length > 0) hooks.onDig(digRes);
       }
@@ -65,18 +72,19 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       }
       P.toolKick = Math.max(P.toolKick, tool.id === 'plasma' ? 0.05 : 0.035);
       if (settings.shake) P.shake = Math.max(P.shake, tool.id === 'plasma' ? 0.05 : 0.032);
-      // One round removes the whole target circle at once.
-      P.digTimer -= dt;
+      // One round removes the whole target circle at once; holding the trigger
+      // shortens the cooldown until the next round.
       if (P.digTimer <= 0) {
-        P.digTimer = tool.round / ts.rate;
+        const rest = (tool.round / ts.rate) * restMul;
+        P.digTimer = rest; P.coolMax = rest;
         const digRes = world.dig(res.point, ts.radius, ts.depth);
         if (digRes.dugM3 > 0 || Object.keys(digRes.ore).length > 0) hooks.onDig(digRes);
       }
     } else if (tool.kind === 'swarm') {
       miningNow = true;
-      P.swarmTimer -= dt;
-      if (P.swarmTimer <= 0) {
-        P.swarmTimer = tool.interval / ts.rate;
+      if (P.digTimer <= 0) {
+        const rest = (tool.interval / ts.rate) * restMul;
+        P.digTimer = rest; P.coolMax = rest;
         const vw = toolViews[state.toolIndex];
         vw.muzzle.getWorldPosition(muzzlePos);
         const target = res.point.clone();
@@ -111,10 +119,11 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
     const tool = TOOLS[state.toolIndex];
     const ts = toolStats(tool, stats);
     if (P.swingRest > 0) P.swingRest = Math.max(0, P.swingRest - dt);
+    // Cooldowns keep running after the trigger is released: tapping never
+    // beats holding. P.hold warms up during steady fire on rock.
+    if (P.digTimer > 0) P.digTimer = Math.max(0, P.digTimer - dt);
+    const restMul = 1 - HOLD_BONUS * Math.min(1, P.hold / HOLD_RAMP);
     const wantMine = (isMouseDown() || isTouchMining()) && canControl;
-    // A fresh press always digs immediately; the drill/beam rest timer only
-    // runs while the button is held on rock.
-    if (!wantMine) P.digTimer = 0;
     let miningNow = false;
     let aim = null;
     let hoverOnly = false;
@@ -126,9 +135,7 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       if (res) {
         aim = aimFrom(res);
         if (!hooks.canMine()) aim.full = true;
-        miningNow = triggerMining(res, tool, ts, res.vein, dt, settings);
-      } else {
-        P.digTimer = 0;
+        miningNow = triggerMining(res, tool, ts, res.vein, dt, settings, restMul);
       }
     }
     // melee swing resolution (continues even if the button was released)
@@ -137,9 +144,10 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       const s = Math.min(1, P.swing.t / P.swing.dur);
       if (!P.swing.hitDone && s >= P.swing.hitAt) {
         P.swing.hitDone = true;
-        // Small rest after every melee hit: the next swing only starts once
-        // the tool is ready again.
+        // Rest after every melee hit: the next swing only starts once the
+        // tool is ready again.
         P.swingRest = (tool.cooldown || 0) / ts.rate;
+        P.coolMax = P.swingRest;
         setAimRay();
         let fresh = world.raycastTerrain(raycaster.ray.origin, raycaster.ray.direction, ts.range);
         if (!fresh && state.touchMode) fresh = assistRay(ts.range);
@@ -180,6 +188,19 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
       world.setImpact(false);
       if (!hoverOnly) world.setMiningRing(false);
     }
+    // Tool heat: builds while drilling/beaming/swarming, cools down quickly
+    // once the trigger is released or the tool is a melee tool.
+    if (miningNow && tool.kind !== 'melee') P.hold = Math.min(HOLD_RAMP, P.hold + dt);
+    else P.hold = Math.max(0, P.hold - dt * 2.2);
+
+    // Cooldown bar data for the HUD (coolFrac = 1 right after a shot, 0 = ready).
+    const melee = tool.kind === 'melee';
+    const coolRemain = melee ? P.swingRest : P.digTimer;
+    const coolMax = melee ? Math.max(0.05, (tool.cooldown || 0) / ts.rate) : Math.max(0.05, P.coolMax);
+    state.coolFrac = Math.max(0, Math.min(1, coolRemain / coolMax));
+    state.coolActive = melee ? (P.swing.active || P.swingRest > 0.001) : (coolRemain > 0.001 || miningNow);
+    state.heatFrac = Math.min(1, P.hold / HOLD_RAMP);
+
     state.miningActive = miningNow;
     state.aimInfo = aim;
     audio.setLoop('mine', miningNow && (tool.kind === 'beam' || tool.kind === 'drill') ? 0.11 : 0);
@@ -189,8 +210,12 @@ export function createMiner({ world, hooks, camera, state, toolViews, raycaster,
   const reset = () => {
     P.swing.active = false;
     P.swingRest = 0;
-    P.swarmTimer = 0;
     P.digTimer = 0;
+    P.hold = 0;
+    P.coolMax = 1;
+    state.coolFrac = 0;
+    state.coolActive = false;
+    state.heatFrac = 0;
     world.setBeam(false); world.setImpact(false); world.setMiningRing(false);
   };
 

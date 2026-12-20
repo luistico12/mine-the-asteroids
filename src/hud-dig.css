@@ -145,6 +145,13 @@ button { color: inherit; }
 .na-day { margin-top: 2px; font-size: 12px; font-weight: 800; letter-spacing: 0.16em; color: var(--yellow); }
 .na-day span { color: #fff; }
 .na-shift { margin-top: 3px; font-size: 12px; font-weight: 700; letter-spacing: 0.07em; color: #9fe3ff; }
+.na-compass {
+  position: absolute; top: 104px; left: 50%; transform: translateX(-50%);
+  width: min(440px, 46vw); aspect-ratio: 880 / 132;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.65));
+}
+.na-compass canvas { display: block; width: 100%; height: 100%; }
 
 /* Lander waypoint */
 .na-waypoint {
@@ -198,8 +205,20 @@ button { color: inherit; }
   padding: 7px 13px 6px 9px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   font-size: 15px; font-weight: 700; color: #ffe2b8; white-space: nowrap;
 }
+.na-cool {
+  position: absolute; left: 50%; top: calc(50% + 42px); transform: translateX(-50%);
+  width: 54px; height: 5px; border-radius: 3px; overflow: hidden;
+  background: rgba(6, 10, 16, 0.72); border: 1px solid rgba(160, 200, 235, 0.35);
+  pointer-events: none;
+}
+.na-cool i {
+  display: block; height: 100%; width: 0%; border-radius: 2px;
+  background: linear-gradient(90deg, #ffb14a, #ffe2a8);
+  transition: width 0.05s linear, background 0.2s;
+}
+.na-cool.hot i { background: linear-gradient(90deg, #ff8a3c, #ff5a4a); }
 .na-warning {
-  position: absolute; left: 50%; top: 150px; transform: translateX(-50%);
+  position: absolute; left: 50%; top: 192px; transform: translateX(-50%);
   background: rgba(64, 12, 9, 0.88); border: 1px solid var(--red); color: #ffd9d2;
   border-radius: 8px; padding: 7px 16px 6px;
   font-size: 14px; font-weight: 800; letter-spacing: 0.08em; white-space: nowrap;
@@ -253,7 +272,25 @@ button { color: inherit; }
 .na-bar-air.low i { background: linear-gradient(90deg, #ff4d3c, #ff8a5a); box-shadow: 0 0 10px rgba(255, 90, 74, 0.7); }
 .na-bar-jet i { background: linear-gradient(90deg, #ff7a3c, #ffc46e); box-shadow: 0 0 10px rgba(255, 140, 60, 0.5); }
 
-.na-cargo { right: 22px; bottom: 22px; width: 226px; }
+.na-cargo { right: 22px; bottom: 82px; width: 226px; }
+.na-credits {
+  position: absolute; right: 22px; bottom: 22px;
+  display: flex; align-items: center; gap: 9px;
+  padding: 6px 13px 6px 7px;
+  background: rgba(8, 12, 18, 0.82);
+  border: 1px solid rgba(140, 180, 220, 0.32); border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.na-cr-ico {
+  width: 28px; height: 28px; padding: 3px; box-sizing: border-box; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #ffb14a; border-radius: 7px; color: #14171d;
+}
+.na-cr-ico svg { width: 100%; height: 100%; }
+.na-cr-num { display: flex; align-items: baseline; gap: 4px; line-height: 1; }
+.na-cr-num b { font-family: var(--font-display); font-weight: 800; font-size: 21px; color: #fff; letter-spacing: 0.01em; }
+.na-cr-num span { font-family: var(--font-display); font-weight: 800; font-size: 11px; letter-spacing: 0.14em; color: var(--yellow); }
 .na-cargo-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 5px; }
 .na-cargo-title { font-size: 11px; font-weight: 800; letter-spacing: 0.16em; color: var(--yellow); }
 .na-cargo-row b { font-size: 15px; font-weight: 800; color: #fff; white-space: nowrap; }
@@ -353,6 +390,10 @@ input[type='range'].slider::-moz-range-thumb { background: var(--yellow); border
 .up-name, .sell-name { color: #eef3f8; }
 .pip { background: #182331; border: 1px solid rgba(140, 180, 220, 0.4); border-radius: 3px; }
 .pip.on { background: var(--yellow); border-color: #ffd08a; box-shadow: 0 0 6px rgba(255, 177, 74, 0.55); }
+.price-tag { display: inline-block; margin: 0 2px; padding: 1px 6px 1px; border-radius: 5px; font-family: var(--font-body); font-weight: 800; font-size: 11px; letter-spacing: 0.02em; vertical-align: 1px; }
+.price-tag.up { background: rgba(111, 227, 154, 0.16); color: #7fe9a8; }
+.price-tag.down { background: rgba(255, 120, 100, 0.16); color: #ff9d8c; }
+.price-tag.flat { background: rgba(160, 190, 220, 0.1); color: #9fb6cc; }
 .up-status { color: #a9c0d6; }
 .up-status.max { color: #6fe39a; }
 .sell-row .sell-count { color: #fff; }
@@ -490,6 +531,15 @@ body.touch-ui .na-cargo {
   top: calc(78px + env(safe-area-inset-top, 0px)); bottom: auto;
   right: calc(8px + env(safe-area-inset-right, 0px)); width: 148px;
 }
+body.touch-ui .na-compass { display: none; }
+body.touch-ui .na-cool { top: calc(50% + 32px); width: 46px; height: 4px; }
+body.touch-ui .na-credits {
+  top: calc(184px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); bottom: auto;
+  padding: 4px 9px 4px 5px; gap: 6px; border-radius: 8px;
+}
+body.touch-ui .na-cr-ico { width: 20px; height: 20px; padding: 2px; border-radius: 5px; }
+body.touch-ui .na-cr-num b { font-size: 16px; }
+body.touch-ui .na-cr-num span { font-size: 9px; }
 body.touch-ui .na-cargo-title { font-size: 9.5px; letter-spacing: 0.12em; }
 body.touch-ui .na-cargo-row b { font-size: 12.5px; }
 body.touch-ui .na-cargo-sub { font-size: 9.5px; margin-top: 3px; }
@@ -580,6 +630,21 @@ body.touch-ui .modal-close {
 }
 #terminal-modal .terminal-main { flex: 1 1 auto; min-height: 0; align-items: stretch; }
 #terminal-modal .terminal-list { height: 100%; max-height: none; min-height: 0; }
+#terminal-modal .upgrade-rows { overflow-x: hidden; }
+#terminal-modal .up-right { gap: 7px; }
+#terminal-modal .up-status { min-width: 0; }
+@media (max-width: 1100px) {
+  /* Narrow windows: the text status (e.g. 2/5) keeps module names readable. */
+  #terminal-modal .pips { display: none; }
+}
+@media (max-width: 1100px) and (min-width: 901px) {
+  /* Narrow desktop windows: give the list more room for names and prices. */
+  #terminal-modal .terminal-wrap { width: min(92vw, 940px); padding-left: 26px; padding-right: 20px; }
+  #terminal-modal .terminal-side { flex-basis: clamp(240px, 24vw, 300px); }
+  #terminal-modal .sell-row { gap: 8px; }
+  #terminal-modal .sell-row .sell-count { min-width: 36px; }
+}
+#terminal-modal .sell-row .sell-line { margin-left: auto; text-align: right; }
 #terminal-modal .terminal-side { flex: 0 0 clamp(250px, 23vw, 310px); justify-content: center; padding-top: 0; gap: 14px; }
 #terminal-modal .list-head h2 { font-size: clamp(19px, 1.8vw, 25px); }
 #terminal-modal .terminal-tabs .tab:not(.active) { opacity: 0.84; }
@@ -614,7 +679,7 @@ body.touch-ui .modal-close {
 }
 #terminal-modal .sell-row { gap: 10px; }
 #terminal-modal .sell-row .sell-name { font-size: clamp(15px, 1.35vw, 19px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#terminal-modal .sell-row .sell-count { min-width: 38px; font-size: 17px; }
+#terminal-modal .sell-row .sell-count { min-width: 38px; font-size: 17px; white-space: nowrap; }
 #terminal-modal .sell-row .sell-line { min-width: 0; font-size: 13.5px; white-space: nowrap; }
 #terminal-modal .sell-row .sell-line b { font-size: 15.5px; }
 #terminal-modal .btn-buy .buy-sub { display: block; font-size: 15px; line-height: 1.2; margin-top: 2px; opacity: 0.85; }
@@ -667,6 +732,10 @@ body.touch-ui .modal-close {
 .up-row.locked-row .up-icon { background: #26303d; color: #9fb6cc; }
 .sell-row.ship-lot { border-left: 3px solid var(--orange); background: rgba(255, 122, 60, 0.05); }
 .sell-row.ship-lot.selected { background: rgba(255, 122, 60, 0.14); border-left-color: var(--orange); }
+.empty-state.slim { flex-direction: row; align-items: center; gap: 10px; padding: 9px 12px 9px 10px; margin: 2px 0 6px; text-align: left; }
+.empty-state.slim .empty-icon { width: 32px; height: 32px; padding: 5px; margin: 0; flex: 0 0 auto; }
+.empty-state.slim h3 { margin: 0 0 1px; font-size: 14px; }
+.empty-state.slim p { margin: 0; font-size: 12px; line-height: 1.35; }
 .lot-tag {
   display: inline-block; margin-left: 6px; padding: 2px 7px 1px; border-radius: 5px;
   background: rgba(255, 122, 60, 0.22); border: 1px solid rgba(255, 138, 90, 0.55);
@@ -731,8 +800,18 @@ body.touch-ui .modal-close {
 .ng-choice.selected b { color: #ffcf8a; }
 .ng-choice[data-choice="custom"] b { color: #8fd4f2; }
 @media (max-width: 640px) {
+  .na-compass { display: none; }
+  .na-warning { top: 104px; }
+  .na-cargo { bottom: 64px; right: 12px; }
+  .na-credits { bottom: 12px; right: 12px; padding: 5px 10px 5px 6px; gap: 7px; }
+  .na-cr-ico { width: 24px; height: 24px; }
+  .na-cr-num b { font-size: 18px; }
   .custom-panel, .saves-panel, .newgame-panel { width: 100%; }
-  .lot-tag { margin-left: 4px; font-size: 9.5px; }
+  .empty-state.slim { flex-direction: row; align-items: center; gap: 10px; padding: 9px 12px 9px 10px; margin: 2px 0 6px; text-align: left; }
+.empty-state.slim .empty-icon { width: 32px; height: 32px; padding: 5px; margin: 0; flex: 0 0 auto; }
+.empty-state.slim h3 { margin: 0 0 1px; font-size: 14px; }
+.empty-state.slim p { margin: 0; font-size: 12px; line-height: 1.35; }
+.lot-tag { margin-left: 4px; font-size: 9.5px; }
   .slot-main { font-size: 14.5px; }
   .slot-del { padding: 6px 8px; font-size: 11.5px; }
   .ng-slot { flex: 1 1 52px; min-width: 52px; }

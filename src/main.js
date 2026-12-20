@@ -213,7 +213,7 @@ function exitStation() {
   ui.toast('Zurück auf Asteroid 2037 XK', '', 'pickaxe');
 }
 
-const SPOT_TAB = { holo: 'schiff', lander_service: 'lander' };
+const SPOT_TAB = { holo: 'schiff' };
 
 function useInteract(id) {
   if (id === 'lander') exitStation();
@@ -332,6 +332,9 @@ function startGame() {
   player.resetForNewGame(stats);
   if (state.savedTerrain) world.restoreTerrain(state.savedTerrain); else world.resetTerrain();
   state.savedTerrain = null;
+  // The HUD counter follows the real dug volume: syncing here also fixes
+  // progress from older saves, where the 5,000,000 m³ were far off.
+  A.syncProgress();
   A.syncShipGuns();
   if (state.savedTool > 0 && stats.tools[TOOLS[state.savedTool].id]) player.setTool(state.savedTool);
   state.savedTool = 0;
@@ -419,15 +422,15 @@ async function boot() {
 
   ui = createUI(handlers);
   const tips = [
-    'Tipp: Mit E an einer der vier Lander-Luken fliegst du zur Raumstation NA-1. Dort läufst du durch den Hangar zu den Terminals.',
+    'Tipp: Mit E an einer der vier Lander-Luken fliegst du zur Raumstation NA-1. Dort läufst du durch den Hangar zu den Terminals: Handel, Lager, Werkstatt, Anzug und Schiffsbau.',
     'Tipp: Die Luft geht überall auf dem Asteroiden aus – nur an Bord der Raumstation wird sie wieder aufgefüllt.',
     'Tipp: Ist die Luft leer, verlierst du die Hälfte deiner Fracht und wachst am Lander auf.',
-    'Tipp: An Bord der Station verkauft die Handelsrakete deine ganze Fracht – Gestein und Erz.',
-    'Tipp: Die Geschütze der Raumstation kreisen mit der Station um den Asteroiden und feuern von allein, sobald du sie kaufst.',
-    'Tipp: Der Ring auf dem Fels zeigt genau den Bereich, den dein Werkzeug abbaut – er legt sich schräg an jede Wand und arbeitet sich auch senkrecht in die Tiefe.',
+    'Tipp: An Bord der Station verkauft die Handelsrakete deine ganze Anzug-Fracht – Gestein und Erz. Die Preise beim Handelsterminal ändern sich jeden Tag; ein Blick auf die Pfeile lohnt sich.',
+    'Tipp: Die Geschütze der Raumstation kreisen mit der Station um den Asteroiden und feuern von allein, sobald du sie kaufst. Erst wenn der ganze Asteroid abgebaut ist, ist die Erde gerettet.',
+    'Tipp: Der Ring auf dem Fels zeigt genau den Bereich, den dein Werkzeug abbaut – nur dieser Kreis wird gelöst, nicht der Fels darüber. Halte die Maustaste gedrückt: Nach kurzer Zeit wird der Cooldown des Werkzeugs immer kürzer.',
     'Tipp: Am freistehenden Holo-Terminal im Hangar kaufst du Geschütze und baust sie direkt an die Raumstation. Sie feuern dann von allein – alles, was sie abbauen, landet im Schiffslager und wird als großer Posten verkauft.',
-    'Tipp: Jedes Werkzeug schaltet das nächste frei, und jeder Tank verbessert die Aufnahme deines Werkzeugs. Der Mineralienscanner vergrößert den Radarradius.',
-    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt, den Erzadern, der kreisenden Station und der Erde, die jeden Tag näher kommt. In der Schlafkabine kannst du in beiden Kojen schlafen und in den Sitzecken auf Sofa und Sesseln Platz nehmen.',
+    'Tipp: Am Lagerterminal lagerst und verkaufst du alles, was die Schiffsgeschütze abbauen – in Kilogramm. Die Lagertanks fassen Stufe für Stufe viele Tonnen mehr. Jeder Werkzeug-Tank nimmt bei jedem Hieb zusätzliche Kilogramm Erz aus der getroffenen Ader auf.',
+    'Tipp: Das Panoramafenster zeigt den echten Asteroiden mit deinem Fortschritt und den Erzadern. Die Erde bleibt immer auf derselben Seite, während der Asteroid beim Umkreisen an dir vorbeizieht – und jeden Tag kommt die Erde näher.',
     'Tipp: Lauf ruhig einmal um den Asteroiden herum – die Erzadern sind über die ganze Oberfläche verstreut, wertvolle Erze sind selten und stecken tief im Fels.',
   ];
   document.getElementById('loading-tip').textContent = tips[Math.floor(Math.random() * tips.length)];

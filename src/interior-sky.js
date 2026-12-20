@@ -5,10 +5,10 @@ import { earthDayParams } from './orbit.js';
 
 // Space panorama seen through the station windows: layered colourful nebulae,
 // shader star fields, sun glow and Earth. There is no ringed planet in the
-// background any more – Earth is the central object. Earth drifts as NA-1
-// orbits the asteroid and grows a little closer every day.
-// Earth sits left of the asteroid inside the panorama window and drifts
-// gently as NA-1 orbits the rock; the Kenney planet needs room to read well.
+// background any more – Earth is the central object. The station orbits the
+// asteroid with Earth always on the same side, so Earth keeps its place left
+// of the rock in the panorama window and only grows a little closer every day
+// (the asteroid turns past the window instead).
 export const EARTH_BASE = new THREE.Vector3(-152, 46, -470);
 export const EARTH_DRIFT_X = 40, EARTH_DRIFT_Y = 12;
 export const EARTH_RADIUS = 60;

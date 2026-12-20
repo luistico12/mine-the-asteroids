@@ -74,17 +74,23 @@ export function stepPlayer(dt, o) {
     let rr = tmpA.length();
     nCur.copy(tmpA).divideScalar(rr || 1);
     let surfR = world.radiusAt(pos);
-    if (surfR - rr > STEP) {
-      // too steep to step up: slide along the tangent instead
-      const oldPos = tmpB.copy(pos).addScaledVector(vel, -h);
-      const dx = pos.x - oldPos.x, dy = pos.y - oldPos.y, dz = pos.z - oldPos.z;
-      const dr = dx * frameRight.x + dy * frameRight.y + dz * frameRight.z;
-      const df = dx * frameFwd.x + dy * frameFwd.y + dz * frameFwd.z;
+    // How far the ground rose during this substep compared with the distance
+    // the miner actually walked. Gentle slopes can be walked up, but the
+    // steep wall of a dug shaft or a cliff blocks the step: the miner slides
+    // along it or stops instead of running up the side of a deep hole.
+    const oldPos = tmpB.copy(pos).addScaledVector(vel, -h);
+    const stepX = pos.x - oldPos.x, stepY = pos.y - oldPos.y, stepZ = pos.z - oldPos.z;
+    const walked = Math.hypot(stepX, stepY, stepZ);
+    const climbLimit = (dist) => dist * 1.15 + 0.025;
+    if (surfR - rr > climbLimit(walked)) {
+      // too steep to walk up: slide along the tangent instead
+      const dr = stepX * frameRight.x + stepY * frameRight.y + stepZ * frameRight.z;
+      const df = stepX * frameFwd.x + stepY * frameFwd.y + stepZ * frameFwd.z;
       let slid = false;
       for (const [a, b2] of [[dr, 0], [0, df], [0, 0]]) {
         tmpC.copy(oldPos).addScaledVector(frameRight, a).addScaledVector(frameFwd, b2);
         const r2 = tmpC.distanceTo(CENTER) || 1;
-        if (world.radiusAt(tmpC) - r2 <= STEP) {
+        if (world.radiusAt(tmpC) - r2 <= climbLimit(Math.hypot(a, b2))) {
           pos.copy(tmpC);
           if (b2 === 0) { const vf = vel.dot(frameFwd); vel.addScaledVector(frameFwd, -vf); }
           if (a === 0) { const vr = vel.dot(frameRight); vel.addScaledVector(frameRight, -vr); }

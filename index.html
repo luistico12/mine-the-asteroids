@@ -38,20 +38,15 @@
                 <radialGradient id="thumbSpace" cx="70%" cy="20%" r="90%">
                   <stop offset="0" stop-color="#1b2a3a" /><stop offset="1" stop-color="#05070c" />
                 </radialGradient>
-                <radialGradient id="thumbEarth" cx="35%" cy="32%" r="75%">
-                  <stop offset="0" stop-color="#9be2ff" /><stop offset="0.55" stop-color="#2f7fd0" /><stop offset="1" stop-color="#0d2c5c" />
-                </radialGradient>
                 <linearGradient id="thumbRock" x1="0" y1="0" x2="0.4" y2="1">
                   <stop offset="0" stop-color="#a8a39a" /><stop offset="0.5" stop-color="#6e6a63" /><stop offset="1" stop-color="#34322f" />
                 </linearGradient>
               </defs>
               <rect width="320" height="170" fill="url(#thumbSpace)" />
               <circle cx="24" cy="22" r="1.5" fill="#fff" /><circle cx="70" cy="14" r="1.1" fill="#fff" /><circle cx="132" cy="30" r="1.3" fill="#fff" /><circle cx="190" cy="12" r="1" fill="#fff" /><circle cx="304" cy="36" r="1.2" fill="#fff" /><circle cx="46" cy="58" r="0.9" fill="#fff" /><circle cx="236" cy="60" r="1" fill="#e8f2ff" opacity="0.8" />
-              <!-- earth -->
-              <circle cx="258" cy="42" r="30" fill="url(#thumbEarth)" />
-              <path d="M240 30c8-6 18-4 22 2 4 5-2 11 4 15 5 4 8 12 2 18-5 5-14 2-19-3-6-6-16-12-14-20 1-6 2-10 5-12z" fill="#5fbf7a" opacity="0.75" />
-              <path d="M272 24c6 2 11 8 12 15-4 1-8-2-10-6-2-3-4-6-2-9z" fill="#e9f6ff" opacity="0.7" />
-              <circle cx="258" cy="42" r="30" fill="none" stroke="#8fd4ff" stroke-width="3" opacity="0.35" />
+              <!-- earth: shared Kenney texture, href is set in ui.js -->
+              <image id="save-card-earth" x="220.8" y="4.8" width="74.4" height="74.4" preserveAspectRatio="xMidYMid meet" />
+              <circle cx="258" cy="42" r="30" fill="none" stroke="#8fd4ff" stroke-width="3" opacity="0.32" />
               <!-- asteroid surface -->
               <path d="M0 126 L36 112 L70 104 L104 112 L140 98 L176 108 L212 100 L252 116 L286 108 L320 120 V170 H0 Z" fill="url(#thumbRock)" />
               <path d="M0 126 L36 112 L70 104 L104 112 L140 98 L176 108 L212 100 L252 116 L286 108 L320 120" fill="none" stroke="#cfc9bf" stroke-width="2.5" opacity="0.55" />
@@ -93,6 +88,8 @@
           <div class="na-shift" id="hud-shift">−0 m³ in dieser Schicht</div>
         </div>
 
+        <div class="na-compass" aria-hidden="true"><canvas id="hud-compass" width="880" height="132"></canvas></div>
+
         <div class="na-waypoint" id="hud-waypoint"><i></i><span>LANDER · <b id="hud-lander-dist">0</b> M</span></div>
 
         <div class="na-target hidden" id="hud-target">
@@ -104,6 +101,7 @@
           <i class="na-ch-dot"></i>
           <svg class="ring" viewBox="0 0 48 48"><circle cx="24" cy="24" r="19" class="ring-bg" /><circle cx="24" cy="24" r="19" class="ring-fg" id="mine-ring" /></svg>
         </div>
+        <div class="na-cool hidden" id="hud-cool"><i id="hud-cool-fill"></i></div>
 
         <div class="na-prompt hidden" id="hud-prompt"><span class="key">E</span><span id="hud-prompt-text"></span></div>
         <div class="na-warning hidden" id="hud-warning">SAUERSTOFF KRITISCH – ZUR RAUMSTATION</div>
@@ -132,8 +130,13 @@
           <div class="na-cargo-row"><span class="na-cargo-title">CARGO</span><b id="hud-cargo-w">0,0 kg</b></div>
           <div class="na-bar na-bar-cargo"><i id="hud-cargo-bar"></i></div>
           <div class="na-cargo-sub"><span id="hud-weight-max">max. 46,4 kg</span><span class="na-ores" id="hud-ore-row"></span></div>
-          <div class="na-cargo-row na-ship-row"><span class="na-cargo-title">SCHIFFSLAGER</span><b id="hud-ship-val">0 / 240</b></div>
+          <div class="na-cargo-row na-ship-row"><span class="na-cargo-title">LAGER</span><b id="hud-ship-val">0 / 800 kg</b></div>
           <div class="na-ship-bars" id="hud-ship-row"></div>
+        </div>
+
+        <div class="na-credits" id="hud-credits">
+          <span class="na-cr-ico" id="hud-cr-ico"></span>
+          <span class="na-cr-num"><b id="hud-cr">0</b><span>CR</span></span>
         </div>
 
         <div class="na-hints" id="na-hints">

@@ -39,7 +39,7 @@ export function createPlayer(camera, world, hooks) {
     oxygen: 100, jetFuel: 100, toolIndex: 0, flashlightOn: false,
     active: false, pointerLocked: false, respawning: false, freeMouse: false,
     nearInteract: null, aimInfo: null, jetActive: false, miningActive: false,
-    sprinting: false, touchMode: false,
+    sprinting: false, touchMode: false, coolFrac: 0, coolActive: false, heatFrac: 0,
   };
 
   const keys = new Set();
@@ -53,7 +53,7 @@ export function createPlayer(camera, world, hooks) {
   const P = {
     swing: { active: false, t: 0, dur: 0.5, hitAt: 0.5, hitDone: false },
     toolKick: 0, launchKick: 0, landDip: 0, hitDip: 0, shake: 0,
-    mineSparkTimer: 0, cargoWarnTimer: 0, swarmTimer: 0, digTimer: 0, swingRest: 0,
+    mineSparkTimer: 0, cargoWarnTimer: 0, digTimer: 0, swingRest: 0, coolMax: 1, hold: 0,
   };
   const pose = { x: 0, y: 0, z: 0 };
 
@@ -150,6 +150,8 @@ export function createPlayer(camera, world, hooks) {
     P.swing.active = false;
     P.swingRest = 0;
     P.digTimer = 0;
+    P.hold = 0;
+    state.coolFrac = 0; state.coolActive = false; state.heatFrac = 0;
     world.setBeam(false); world.setImpact(false); world.setMiningRing(false);
     P.toolKick = 0.1;
     showToolView();
@@ -385,9 +387,11 @@ export function createPlayer(camera, world, hooks) {
     state.toolIndex = 0;
     state.flashlightOn = false;
     flashlight.intensity = 0;
-    P.swarmTimer = 0;
     P.digTimer = 0;
     P.swingRest = 0;
+    P.hold = 0;
+    P.coolMax = 1;
+    state.coolFrac = 0; state.coolActive = false; state.heatFrac = 0;
     qYaw.setFromAxisAngle(AY, state.yaw);
     qPitch.setFromAxisAngle(AX, state.pitch);
     qRoll.identity();

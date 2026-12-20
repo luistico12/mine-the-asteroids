@@ -65,6 +65,7 @@ export function interiorPart2(S) {
   });
   const vistaStation = null;
   const vistaGuns = {};
+  let vistaMarkers = null;
   if (world && world.terrain && world.terrain.faces) {
     for (const f of world.terrain.faces) {
       if (!f.mesh) continue;
@@ -72,7 +73,12 @@ export function interiorPart2(S) {
       m.frustumCulled = false;
       vistaInner.add(m);
     }
-    if (world.markerGroup) vistaInner.add(world.markerGroup.clone(true));
+    if (world.markerGroup) {
+      // Clone of the live ore markers + glow sprites: synced every frame in
+      // syncVistaMarkers() so mined-out veins vanish from the window too.
+      vistaMarkers = world.markerGroup.clone(true);
+      vistaInner.add(vistaMarkers);
+    }
     if (world.lander && world.lander.group) vistaInner.add(world.lander.group.clone(true));
     vistaTune(vistaInner, 0.13);
     // flat craggy ridges around the limb so the rock reads as an asteroid, not a ball
@@ -301,7 +307,24 @@ export function interiorPart2(S) {
     const dwell = 0.12 + (shot.dur - 0.12) * 0.85;
     shot.flashHit = Math.min(shot.dur * 0.55, dwell);
   };
+  // The ore markers and glow sprites in the window are a clone of the live
+  // marker group (terrain.update decides what is visible and where). Copy
+  // visible + transform for every child so an erased vein is hidden here too.
+  const syncVistaMarkers = () => {
+    if (!vistaMarkers || !world || !world.markerGroup) return;
+    const src = world.markerGroup.children, dst = vistaMarkers.children;
+    if (src.length !== dst.length) return;
+    for (let i = 0; i < src.length; i++) {
+      const a = src[i], b = dst[i];
+      if (!a.visible) { b.visible = false; continue; }
+      b.visible = true;
+      b.position.copy(a.position);
+      b.quaternion.copy(a.quaternion);
+      b.scale.copy(a.scale);
+    }
+  };
   const updateVistaFx = (dt) => {
+    syncVistaMarkers();
     for (const shot of vistaShots) {
       if (!shot.active) continue;
       shot.t += dt;
@@ -333,5 +356,5 @@ export function interiorPart2(S) {
     }
   };
 
-  Object.assign(S, { sky, VISTA_POS, vista, vistaSpin, vistaInner, vistaCache, vistaMat, vistaTune, vistaStation, vistaGuns, oreWatch, boardCanvas, boardTex, boardKey, drawBoard, boardScreen, overlayW, overlayH, overlayCanvas, overlayCtx, overlayTex, overlayPlane, GLASS_Z, _vp, _vn, drawWindowOverlay, vistaFx, vistaShots, vistaShot, updateVistaFx });
+  Object.assign(S, { sky, VISTA_POS, vista, vistaSpin, vistaInner, vistaCache, vistaMat, vistaTune, vistaStation, vistaGuns, oreWatch, boardCanvas, boardTex, boardKey, drawBoard, boardScreen, overlayW, overlayH, overlayCanvas, overlayCtx, overlayTex, overlayPlane, GLASS_Z, _vp, _vn, drawWindowOverlay, vistaFx, vistaShots, vistaShot, updateVistaFx, vistaMarkers });
 }

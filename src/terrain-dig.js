@@ -191,19 +191,18 @@ export function createTerrainDig({
           const sZ = AST_CENTER.z + dZ * (R + oldH) - Pz;
           let cutC = 0, cutT = 0;
           if (useRadial) {
-            // The column's surface point lies inside the target circle: dig
-            // the whole remaining column to the radial dig limit.
+            // Only the rock the target circle actually covers is cut: the
+            // column's surface point must lie inside the circle and at (or
+            // just behind) the aimed spot. Columns whose surface sits above
+            // the aimed spot – the rock overhanging a shaft or the wall of
+            // a hole – are never touched, so a pit does not widen itself by
+            // pulling everything above the aim point down.
             const al = sX * aX + sY * aY + sZ * aZ;
             const qx = sX - aX * al, qy = sY - aY * al, qz = sZ - aZ * al;
             const td = Math.hypot(qx, qy, qz);
-            if (td < radius && al > -3 * radius && al < depth + radius) {
+            if (td < radius && al >= -0.02 && al < depth) {
               const w = rimWeight(td);
-              if (w > 0) {
-                // Full tools dig the whole remaining column; a shorter bore
-                // (ship guns, maxLen < maxDepth) only chips that far in.
-                if (depth >= maxDepth) cutC = (oldH - minH) * w;
-                else cutC = Math.min(oldH - minH, Math.max(0, depth - al)) * w;
-              }
+              if (w > 0) cutC = Math.min(oldH - minH, Math.max(0, depth - al)) * w;
             }
           }
           if (useTrench) {
@@ -239,11 +238,14 @@ export function createTerrainDig({
                   if (r2 < tHi) tHi = r2;
                 }
               }
-              if (ok && tHi > tLo + 1e-6) {
-                let tm = q2 > 1e-12 ? -q1 / q2 : tLo;
-                if (tm < tLo) tm = tLo; else if (tm > tHi) tm = tHi;
-                const md = Math.hypot(p0x + p1x * tm, p0y + p1y * tm, p0z + p1z * tm);
-                const w = rimWeight(md);
+              // Only cut where the rock surface itself lies inside the aimed
+              // circle: the cut starts at the wall surface and ends at the
+              // bottom of the bore. Columns whose surface sits outside the
+              // circle (the rim around the aim point) stay untouched, so the
+              // rock above and beside the aimed spot is not pulled down.
+              const sd = Math.hypot(p0x, p0y, p0z);
+              if (ok && tHi >= -1e-5 && tHi > tLo + 1e-6 && sd < radius) {
+                const w = rimWeight(sd);
                 if (w > 0) cutT = -tLo * w;
               }
             }

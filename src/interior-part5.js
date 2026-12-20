@@ -255,9 +255,10 @@ export function interiorPart5(S) {
       overlayInfo = info;
       drawBoard(info);
     }
-    // Earth drifts across the panorama window while the station orbits
-    // the asteroid and grows closer every day; portholes and trade windows
-    // follow the same orbit angle.
+    // NA-1 orbits the asteroid with Earth always on the same side, so Earth
+    // stays in place in every window and only grows closer every day. The
+    // asteroid itself turns past the panorama window as the station circles
+    // it, so the view out of the window changes all the way around.
     const theta = (world && world.station && world.station.state && typeof world.station.state.theta === 'number') ? world.station.state.theta : ORBIT_START_THETA;
     const drift = earthDrift(theta);
     const day = overlayInfo && overlayInfo.day ? overlayInfo.day : 1;
@@ -268,9 +269,10 @@ export function interiorPart5(S) {
     }
     if (sky) sky.update(dt, t);
     for (const p of portholes) { p.dx = drift.x; p.dy = drift.y; }
-    // The station orbits the asteroid: the panorama view turns with the
-    // orbit, and the station's guns fire live toward the rock.
-    vistaSpin.rotation.y = 0.35 + theta * 0.55;
+    // The station orbits the asteroid, so the rock turns once per orbit past
+    // the panorama window while Earth stays on the same side. The station's
+    // guns fire live toward the rock.
+    vistaSpin.rotation.y = 0.35 + (theta - ORBIT_START_THETA);
     if (S.updateVistaFx) S.updateVistaFx(dt, t);
     // portholes: live little scene, redrawn about 8 times per second
     portTimer -= dt;

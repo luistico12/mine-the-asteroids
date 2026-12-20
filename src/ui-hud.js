@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { fmtKg, fmtSpace, fmtTime } from './data.js';
+import { fmtInt, fmtKg, fmtSpace, fmtTime } from './data.js';
 import { $, clamp, hex, fmt1, RADAR_RANGE, fmtSigned } from './ui-prelude.js';
 // HUD rendering: status texts, radar, cargo/ship readouts, prompts and target ring.
 export function installHUD(ui) {
@@ -96,12 +96,94 @@ export function installHUD(ui) {
     return `Salve ${fmt1(tool.interval / ts.rate)} s · Tiefe ${fmt1(ts.depth)} m · ∅ ${fmt1(ts.radius)} m`;
   };
 
+  // ---------------------------------------------------------------------
+  // Credits (bottom right) and compass ribbon (top centre)
+  // ---------------------------------------------------------------------
+  const updateCredits = (d) => {
+    if (ui.hudCache.crIco !== 1) {
+      ui.hudCache.crIco = 1;
+      const ico = $('hud-cr-ico');
+      if (ico) ico.innerHTML = icon('coin');
+    }
+    setText('hud-cr', 'cr', fmtInt(d.credits || 0));
+  };
+
+  const getCompass = () => {
+    if (ui.compass) return ui.compass;
+    const cv = $('hud-compass');
+    if (!cv) return null;
+    ui.compass = { cv, ctx: cv.getContext('2d') };
+    return ui.compass;
+  };
+  const CARDINAL = { 0: 'N', 45: 'NO', 90: 'O', 135: 'SO', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+  const COMPASS_SPAN = 150; // degrees visible across the ribbon
+  const drawCompass = (heading) => {
+    const c = getCompass();
+    if (!c) return;
+    const g = c.ctx, W = c.cv.width, H = c.cv.height, cx = W / 2;
+    g.clearRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over';
+    const pxPerDeg = W / COMPASS_SPAN;
+    const baseY = 70, arch = 12;
+    const lineY = (x) => baseY - arch * (1 - ((x - cx) / cx) ** 2);
+    // Ribbon baseline, curved like a sight ring.
+    g.strokeStyle = 'rgba(165,205,240,0.42)';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let i = 0; i <= 64; i++) {
+      const x = (W * i) / 64;
+      if (i === 0) g.moveTo(x, lineY(x)); else g.lineTo(x, lineY(x));
+    }
+    g.stroke();
+    g.textAlign = 'center';
+    g.textBaseline = 'alphabetic';
+    const start = Math.ceil((heading - COMPASS_SPAN / 2) / 5) * 5;
+    for (let d = start; d <= heading + COMPASS_SPAN / 2; d += 5) {
+      const dn = ((d % 360) + 360) % 360;
+      const x = cx + (d - heading) * pxPerDeg;
+      if (x < -30 || x > W + 30) continue;
+      const y = lineY(x);
+      const major = dn % 30 === 0;
+      const mid = dn % 15 === 0;
+      const len = major ? 20 : mid ? 12 : 7;
+      g.strokeStyle = dn === 0 ? 'rgba(255,177,74,0.95)' : major ? 'rgba(228,240,252,0.85)' : 'rgba(160,195,225,0.42)';
+      g.lineWidth = major ? 3 : 2;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - len); g.stroke();
+      if (!major) continue;
+      const cardinal = dn % 90 === 0;
+      const half = dn % 45 === 0;
+      const label = CARDINAL[dn] || String(dn);
+      g.font = cardinal ? '800 30px "Baloo 2", "Nunito", sans-serif' : half ? '800 19px "Baloo 2", "Nunito", sans-serif' : '700 18px "Nunito", sans-serif';
+      g.fillStyle = dn === 0 ? '#ffb14a' : cardinal ? '#f4f8ff' : 'rgba(205,224,242,0.84)';
+      g.fillText(label, x, y - len - 8);
+    }
+    // Centre index and numeric heading.
+    g.fillStyle = '#ffb14a';
+    g.beginPath();
+    g.moveTo(cx, baseY - arch + 1); g.lineTo(cx - 8, baseY - arch + 17); g.lineTo(cx + 8, baseY - arch + 17);
+    g.closePath(); g.fill();
+    g.font = '800 27px "Baloo 2", "Nunito", sans-serif';
+    g.fillStyle = '#f4f8ff';
+    g.fillText(`${String(Math.round(heading) % 360).padStart(3, '0')}°`, cx, H - 5);
+    // Fade the ribbon out at both ends.
+    g.globalCompositeOperation = 'destination-out';
+    const fw = W * 0.16;
+    const fl = g.createLinearGradient(0, 0, fw, 0);
+    fl.addColorStop(0, 'rgba(0,0,0,1)'); fl.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = fl; g.fillRect(0, 0, fw, H);
+    const fr = g.createLinearGradient(W - fw, 0, W, 0);
+    fr.addColorStop(0, 'rgba(0,0,0,0)'); fr.addColorStop(1, 'rgba(0,0,0,1)');
+    g.fillStyle = fr; g.fillRect(W - fw, 0, fw, H);
+    g.globalCompositeOperation = 'source-over';
+  };
+
   ui.showHUD = () => {
     if (ui.closeAllModals) ui.closeAllModals();
     $('screen-menu').classList.add('hidden');
     $('hud').classList.remove('hidden', 'inside');
     ui.hudCache = {};
     ui.radar = null;
+    ui.compass = null;
     ui.mode = 'playing';
   };
 
@@ -109,7 +191,7 @@ export function installHUD(ui) {
   ui.setInterior = (on) => {
     on = !!on;
     $('hud').classList.toggle('inside', on);
-    for (const el of document.querySelectorAll('#hud .na-scanner, #hud-crosshair, #hud-waypoint, #na-hints, #hud-vignette')) el.classList.toggle('hidden', on);
+    for (const el of document.querySelectorAll('#hud .na-scanner, #hud-crosshair, #hud-waypoint, #na-hints, #hud-vignette, #hud .na-compass, #hud-cool')) el.classList.toggle('hidden', on);
     if (on) {
       $('hud-target').classList.add('hidden');
       // Oxygen warnings belong to the asteroid surface, never to the station.
@@ -152,7 +234,7 @@ export function installHUD(ui) {
         : '<span class="na-ore muted">leer</span>';
     }
     if (d.shipCargo) {
-      setText('hud-ship-val', 'shipVal', `${d.shipCargo.units} / ${d.shipCargo.max}`);
+      setText('hud-ship-val', 'shipVal', `${fmtInt(d.shipCargo.kg)} / ${fmtInt(d.shipCargo.max)} kg`);
     }
     if (d.ship) {
       const shipKey = d.ship.map((g) => g.lv).join('');
@@ -175,6 +257,7 @@ export function installHUD(ui) {
     setText('hud-day', 'day', String(d.day));
     setImpact(d);
     setText('hud-shift', 'shift', `−${fmtSpace(d.shiftM3)} m³ in dieser Schicht`);
+    updateCredits(d);
     if (ui.hudCache.insideAir !== 1) {
       ui.hudCache.insideAir = 1;
       $('hud-o2-bar').style.width = '100%';
@@ -192,6 +275,8 @@ export function installHUD(ui) {
     setText('hud-day', 'day', String(d.day));
     setImpact(d);
     setText('hud-shift', 'shift', `−${fmtSpace(d.shiftM3)} m³ in dieser Schicht`);
+    updateCredits(d);
+    if (d.heading != null) drawCompass(d.heading);
 
     // lander waypoint
     const wp = $('hud-waypoint');
@@ -257,6 +342,30 @@ export function installHUD(ui) {
       tEl.classList.add('hidden');
       cross.classList.remove('active');
       cross.classList.remove('full');
+    }
+
+    // weapon cooldown bar under the crosshair (fills up while the tool reloads)
+    const coolEl = $('hud-cool');
+    if (coolEl) {
+      const c = d.cool;
+      const showCool = !!(c && c.active);
+      if (ui.hudCache.coolOn !== showCool) {
+        ui.hudCache.coolOn = showCool;
+        coolEl.classList.toggle('hidden', !showCool);
+      }
+      if (showCool) {
+        const cw = Math.round(clamp(c.frac, 0, 1) * 100);
+        if (ui.hudCache.coolW !== cw) {
+          ui.hudCache.coolW = cw;
+          const fill = $('hud-cool-fill');
+          if (fill) fill.style.width = `${cw}%`;
+        }
+        const hot = c.heat >= 0.92;
+        if (ui.hudCache.coolHot !== hot) {
+          ui.hudCache.coolHot = hot;
+          coolEl.classList.toggle('hot', hot);
+        }
+      }
     }
 
     // prompt

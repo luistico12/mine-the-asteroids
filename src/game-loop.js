@@ -1,6 +1,6 @@
 import {
   ITEMS, ITEM_ORDER, TOOLS, SHIP_GUNS, getStats, toolStats, runClock, runTotal, cargoWeight,
-  shipCargoUnits, shipCargoValue,
+  shipCargoKg, shipCargoValue,
 } from './data.js';
 import { updateMenuCamera, waypointData, radarData } from './hud-data.js';
 import { SHIP_KINDS, SHIP_COLORS } from './game-actions.js';
@@ -55,14 +55,17 @@ export function createLoop(ctx) {
       const near = world.nearestVein(player.pos);
       const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
       const ship = shipHud(stats);
+      // Compass heading: 0° = north (spawn view), rising clockwise as the view turns right.
+      const heading = ((((Math.PI - player.state.yaw) * 180) / Math.PI) % 360 + 360) % 360;
       ui.updateHUD({
         remaining: total - state.progress, day: clock.day, impactIn: clock.impactIn,
-        shiftM3: state.shiftM3,
+        shiftM3: state.shiftM3, credits: state.credits, heading,
+        cool: { frac: player.state.coolFrac || 0, active: !!player.state.coolActive, heat: player.state.heatFrac || 0 },
         airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul), airFrac: player.oxygen / stats.o2Max,
         jetFrac: player.jetFuel / stats.jetFuelMax,
         tool, toolStats: ts, toolIndex: player.state.toolIndex, flashlightOn: player.state.flashlightOn,
         cargoWeight: weight, cargoMax: stats.cargoMax, ores,
-        shipCargo: { units: shipCargoUnits(state.shipCargo), max: stats.shipHold, value: shipCargoValue(state.shipCargo, stats.sellMul) },
+        shipCargo: { kg: shipCargoKg(state.shipCargo), max: stats.shipHoldKg, value: shipCargoValue(state.shipCargo, clock.day) },
         ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
         radar: radarData(world, player), radarRange,
         waypoint: waypointData(world, player, camera),
@@ -88,9 +91,9 @@ export function createLoop(ctx) {
         const ores = ITEM_ORDER.filter((id) => (state.cargo[id] || 0) > 0).map((id) => ({ color: ITEMS[id].color, count: state.cargo[id] }));
         const ship = shipHud(stats);
         ui.updateInsideHUD({
-          ...board, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul),
+          ...board, credits: state.credits, airTime: player.oxygen / Math.max(0.05, 1.0 * stats.o2DrainMul),
           cargoWeight: weight, cargoMax: stats.cargoMax, ores,
-          shipCargo: { units: shipCargoUnits(state.shipCargo), max: stats.shipHold, value: shipCargoValue(state.shipCargo, stats.sellMul) },
+          shipCargo: { kg: shipCargoKg(state.shipCargo), max: stats.shipHoldKg, value: shipCargoValue(state.shipCargo, clock.day) },
           ship, shipLevels: stats.shipLevels, shipMax: stats.shipMax,
         });
         touch.sync();

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ROOM, WIN, canvasTex, clamp, hazardTex, signTex } from './interior-tex.js';
+import { drawEarth } from './earth-tex.js';
 
 // Part 1 of the station interior: built on the shared state object S.
 export function interiorPart1(S) {
@@ -222,20 +223,9 @@ export function interiorPart1(S) {
       g.fillStyle = `rgba(225,236,255,${sa * (0.72 + 0.28 * Math.sin(t * 1.6 + sx))})`;
       g.beginPath(); g.arc(sx, sy, sr, 0, Math.PI * 2); g.fill();
     }
-    // Earth
+    // Earth – the same Kenney texture as the big planet outside (earth-tex.js)
     const ex = p.earthX + (p.dx || 0) * 16, ey = p.earthY + (p.dy || 0) * 8, er = 27;
-    const eg = g.createRadialGradient(ex - er * 0.36, ey - er * 0.36, er * 0.08, ex, ey, er);
-    eg.addColorStop(0, '#a6e2ff'); eg.addColorStop(0.42, '#3f8fe0'); eg.addColorStop(1, '#0a2456');
-    g.fillStyle = eg; g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.fill();
-    g.save(); g.beginPath(); g.arc(ex, ey, er, 0, Math.PI * 2); g.clip();
-    g.fillStyle = 'rgba(88,160,92,0.9)';
-    g.beginPath(); g.ellipse(ex - 7, ey - 5, 12, 7, 0.4 + p.seed, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(ex + 9, ey + 8, 9, 6, -0.4, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.62)';
-    g.beginPath(); g.ellipse(ex - 2, ey + 11, 15, 3.6, 0.2, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.ellipse(ex + 8, ey - 11, 10, 2.6, -0.2, 0, Math.PI * 2); g.fill();
-    g.restore();
-    g.strokeStyle = 'rgba(140,200,255,0.5)'; g.lineWidth = 2.5; g.beginPath(); g.arc(ex, ey, er + 2.5, 0, Math.PI * 2); g.stroke();
+    drawEarth(g, ex, ey, er, { halo: false, shade: 0.55, ring: 'rgba(140,200,255,0.5)', ringWidth: 2.5 });
     // Portholes show only space, Earth and the asteroid limb – never the
     // station itself (you are looking out of it).
     // asteroid limb (lower part of the view)
