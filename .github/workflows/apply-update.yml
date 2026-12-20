@@ -1,0 +1,32 @@
+name: Apply update
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch and extract archive
+        run: |
+          curl -fsSL -o /tmp/mta-update.tar.gz "https://tmpfiles.org/dl/1797777043.8d340a43f8abd532/wzAHhIf0vHrp/mta-update.tar.gz"
+          tar -tzf /tmp/mta-update.tar.gz | head -8
+          tar -xzf /tmp/mta-update.tar.gz -C .
+      - name: Commit and push to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Runde 6: Tankkapazitaet nach Werkzeug, Einzelverkauf per Rakete, Abbau nur im Zielkreis, Lander-Plattform, Schussmuendung"
+            git push origin HEAD:main
+          fi
