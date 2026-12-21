@@ -66,10 +66,11 @@ export function buildFaceGrids({ R, AST_CENTER, LANDER_Z, terrainHeight, outerHe
   };
 
   for (const def of defs) {
+    const nu = def.nu ?? def.n, nv = def.nv ?? def.n;
     const f = {
       id: def.id, top: !!def.top,
-      u0: def.u0, v0: def.v0, na: def.n, nb: def.n,
-      du: (def.u1 - def.u0) / def.n, dv: (def.v1 - def.v0) / def.n,
+      u0: def.u0, v0: def.v0, na: nu, nb: nv,
+      du: (def.u1 - def.u0) / nu, dv: (def.v1 - def.v0) / nv,
     };
     const vx = f.na + 1, vz = f.nb + 1, count = vx * vz;
     f.vx = vx; f.count = count;

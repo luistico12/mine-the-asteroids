@@ -285,14 +285,21 @@ export function createTerrain(ctx) {
   // Faces
   // -------------------------------------------------------------------------
   const U0 = DIG.x0, U1 = DIG.x1, V0 = TOP_W0, V1 = TOP_W1;
+  // Neighbouring faces share the same nodes and cell counts along every box
+  // edge (top field: TOP_N cells per edge; sides: TOP_N along the horizontal
+  // axis; bottom: TOP_N per edge). With mismatched grids a dig at a face
+  // border cut only one side's edge nodes and opened a slit to space.
+  const TOP_N = Math.round((U1 - U0) / DIG.cs);
   const DEFS = [
-    { id: 'top', top: true, u0: U0, u1: U1, v0: V0, v1: V1, n: Math.round((U1 - U0) / DIG.cs) },
-    { id: 'px', u0: V0, u1: V1, v0: -R, v1: R, n: 128 },
-    { id: 'nx', u0: V0, u1: V1, v0: -R, v1: R, n: 128 },
-    { id: 'pz', u0: U0, u1: U1, v0: -R, v1: R, n: 128 },
-    { id: 'nz', u0: U0, u1: U1, v0: -R, v1: R, n: 192 },
-    { id: 'ny', u0: U0, u1: U1, v0: V0, v1: V1, n: 96 },
+    { id: 'top', top: true, u0: U0, u1: U1, v0: V0, v1: V1, nu: TOP_N, nv: TOP_N },
+    { id: 'px', u0: V0, u1: V1, v0: -R, v1: R, nu: TOP_N, nv: 128 },
+    { id: 'nx', u0: V0, u1: V1, v0: -R, v1: R, nu: TOP_N, nv: 128 },
+    { id: 'pz', u0: U0, u1: U1, v0: -R, v1: R, nu: TOP_N, nv: 128 },
+    { id: 'nz', u0: U0, u1: U1, v0: -R, v1: R, nu: TOP_N, nv: 128 },
+    { id: 'ny', u0: U0, u1: U1, v0: V0, v1: V1, nu: TOP_N, nv: TOP_N },
   ];
+  // Square grids outer faces had before the shared-node layout.
+  const OLD_OUTER_N = { px: 128, nx: 128, pz: 128, nz: 192, ny: 96 };
   const { faces, faceById, topFace } = buildFaceGrids({
     R, AST_CENTER, LANDER_Z: LANDER.z, terrainHeight, outerHeight, mat, scene, maxDepth, U0, U1, V0, V1, defs: DEFS,
   });
@@ -770,45 +777,67 @@ export function createTerrain(ctx) {
     // shader discards its rock fragments inside the carve air, so the cave
     // wall has to reach that exact surface (plus a small overlap) around
     // tunnel mouths – otherwise a gap shows space through the asteroid.
+    // Steep walls (dug pit walls are one cell wide cliffs) change the height
+    // by metres across a single cave triangle, so the cut is refined by
+    // subdividing crossing triangles and re-sampling the real heightfield at
+    // every new midpoint; a plain linear cut along the long edge landed up to
+    // a metre off and left pinholes at the tunnel rim seen from some angles.
     const CAVE_OVERLAP = 0.1;
     const outPos = [], outNor = [], outCol = [], outUv = [];
     if (indices.length) {
+      const phiAt = (px, py, pz) => {
+        const dx = px - AST_CENTER.x, dy = py - AST_CENTER.y, dz = pz - AST_CENTER.z;
+        const r = Math.hypot(dx, dy, dz) || 1;
+        return meshSurfaceRadius(dx / r, dy / r, dz / r) - r + CAVE_OVERLAP;
+      };
       const phi = new Float32Array(pos.length / 3).fill(NaN);
       const phiOf = (i) => {
         let v = phi[i];
-        if (Number.isNaN(v)) {
-          const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2];
-          const dx = px - AST_CENTER.x, dy = py - AST_CENTER.y, dz = pz - AST_CENTER.z;
-          const r = Math.hypot(dx, dy, dz) || 1;
-          v = meshSurfaceRadius(dx / r, dy / r, dz / r) - r + CAVE_OVERLAP;
-          phi[i] = v;
-        }
+        if (Number.isNaN(v)) { v = phiAt(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); phi[i] = v; }
         return v;
       };
       const rawV = (i) => [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2], col[i * 3], col[i * 3 + 1], col[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]];
       const putV = (v) => { outPos.push(v[0], v[1], v[2]); outNor.push(v[3], v[4], v[5]); outCol.push(v[6], v[7], v[8]); outUv.push(v[9], v[10]); };
-      for (let t = 0; t < indices.length; t += 3) {
-        const i0 = indices[t], i1 = indices[t + 1], i2 = indices[t + 2];
-        const ph = [phiOf(i0), phiOf(i1), phiOf(i2)];
-        const ins = [ph[0] >= 0, ph[1] >= 0, ph[2] >= 0];
-        if (!ins[0] && !ins[1] && !ins[2]) continue;
-        if (ins[0] && ins[1] && ins[2]) { putV(rawV(i0)); putV(rawV(i1)); putV(rawV(i2)); continue; }
-        const ids = [i0, i1, i2];
+      const mixV = (a, b, tt) => {
+        const mv = new Array(11);
+        for (let k = 0; k < 11; k++) mv[k] = a[k] + (b[k] - a[k]) * tt;
+        const nl = Math.hypot(mv[3], mv[4], mv[5]) || 1;
+        mv[3] /= nl; mv[4] /= nl; mv[5] /= nl;
+        return mv;
+      };
+      const edge2 = (a, b) => { const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2]; return dx * dx + dy * dy + dz * dz; };
+      const CLIP_EDGE2 = 0.06 * 0.06;
+      const emitClipped = (v0, v1, v2, s0, s1, s2, depth) => {
+        const in0 = s0 >= 0, in1 = s1 >= 0, in2 = s2 >= 0;
+        if (in0 && in1 && in2) { putV(v0); putV(v1); putV(v2); return; }
+        let force = false;
+        if (!in0 && !in1 && !in2) {
+          // A cliff can poke into a triangle whose corners are all outside.
+          if (phiAt((v0[0] + v1[0] + v2[0]) / 3, (v0[1] + v1[1] + v2[1]) / 3, (v0[2] + v1[2] + v2[2]) / 3) < 0) return;
+          force = true;
+        }
+        if (depth < 5 && (force || edge2(v0, v1) > CLIP_EDGE2 || edge2(v1, v2) > CLIP_EDGE2 || edge2(v2, v0) > CLIP_EDGE2)) {
+          const m01 = mixV(v0, v1, 0.5), m12 = mixV(v1, v2, 0.5), m20 = mixV(v2, v0, 0.5);
+          const s01 = phiAt(m01[0], m01[1], m01[2]), s12 = phiAt(m12[0], m12[1], m12[2]), s20 = phiAt(m20[0], m20[1], m20[2]);
+          emitClipped(v0, m01, m20, s0, s01, s20, depth + 1);
+          emitClipped(m01, v1, m12, s01, s1, s12, depth + 1);
+          emitClipped(m20, m12, v2, s20, s12, s2, depth + 1);
+          emitClipped(m01, m12, m20, s01, s12, s20, depth + 1);
+          return;
+        }
+        if (force) return;
+        const vs = [v0, v1, v2], ss = [s0, s1, s2], ins = [in0, in1, in2];
         const poly = [];
         for (let e = 0; e < 3; e++) {
           const a = e, b = (e + 1) % 3;
-          if (ins[a]) poly.push(rawV(ids[a]));
-          if (ins[a] !== ins[b]) {
-            const tt = ph[a] / (ph[a] - ph[b]);
-            const va = rawV(ids[a]), vb = rawV(ids[b]);
-            const mv = new Array(11);
-            for (let k = 0; k < 11; k++) mv[k] = va[k] + (vb[k] - va[k]) * tt;
-            const nl = Math.hypot(mv[3], mv[4], mv[5]) || 1;
-            mv[3] /= nl; mv[4] /= nl; mv[5] /= nl;
-            poly.push(mv);
-          }
+          if (ins[a]) poly.push(vs[a]);
+          if (ins[a] !== ins[b]) poly.push(mixV(vs[a], vs[b], ss[a] / (ss[a] - ss[b])));
         }
         for (let k = 1; k + 1 < poly.length; k++) { putV(poly[0]); putV(poly[k]); putV(poly[k + 1]); }
+      };
+      for (let t = 0; t < indices.length; t += 3) {
+        const i0 = indices[t], i1 = indices[t + 1], i2 = indices[t + 2];
+        emitClipped(rawV(i0), rawV(i1), rawV(i2), phiOf(i0), phiOf(i1), phiOf(i2), 0);
       }
     }
     if (caveGeo) caveGeo.dispose();
@@ -1138,6 +1167,31 @@ export function createTerrain(ctx) {
               for (let k = 0; k < f.count; k++, o++) {
                 const dep = (bin.charCodeAt(o * 2) | (bin.charCodeAt(o * 2 + 1) << 8)) / 100;
                 f.h[k] = Math.max(-R, f.orig[k] - Math.min(maxDepth, dep));
+              }
+            }
+          } else {
+            // Older saves store the square outer grids: resample those depths
+            // onto the shared-node grids so their outer craters survive.
+            const oldTotal = outerFaces.reduce((s, f) => s + (OLD_OUTER_N[f.id] + 1) * (OLD_OUTER_N[f.id] + 1), 0);
+            if (bin.length === oldTotal * 2) {
+              let o = 0;
+              for (const f of outerFaces) {
+                const on = OLD_OUTER_N[f.id], ovx = on + 1;
+                const dep = (i, j) => {
+                  const k = o + j * ovx + i;
+                  return (bin.charCodeAt(k * 2) | (bin.charCodeAt(k * 2 + 1) << 8)) / 100;
+                };
+                for (let j = 0; j <= f.nb; j++) {
+                  const gj = (j * on) / f.nb, j0 = Math.min(on - 1, Math.floor(gj)), tv = gj - j0;
+                  for (let i = 0; i <= f.na; i++) {
+                    const gi = (i * on) / f.na, i0 = Math.min(on - 1, Math.floor(gi)), tu = gi - i0;
+                    const top = dep(i0, j0) * (1 - tu) + dep(i0 + 1, j0) * tu;
+                    const bot = dep(i0, j0 + 1) * (1 - tu) + dep(i0 + 1, j0 + 1) * tu;
+                    const k = j * f.vx + i;
+                    f.h[k] = Math.max(-R, f.orig[k] - Math.min(maxDepth, top * (1 - tv) + bot * tv));
+                  }
+                }
+                o += ovx * ovx;
               }
             }
           }
