@@ -37,7 +37,13 @@ export function createToolRig(camera) {
   camera.add(flashlight, flashTarget);
   flashlight.target = flashTarget;
 
-  return { toolViews, showToolView, flashlight };
+  // Soft suit lamp: only fades in below the original rock surface so craters,
+  // shafts and tunnel mouths stay readable when the flashlight is off.
+  const suitLight = new THREE.PointLight(0xffe8cf, 0, 8, 2);
+  suitLight.position.set(0.08, 0.12, 0.06);
+  camera.add(suitLight);
+
+  return { toolViews, showToolView, flashlight, suitLight };
 }
 
 // Melee swing pose (wind-up, strike, recover). s == null -> neutral pose.

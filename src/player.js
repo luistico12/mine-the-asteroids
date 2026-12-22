@@ -61,7 +61,7 @@ export function createPlayer(camera, world, hooks) {
   // First-person tool view models + flashlight
   // -------------------------------------------------------------------------
   const rig = createToolRig(camera);
-  const { toolViews, flashlight } = rig;
+  const { toolViews, flashlight, suitLight } = rig;
   const showToolView = () => rig.showToolView(state);
 
   // -------------------------------------------------------------------------
@@ -336,7 +336,16 @@ export function createPlayer(camera, world, hooks) {
     qYaw.setFromAxisAngle(AY, state.yaw + shX * 0.4);
     qPitch.setFromAxisAngle(AX, state.pitch + shY * 0.4);
     qRoll.setFromAxisAngle(AZ, strafeTilt + (Math.random() - 0.5) * sh * 0.05);
-    camera.quaternion.copy(qBase).multiply(qYaw).multiply(qPitch).multiply(qRoll);
+        camera.quaternion.copy(qBase).multiply(qYaw).multiply(qPitch).multiply(qRoll);
+
+    // Suit lamp: 0 on open ground, full inside dug holes and tunnels.
+    tmpC.copy(camera.position).sub(CENTER);
+    const camR = tmpC.length();
+    if (camR > 1e-4) {
+      const below = world.terrain.origRadius(tmpC.x / camR, tmpC.y / camR, tmpC.z / camR) - camR;
+      suitLight.intensity = 4.5 * clamp((below - 0.3) / 1.1, 0, 1);
+    }
+
     camera.updateMatrixWorld();
 
     // tool sway + bob + swing animation

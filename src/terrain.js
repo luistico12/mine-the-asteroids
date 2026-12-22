@@ -146,7 +146,10 @@ export function createTerrain(ctx) {
   // squares). Tunnel walls are meshed with surface nets from the same field
   // and cut slightly larger than that hole, so the rock always overlaps the
   // mouth edge.
-  const CG = { x0: -42, y0: -58, z0: -54, cs: 0.5, nx: 168, ny: 126, nz: 188 };
+  const CG = { x0: -42, y0: -58, z0: -54, cs: 0.25, nx: 336, ny: 252, nz: 376 };
+  // Grid of older saves (0.5 m). Their carve nodes are resampled onto the
+  // finer grid when loaded.
+  const OLD_CG = { x0: -42, y0: -58, z0: -54, cs: 0.5, nx: 168, ny: 126, nz: 188 };
   const CG_CELL_VOL = CG.cs * CG.cs * CG.cs;
   // How far a carve cylinder reaches out in front of the aim point. It only
   // has to open the entrance in the heightfield; a long pipe would cut
@@ -173,6 +176,9 @@ export function createTerrain(ctx) {
     vertexColors: true,
     roughness: 0.95, metalness: 0.03, envMapIntensity: 0.35,
   });
+  // The tunnel opening in the rock is cut by alpha (coverage) instead of a
+  // hard discard, so MSAA antialiases the rim on phones.
+  mat.alphaToCoverage = true;
   const rockOnBeforeCompile = (useDiscard) => (shader) => {
     if (useDiscard) Object.assign(shader.uniforms, carveUniforms);
     shader.uniforms.uTriScale = { value: TRI_SCALE };
@@ -217,7 +223,11 @@ export function createTerrain(ctx) {
         ...(useDiscard ? [
           'vec3 cUvw = (vTriPos - uCarveOrigin) / (uCarveCell * uCarveDims);',
           'if (cUvw.x >= 0.0 && cUvw.x <= 1.0 && cUvw.y >= 0.0 && cUvw.y <= 1.0 && cUvw.z >= 0.0 && cUvw.z <= 1.0) {',
-          '  if (texture(uCarveTex, cUvw).r > 0.78) discard;',
+          '  float carveV = texture(uCarveTex, cUvw).r;',
+          '  float carveAA = fwidth(carveV) * 0.75 + 0.0002;',
+          '  float carveA = 1.0 - smoothstep(0.85 - carveAA, 0.85 + carveAA, carveV);',
+          '  diffuseColor.a *= carveA;',
+          '  if (diffuseColor.a < 0.01) discard;',
           '}',
         ] : []),
         'vec3 triW = pow(abs(normalize(vTriNor)), vec3(4.0));',
@@ -603,11 +613,20 @@ export function createTerrain(ctx) {
           // Signed distance to the capped cylinder in the (rho, s) plane.
           const sdf = Math.min(Math.max(dr, dAxis), 0) + Math.hypot(Math.max(dr, 0), Math.max(dAxis, 0));
           if (sdf >= CG.cs * 0.5) continue;
-          const val = Math.round(255 * Math.max(0, Math.min(1, 0.5 - sdf / CG.cs)));
-          if (val <= 0) continue;
           const lin = ix + CG.nx * (iy + CG.ny * iz);
           const old = field[lin];
-          if (val <= old) continue;
+          let val = Math.round(255 * Math.max(0, Math.min(1, 0.5 - sdf / CG.cs)));
+          if (val <= 0 || val <= old) continue;
+          if (old > 0) {
+            // Smooth union with the tunnel already there: overlapping bores
+            // blend into one rounded wall instead of stacked sharp rings.
+            const os = (0.5 - old / 255) * CG.cs;
+            const K = 0.2;
+            const h = Math.max(0, Math.min(1, 0.5 + 0.5 * (sdf - os) / K));
+            const u = sdf + (os - sdf) * h - K * h * (1 - h);
+            val = Math.round(255 * Math.max(0, Math.min(1, 0.5 - u / CG.cs)));
+            if (val <= old) continue;
+          }
           if (old === 0) fieldNodes.push(lin);
           field[lin] = val;
           changed = true;
@@ -699,10 +718,13 @@ export function createTerrain(ctx) {
           if (Math.abs(s * gl) > 0.2) s = Math.sign(s) * 0.2 / gl;
           px += gx * s; py += gy * s; pz += gz * s;
         }
-        // Surface normal points toward the air side = positive field gradient.
-        const gx = (fv[1] + fv[3] + fv[5] + fv[7]) - (fv[0] + fv[2] + fv[4] + fv[6]);
-        const gy = (fv[2] + fv[3] + fv[6] + fv[7]) - (fv[0] + fv[1] + fv[4] + fv[5]);
-        const gz = (fv[4] + fv[5] + fv[6] + fv[7]) - (fv[0] + fv[1] + fv[2] + fv[3]);
+        // Surface normal points toward the air side = positive field gradient,
+        // sampled on the smooth field at the projected vertex so tunnel walls
+        // shade without the 0.25 m voxel bands.
+        const nh = 0.18;
+        const gx = fieldAt(px + nh, py, pz) - fieldAt(px - nh, py, pz);
+        const gy = fieldAt(px, py + nh, pz) - fieldAt(px, py - nh, pz);
+        const gz = fieldAt(px, py, pz + nh) - fieldAt(px, py, pz - nh);
         let gl = Math.hypot(gx, gy, gz), nx, ny, nz;
         if (gl > 1e-6) { nx = gx / gl; ny = gy / gl; nz = gz / gl; }
         else { _caveP.set(px, py, pz).sub(AST_CENTER).normalize(); nx = _caveP.x; ny = _caveP.y; nz = _caveP.z; }
@@ -775,14 +797,15 @@ export function createTerrain(ctx) {
     }
     // Cut the cave surface at the rendered heightfield mesh. The heightfield
     // shader discards its rock fragments inside the carve air, so the cave
-    // wall has to reach that exact surface (plus a small overlap) around
-    // tunnel mouths – otherwise a gap shows space through the asteroid.
+    // wall has to reach that exact surface around tunnel mouths – otherwise a
+    // gap shows space through the asteroid. A positive overlap pokes out as a
+    // dark collar around the hole, so the cut sits exactly on the surface.
     // Steep walls (dug pit walls are one cell wide cliffs) change the height
     // by metres across a single cave triangle, so the cut is refined by
     // subdividing crossing triangles and re-sampling the real heightfield at
     // every new midpoint; a plain linear cut along the long edge landed up to
     // a metre off and left pinholes at the tunnel rim seen from some angles.
-    const CAVE_OVERLAP = 0.1;
+    const CAVE_OVERLAP = 0.0;
     const outPos = [], outNor = [], outCol = [], outUv = [];
     if (indices.length) {
       const phiAt = (px, py, pz) => {
@@ -875,11 +898,33 @@ export function createTerrain(ctx) {
     const inds = new Uint32Array(fieldNodes.length);
     const vals = new Uint8Array(fieldNodes.length);
     for (let i = 0; i < fieldNodes.length; i++) { inds[i] = fieldNodes[i]; vals[i] = field[fieldNodes[i]]; }
-    return `f2:${b64Of(new Uint8Array(inds.buffer))}:${b64Of(vals)}`;
+    return `f3:${b64Of(new Uint8Array(inds.buffer))}:${b64Of(vals)}`;
+  };
+  const oldFieldAt = (oldField, x, y, z) => {
+    const gx = (x - OLD_CG.x0) / OLD_CG.cs - 0.5, gy = (y - OLD_CG.y0) / OLD_CG.cs - 0.5, gz = (z - OLD_CG.z0) / OLD_CG.cs - 0.5;
+    if (gx <= -0.5 || gy <= -0.5 || gz <= -0.5 || gx >= OLD_CG.nx - 0.5 || gy >= OLD_CG.ny - 0.5 || gz >= OLD_CG.nz - 0.5) return 0;
+    const ix = Math.floor(gx), iy = Math.floor(gy), iz = Math.floor(gz);
+    const tx = gx - ix, ty = gy - iy, tz = gz - iz;
+    const x0 = Math.max(0, ix), x1 = Math.min(OLD_CG.nx - 1, ix + 1);
+    const y0 = Math.max(0, iy), y1 = Math.min(OLD_CG.ny - 1, iy + 1);
+    const z0 = Math.max(0, iz), z1 = Math.min(OLD_CG.nz - 1, iz + 1);
+    const nx = OLD_CG.nx, ny = OLD_CG.ny;
+    const g = (a, b, c) => oldField[a + nx * (b + ny * c)];
+    const c00 = g(x0, y0, z0) * (1 - tx) + g(x1, y0, z0) * tx;
+    const c10 = g(x0, y1, z0) * (1 - tx) + g(x1, y1, z0) * tx;
+    const c01 = g(x0, y0, z1) * (1 - tx) + g(x1, y0, z1) * tx;
+    const c11 = g(x0, y1, z1) * (1 - tx) + g(x1, y1, z1) * tx;
+    return (c00 * (1 - ty) + c10 * ty) * (1 - tz) + (c01 * (1 - ty) + c11 * ty) * tz;
   };
   const decodeCarve = (str) => {
     field.fill(0); fieldNodes.length = 0;
-    if (typeof str === 'string' && str.startsWith('f2:')) {
+    const put = (lin, val) => {
+      if (lin < 0 || lin >= field.length || !(val > 0)) return;
+      if (field[lin] === 0) fieldNodes.push(lin);
+      if (val > field[lin]) field[lin] = val;
+    };
+    const fine = /^f[23]:/.test(str);
+    if (typeof str === 'string' && fine) {
       try {
         const parts = str.split(':');
         if (parts.length === 3) {
@@ -887,9 +932,29 @@ export function createTerrain(ctx) {
           if (ib.length % 4 === 0) {
             const inds = new Uint32Array(ib.buffer, ib.byteOffset, ib.byteLength / 4);
             const n = Math.min(inds.length, vb.length);
-            for (let i = 0; i < n; i++) {
-              const lin = inds[i], val = vb[i];
-              if (lin < field.length && val > 0 && field[lin] === 0) { field[lin] = val; fieldNodes.push(lin); }
+            if (str.startsWith('f3:')) {
+              for (let i = 0; i < n; i++) put(inds[i], vb[i]);
+            } else {
+              // Older saves stored the 0.5 m carve grid. Rebuild that grid
+              // and sample it onto the 0.25 m nodes around every stored node,
+              // so tunnels, shafts and their mouths survive the upgrade.
+              const oldField = new Uint8Array(OLD_CG.nx * OLD_CG.ny * OLD_CG.nz);
+              for (let i = 0; i < n; i++) { const lin = inds[i]; if (lin < oldField.length && vb[i] > oldField[lin]) oldField[lin] = vb[i]; }
+              const nx = CG.nx, ny = CG.ny;
+              for (let i = 0; i < n; i++) {
+                const lin = inds[i], val = vb[i];
+                if (lin >= oldField.length || !(val > 0)) continue;
+                const ox = lin % OLD_CG.nx, oy = Math.floor(lin / OLD_CG.nx) % OLD_CG.ny, oz = Math.floor(lin / (OLD_CG.nx * OLD_CG.ny));
+                const wx = OLD_CG.x0 + (ox + 0.5) * OLD_CG.cs, wy = OLD_CG.y0 + (oy + 0.5) * OLD_CG.cs, wz = OLD_CG.z0 + (oz + 0.5) * OLD_CG.cs;
+                const cx = Math.round((wx - CG.x0) / CG.cs - 0.5), cy = Math.round((wy - CG.y0) / CG.cs - 0.5), cz = Math.round((wz - CG.z0) / CG.cs - 0.5);
+                for (let dz = -1; dz <= 2; dz++) for (let dy = -1; dy <= 2; dy++) for (let dx = -1; dx <= 2; dx++) {
+                  const jx = cx + dx, jy = cy + dy, jz = cz + dz;
+                  if (jx < 0 || jy < 0 || jz < 0 || jx >= nx || jy >= ny || jz >= CG.nz) continue;
+                  const px = CG.x0 + (jx + 0.5) * CG.cs, py = CG.y0 + (jy + 0.5) * CG.cs, pz = CG.z0 + (jz + 0.5) * CG.cs;
+                  const v = Math.round(oldFieldAt(oldField, px, py, pz));
+                  if (v > 0) put(jx + nx * (jy + ny * jz), v);
+                }
+              }
             }
           }
         }
@@ -900,9 +965,15 @@ export function createTerrain(ctx) {
         const ib = bytesOf(str);
         if (ib.length % 4 === 0) {
           const inds = new Uint32Array(ib.buffer, ib.byteOffset, ib.byteLength / 4);
+          const nx = CG.nx, ny = CG.ny;
           for (let i = 0; i < inds.length; i++) {
             const lin = inds[i];
-            if (lin < field.length && field[lin] === 0) { field[lin] = 255; fieldNodes.push(lin); }
+            if (lin >= OLD_CG.nx * OLD_CG.ny * OLD_CG.nz) continue;
+            const ox = lin % OLD_CG.nx, oy = Math.floor(lin / OLD_CG.nx) % OLD_CG.ny, oz = Math.floor(lin / (OLD_CG.nx * OLD_CG.ny));
+            for (let dz = 0; dz <= 2; dz++) for (let dy = 0; dy <= 2; dy++) for (let dx = 0; dx <= 2; dx++) {
+              const jx = ox * 2 + dx, jy = oy * 2 + dy, jz = oz * 2 + dz;
+              if (jx < nx && jy < ny && jz < CG.nz) put(jx + nx * (jy + ny * jz), 255);
+            }
           }
         }
       } catch { /* keep the field empty on broken data */ }
